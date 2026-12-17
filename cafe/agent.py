@@ -1,9 +1,11 @@
-"""점수만 보는 상태 기계. 질의 경로에서 생성 모델은 부르지 않는다."""
+"""같은 임베딩 모델로 가까운 문장과 날의 종류를 읽는다. 질의 경로에서 생성 모델은 부르지 않는다."""
 
 from __future__ import annotations
 
 import json
 from pathlib import Path
+
+from menu_lines import TITLE, WHY, by_rcp, spoken
 
 import numpy as np
 
@@ -11,6 +13,18 @@ ROOT = Path(__file__).resolve().parent
 DATA = ROOT / "data"
 DB_PATH = DATA / "cafe.db"
 MODEL_NAME = "dragonkue/BGE-m3-ko"
+# 이름, 설명, 쪽, 기본 그릇, 손님에게 보이는 이유. 이유가 비면 그릇의 문장을 쓴다.
+DAY_READS = (
+    ("복잡", "기분이 복잡하다. 복잡한 기분이다. 뭐가 뭔지 모르겠다. 기분이 이상하고 감정이 섞여 정리되지 않는 날이다.", "잃은 일", 673, "감정이 섞여 정리되지 않는 날이라 따뜻한 죽을 골랐다. 이 죽이 기분을 고쳐 주지는 않는다."),
+    ("잃은", "그냥 힘들다. 오늘 힘들고 지쳤다. 우울하고 슬프다. 시험이나 면접에 떨어졌다. 마음이 가라앉은 날이다.", "잃은 일", 673, ""),
+    ("막힌", "화가 난다. 짜증이 나고 속상해서 화도 난다. 열받고 억울하고 일이 꼬인 날이다.", "막힌 일", 457, ""),
+    ("집", "외롭다. 집이 그립다. 사람이 서운하고 혼자라서 쓸쓸한 날이다.", "사람과 집", 137, ""),
+    ("속", "속이 안 좋다. 체하고 소화가 안 되고 속이 메슥거리는 날이다.", "사람과 집", 281, ""),
+    ("해낸", "기분이 좋다. 합격하고 해내서 기쁘고 뿌듯한 날이다.", "해낸 일", 340, ""),
+    ("끼니", "배가 고프다. 끼니를 걸렀다. 돈이 없어 한 그릇이 필요한 날이다.", "끼니와 돈", 220, ""),
+    ("더위", "덥다. 땀이 나고 후덥지근한 날이다.", "더위", 510, ""),
+    ("거절", "계산하거나 설명해 달라는 문제다. 오늘 기분과 상관이 없다.", "", 0, ""),
+)
 
 AVOID_CUES = ("알레르기", "못 먹", "못먹", "빼 줘", "빼줘", "없이")
 STATE_CUES = (
@@ -21,6 +35,42 @@ STATE_CUES = (
     (("더워", "덥", "기분 좋", "설레", "신나", "뿌듯"), "light"),
     (("심심", "입맛"), "side"),
 )
+
+
+ASK_WORDS = ("미안", "창피", "부끄", "죄책", "불안", "걱정", "심심", "무료", "재미없", "답답", "아쉽")
+DAY_WORDS = (
+    "우울", "울적", "슬프", "허무", "침울", "화", "짜증", "열받", "억울", "분하", "외롭", "쓸쓸",
+    "집", "시험", "점수", "발표", "과제", "배고", "출출", "덥", "춥", "땀", "합격", "팀플", "조원",
+    "스트레스", "뿌듯", "신나", "기쁘", "설레", "돈", "알바", "몸살", "감기", "이별", "헤어", "서운",
+    "무시", "취업", "면접", "후련", "피곤", "지쳤", "혼자", "부모", "가족",
+)
+
+
+ASK_EXACT = {
+    "미안해", "미안하다", "창피해", "창피하다", "부끄럽다", "부끄러워", "죄책감", "죄책감이든다",
+    "불안해", "불안하다", "걱정된다", "걱정이야", "심심해", "심심하다", "무료하다", "재미없다",
+    "답답해", "답답하다", "아쉬워", "아쉽다", "그냥그렇다", "그냥그래",
+}
+ASK_PREFIX = ("오늘", "너무", "진짜", "그냥", "좀", "많이")
+OPPOSE = (
+    frozenset({"잃은 일", "막힌 일"}),
+    frozenset({"해낸 일", "막힌 일"}),
+    frozenset({"사람과 집", "막힌 일"}),
+)
+
+
+def ask_only(text: str) -> bool:
+    if any(word in text for word in DAY_WORDS):
+        return False
+    core = text.replace(" ", "")
+    changed = True
+    while changed:
+        changed = False
+        for prefix in ASK_PREFIX:
+            if core.startswith(prefix) and len(core) > len(prefix):
+                core = core[len(prefix):]
+                changed = True
+    return core in ASK_EXACT
 
 
 def preferred_class(text: str) -> str:
@@ -96,11 +146,13 @@ class CafeAgent:
         self.recipes = {
             item["rcp_seq"]: item for item in json.loads((DATA / "recipes.json").read_text(encoding="utf-8"))
         }
+        self.menu = by_rcp()
         self.quotes = json.loads((ROOT / "quotes.json").read_text(encoding="utf-8"))
         self.suggestions = json.loads((ROOT / "suggestions.json").read_text(encoding="utf-8"))
         device = "mps" if torch.backends.mps.is_available() else "cpu"
         self.model = SentenceTransformer(MODEL_NAME, device=device, model_kwargs={"torch_dtype": torch.float16})
         self.model.max_seq_length = 256
+        self.day_vectors = np.stack([self.embed(item[1]) for item in DAY_READS])
         self.client = MilvusClient(uri=str(DB_PATH))
         for name in ("recipes", "quotes", "suggestions"):
             try:
@@ -138,23 +190,96 @@ class CafeAgent:
         words = {"땅콩", "우유", "밀", "달걀", "새우", "게"}
         return {word for word in words if word in text or (word == "달걀" and "계란" in text)}
 
+    def captions(self, doc: dict) -> list[str]:
+        steps = [step.get("text") or "" for step in doc.get("steps") or []]
+        steps = [step for step in steps if step and not step.startswith("재료를 준비")]
+        if not steps:
+            steps = ["재료를 다듬는다", "불을 쓴다", "그릇에 담는다"]
+        while len(steps) < 3:
+            steps.append(steps[-1])
+        return steps[:3]
+
+    def read_day(self, vector: np.ndarray) -> tuple | None:
+        scores = self.day_vectors @ vector
+        order = np.argsort(scores)
+        best, second = int(order[-1]), int(order[-2])
+        top, gap = float(scores[best]), float(scores[best] - scores[second])
+        side = DAY_READS[best]
+        if side[0] == "거절":
+            return None
+        if top >= 0.60 or (top >= 0.50 and gap >= 0.04):
+            return side
+        return None
+
+    def pick_in_side(self, side: tuple, grouped: list[tuple[float, dict, str]], recent: set[int]) -> int:
+        _name, _text, group, default, _reason = side
+        if _name not in ("복잡", "속", "집"):
+            for score, doc, found in grouped:
+                if found == group and score >= 0.72 and doc["rcp_seq"] not in recent:
+                    return doc["rcp_seq"]
+        if default not in recent:
+            return default
+        for dish in self.menu.values():
+            if dish["group"] == group and dish["rcp"] not in recent:
+                return dish["rcp"]
+        return default
+
+    def serve(self, recipe: dict, group: str, base: dict, quote_hit: dict | None, quote_score: float, quote_floor: float, tangled: bool = False) -> dict:
+        face = self.menu[recipe["rcp_seq"]]
+        shown = None
+        if quote_hit and quote_score >= quote_floor:
+            shown = self.quotes[quote_hit["id"]]
+        title = TITLE[face["name"]]
+        return {
+            **base,
+            "kind": "recipe",
+            "line": title,
+            "rcp_seq": recipe["rcp_seq"],
+            "dish_name": face["name"],
+            "title": title,
+            "mfds_name": recipe["dish_name"],
+            "group": group,
+            "category": recipe["category"],
+            "steps": [{"text": step} for step in self.captions(recipe)],
+            "ingredients": recipe["ingredients"],
+            "receipt_line": spoken(face["name"], base.get("input") or "", tangled),
+            "quote": shown,
+            "source": recipe["source"],
+            "contrast_id": recipe["contrast_id"],
+        }
+
     def visit(self, text: str, recent: list[int], asked: bool) -> dict:
         text = " ".join(text.split())
         if not text:
             return {"kind": "ask", "line": self.lines["인사"]}
+        if ask_only(text):
+            return {"kind": "ask", "line": self.lines["질문"], "input": text}
         vector = self.embed(text)
         blocked = self.blocked_allergens(text)
         recent_ids = {int(item) for item in recent}
         best: dict[int, tuple[float, dict]] = {}
-        for hit in self.search("recipes", vector, 1156):
-            doc = self.recipes.get(hit["rcp_seq"])
-            if doc is None or hit["rcp_seq"] in recent_ids:
+        for hit in self.search("recipes", vector, 800):
+            seq = hit["rcp_seq"]
+            if seq not in self.menu:
+                continue
+            doc = self.recipes.get(seq)
+            if doc is None or seq in recent_ids:
                 continue
             if blocked and blocked.intersection(doc["allergen_words"]):
                 continue
-            previous = best.get(hit["rcp_seq"])
+            previous = best.get(seq)
             if previous is None or hit["score"] > previous[0]:
-                best[hit["rcp_seq"]] = (hit["score"], doc)
+                best[seq] = (hit["score"], doc)
+        if not best:
+            for hit in self.search("recipes", vector, 800):
+                seq = hit["rcp_seq"]
+                doc = self.recipes.get(seq)
+                if doc is None or seq not in self.menu:
+                    continue
+                if blocked and blocked.intersection(doc["allergen_words"]):
+                    continue
+                best[seq] = (hit["score"], doc)
+                break
         recipes = sorted(best.values(), key=lambda item: item[0], reverse=True)
         suggestions = self.search("suggestions", vector, 3)
         quotes = self.search("quotes", vector, 1)
@@ -178,20 +303,16 @@ class CafeAgent:
                 "quote": round(quote_score, 4),
             },
         }
-        by_class: dict[str, float] = {}
+        grouped: list[tuple[float, dict, str]] = []
         for score, doc in recipes:
-            kind_name = doc.get("sensory_class") or ""
-            if kind_name not in by_class or score > by_class[kind_name]:
-                by_class[kind_name] = score
-        by_group: dict[str, float] = {}
-        for score, doc in recipes:
-            group_name = doc.get("sensory_group") or "comfort"
-            if group_name not in by_group or score > by_group[group_name]:
-                by_group[group_name] = score
-        group_scores = sorted(by_group.values(), reverse=True)
-        group_gap = group_scores[0] - group_scores[1] if len(group_scores) > 1 else 1.0
+            face = self.menu.get(doc["rcp_seq"])
+            if face is None:
+                continue
+            grouped.append((score, doc, face["group"]))
         suggestion = self.suggestions[suggestions[0]["id"]] if suggestions else None
-        recipe = recipes[0][1] if recipes else None
+        recipe = grouped[0][1] if grouped else None
+        recipe_group = grouped[0][2] if grouped else ""
+        second_group = grouped[1][2] if len(grouped) > 1 else ""
         suggestion_ok = suggestion is not None and suggestion_score >= suggestion_floor
         recipe_ok = recipe is not None and recipe_score >= floor
         if suggestion_ok and suggestion_score >= recipe_score + win:
@@ -204,38 +325,44 @@ class CafeAgent:
                 "receipt_line": suggestion["action"],
                 "source": "식당이 적은 짧은 제안",
             }
-        if not asked and recipe_ok and group_gap < ask_margin:
+        if recipe_score < 0.86:
+            side = self.read_day(vector)
+            if side is not None:
+                rcp = self.pick_in_side(side, grouped, recent_ids)
+                chosen = self.recipes.get(rcp)
+                if chosen is not None:
+                    return self.serve(chosen, side[2], base, quote_hit, quote_score, quote_floor, side[0] == "복잡")
+        oppose = frozenset({recipe_group, second_group}) in OPPOSE
+        has_day = any(word in text for word in DAY_WORDS)
+        if not asked and recipe_ok and oppose and margin < ask_margin and not has_day:
             return {**base, "kind": "ask", "line": self.lines["질문"]}
         if not recipe_ok:
-            return {**base, "kind": "refuse", "line": self.lines["거절"], "source": ""}
-        win_group = recipe["sensory_group"]
-        want = preferred_class(text)
-        kind = recipe["sensory_class"]
-        want_score = by_class.get(want, -1)
-        if want and want_score >= 0 and by_group.get(win_group, 0) - want_score <= 0.05:
-            want_group = next(
-                (doc.get("sensory_group") for _, doc in recipes if doc.get("sensory_class") == want),
-                "",
-            )
-            if want_group == win_group:
-                kind = want
-        recipe = choose_recipe(text, self.recipes, kind, recent_ids, blocked) or recipe
-        shown_quote = None
-        if quote_hit and quote_score >= quote_floor:
-            shown_quote = self.quotes[quote_hit["id"]]
-        return {
-            **base,
-            "kind": "recipe",
-            "line": recipe["dish_name"],
-            "rcp_seq": recipe["rcp_seq"],
-            "dish_name": recipe["dish_name"],
-            "category": recipe["category"],
-            "sensory_class": recipe.get("sensory_class") or "",
-            "steps": recipe["steps"],
-            "ingredients": recipe["ingredients"],
-            "receipt_line": recipe["receipt_line"],
-            "quote": shown_quote,
-            "source": recipe["source"],
-            "contrast_id": recipe["contrast_id"],
-            "pixel": recipe["steps"][0]["sprite"] if recipe["steps"] else "plate",
-        }
+            shown = None
+            if quote_hit and quote_score >= quote_floor:
+                shown = self.quotes[quote_hit["id"]]
+            return {**base, "kind": "refuse", "line": self.lines["거절"], "source": "", "quote": shown}
+        pool = [
+            (score, doc, group)
+            for score, doc, group in grouped
+            if group == recipe_group and recipe_score - score <= 0.05 and doc["rcp_seq"] not in recent_ids
+        ]
+        if pool:
+            recipe = pool[0][1]
+            recipe_group = pool[0][2]
+        return self.serve(recipe, recipe_group, base, quote_hit, quote_score, quote_floor)
+
+    def menu_public(self) -> list[dict]:
+        public = []
+        for dish in self.menu.values():
+            doc = self.recipes.get(dish["rcp"])
+            steps = self.captions(doc) if doc else ["재료를 다듬는다", "불을 쓴다", "그릇에 담는다"]
+            public.append({
+                "rcp": dish["rcp"],
+                "name": TITLE[dish["name"]],
+                "group": dish["group"],
+                "reason": WHY[dish["name"]],
+                "steps": steps,
+            })
+        order = ["잃은 일", "막힌 일", "사람과 집", "해낸 일", "끼니와 돈", "더위"]
+        public.sort(key=lambda item: (order.index(item["group"]) if item["group"] in order else 9, item["rcp"]))
+        return public

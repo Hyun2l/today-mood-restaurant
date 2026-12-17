@@ -1,6 +1,6 @@
 {
   "active_wal_number": 2,
-  "current_seq": 1156,
+  "current_seq": 374,
   "index_specs": {
     "vector": {
       "build_params": {},
@@ -14,7 +14,7 @@
   "partitions": {
     "_default": {
       "data_files": [
-        "data/data_000001_001156.parquet"
+        "data/data_000001_000374.parquet"
       ],
       "delta_files": []
     }

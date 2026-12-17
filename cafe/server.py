@@ -38,10 +38,17 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
         path = unquote(self.path.split("?", 1)[0])
         if path == "/api/meta":
-            self.send_json({"greeting": AGENT.lines["인사"], "ask": AGENT.lines["질문"], "refuse": AGENT.lines["거절"]})
+            self.send_json({
+                "greeting": AGENT.lines["인사"],
+                "ask": AGENT.lines["질문"],
+                "refuse": AGENT.lines["거절"],
+                "menu": AGENT.menu_public(),
+            })
             return
-        if path in ("/", "/index.html"):
-            page = STATIC / "index.html"
+        pages = {"/": "index.html", "/index.html": "index.html", "/made": "made.html", "/made.html": "made.html"}
+        name = pages.get(path)
+        if name:
+            page = STATIC / name
             if page.is_file():
                 self.send_bytes(page.read_bytes(), "text/html; charset=utf-8")
                 return

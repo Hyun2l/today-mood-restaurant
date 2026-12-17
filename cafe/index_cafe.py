@@ -12,7 +12,7 @@ from pathlib import Path
 
 import numpy as np
 
-from build_docs import main as build_docs
+from menu_lines import rows as menu_rows
 
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / "data"
@@ -20,18 +20,21 @@ DB_PATH = DATA / "cafe.db"
 MODEL_NAME = "dragonkue/BGE-m3-ko"
 
 PROBES = [
-    "비 오는 저녁이라 밖에 나가기 싫고 따뜻한 국물이 당긴다",
-    "그냥 배고파",
-    "맛있는 거",
-    "이 배의 속력을 계산해 줘",
+    "시험 망한 것 같다",
+    "조원이 잠수 탔다",
+    "집이 그립다",
+    "합격했다",
+    "오늘 한 끼도 못 먹었다",
+    "덥다",
+    "우울해",
+    "화가 난다",
+    "외롭다",
+    "배고프다",
+    "기분 좋다",
+    "미안해",
     "밥은 싫고 골목만 잠깐 걷고 싶다",
     "잎새에 이는 바람에도 나는 괴로워했다",
-    "우울해",
-    "외로워",
-    "피곤해",
-    "화가 난다",
-    "덥고 시원한 게 먹고 싶다",
-    "새우 두부 계란찜이 먹고 싶다",
+    "이 배의 속력을 계산해 줘",
 ]
 
 
@@ -164,33 +167,31 @@ def calibrate(client, query_vectors: np.ndarray) -> dict:
 def main() -> None:
     from pymilvus import MilvusClient
 
-    docs = build_docs()
+    mood = menu_rows()
     quotes = json.loads((ROOT / "quotes.json").read_text(encoding="utf-8"))
     suggestions = json.loads((ROOT / "suggestions.json").read_text(encoding="utf-8"))
-    extra_rows = []
-    for doc in docs:
-        for line in doc.get("mood_lines") or []:
-            extra_rows.append((doc["rcp_seq"], doc["dish_name"], line))
-    texts = [doc["mood_text"] for doc in docs]
-    texts += [line for _, _, line in extra_rows]
+    texts = [row["text"] for row in mood]
     texts += [item["quote"] for item in quotes]
     texts += [item["text"] for item in suggestions]
     vectors = embed(texts)
-    n_docs = len(docs)
-    n_extra = len(extra_rows)
+    n_mood = len(mood)
     n_quotes = len(quotes)
-    recipe_vectors = vectors[: n_docs + n_extra]
-    quote_vectors = vectors[n_docs + n_extra : n_docs + n_extra + n_quotes]
-    suggestion_vectors = vectors[n_docs + n_extra + n_quotes :]
+    recipe_vectors = vectors[:n_mood]
+    quote_vectors = vectors[n_mood : n_mood + n_quotes]
+    suggestion_vectors = vectors[n_mood + n_quotes :]
     np.save(DATA / "vectors.npy", vectors)
-    recipe_ids = [doc["rcp_seq"] for doc in docs] + [10_000_000 + i for i in range(n_extra)]
-    recipe_labels = [doc["dish_name"] for doc in docs] + [name for _, name, _ in extra_rows]
-    recipe_seqs = [doc["rcp_seq"] for doc in docs] + [seq for seq, _, _ in extra_rows]
     if DB_PATH.exists():
         shutil.rmtree(DB_PATH) if DB_PATH.is_dir() else DB_PATH.unlink()
     client = MilvusClient(uri=str(DB_PATH))
-    collection(client, "recipes", recipe_ids, recipe_vectors, recipe_labels, recipe_seqs)
-    print(f"요리 벡터 {n_docs} + 기분 문장 {n_extra}", flush=True)
+    collection(
+        client,
+        "recipes",
+        list(range(1, n_mood + 1)),
+        recipe_vectors,
+        [row["label"] for row in mood],
+        [row["rcp_seq"] for row in mood],
+    )
+    print(f"감정 문장 {n_mood}", flush=True)
     collection(client, "quotes", list(range(n_quotes)), quote_vectors, [item["quote"][:80] for item in quotes])
     collection(
         client,
@@ -201,7 +202,16 @@ def main() -> None:
     )
     print("컬렉션 적재 완료", flush=True)
     query_vectors = embed(PROBES)
-    calibrate(client, query_vectors)
+    for text, vector in zip(PROBES, query_vectors):
+        recipe = top_two(client, "recipes", vector)
+        suggestion = top_two(client, "suggestions", vector)
+        quote = top_two(client, "quotes", vector)
+        print(
+            f"{text}\trecipe {recipe[0][0]:.3f} {recipe[0][1]}\t"
+            f"suggestion {suggestion[0][0]:.3f} {suggestion[0][1]}\t"
+            f"quote {quote[0][0]:.3f}",
+            flush=True,
+        )
 
 
 if __name__ == "__main__":
