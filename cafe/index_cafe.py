@@ -121,6 +121,7 @@ def top_two(client, name: str, vector: np.ndarray) -> list[tuple[float, str]]:
     return found
 
 
+# main()은 이 함수를 부르지 않는다. 부르면 thresholds.json의 손잡이 기준을 덮어쓴다.
 def calibrate(client, query_vectors: np.ndarray) -> dict:
     report = []
     for text, vector in zip(PROBES, query_vectors):

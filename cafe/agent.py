@@ -73,6 +73,7 @@ def ask_only(text: str) -> bool:
     return core in ASK_EXACT
 
 
+# visit()은 이 함수와 choose_recipe()를 부르지 않는다. 그릇은 문장 검색과 날의 종류로 고른다.
 def preferred_class(text: str) -> str:
     for words, kind in STATE_CUES:
         if any(word in text for word in words):

@@ -7,5 +7,5 @@ sentence-transformers==6.3.0
 pymilvus==3.0.4
 milvus-lite==3.2.2
 transformers==5.27.1
-# 맥에서 8B 생성으로 갈 때만 필요. 채택 답은 Ollama qwen3.8:27b
+# 식당의 질의와 주인장 말은 생성 모델을 부르지 않는다. mlx-lm, kiwipiepy, rank-bm25는 그 경로에 없다.
 mlx-lm==0.32.2
