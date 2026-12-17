@@ -4,10 +4,14 @@ from __future__ import annotations
 
 import json
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from threading import Lock
+from urllib.parse import unquote
 
 from agent import CafeAgent
 
+ROOT = Path(__file__).resolve().parent
+STATIC = ROOT / "static"
 HOST = "127.0.0.1"
 PORT = 8765
 
@@ -19,20 +23,29 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt: str, *args) -> None:
         print(f"{self.address_string()} {fmt % args}", flush=True)
 
-    def send_json(self, payload: dict, status: int = 200) -> None:
-        body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    def send_bytes(self, body: bytes, content_type: str, status: int = 200) -> None:
         self.send_response(status)
-        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
         self.wfile.write(body)
 
+    def send_json(self, payload: dict, status: int = 200) -> None:
+        body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        self.send_bytes(body, "application/json; charset=utf-8", status)
+
     def do_GET(self) -> None:
-        if self.path.split("?", 1)[0] != "/api/meta":
-            self.send_json({"error": "화면은 아직 없다"}, 404)
+        path = unquote(self.path.split("?", 1)[0])
+        if path == "/api/meta":
+            self.send_json({"greeting": AGENT.lines["인사"], "ask": AGENT.lines["질문"], "refuse": AGENT.lines["거절"]})
             return
-        self.send_json({"greeting": AGENT.lines["인사"], "ask": AGENT.lines["질문"], "refuse": AGENT.lines["거절"]})
+        if path in ("/", "/index.html"):
+            page = STATIC / "index.html"
+            if page.is_file():
+                self.send_bytes(page.read_bytes(), "text/html; charset=utf-8")
+                return
+        self.send_json({"error": "없는 경로"}, 404)
 
     def do_POST(self) -> None:
         if self.path != "/api/visit":
