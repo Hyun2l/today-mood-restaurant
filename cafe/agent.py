@@ -5,7 +5,9 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from menu_lines import TITLE, WHY, by_rcp, spoken
+from keeper import KeeperError, ask_model, clean_event, clean_line, clean_question, model_name
+from menu_lines import TITLE, WHY, by_rcp, rows, spoken
+from safety import care, is_crisis
 
 import numpy as np
 
@@ -52,6 +54,8 @@ ASK_EXACT = {
     "답답해", "답답하다", "아쉬워", "아쉽다", "그냥그렇다", "그냥그래",
 }
 ASK_PREFIX = ("오늘", "너무", "진짜", "그냥", "좀", "많이")
+# 날의 종류마다 하나씩. 벡터 후보가 엉뚱해도 주인장이 고를 수 있게 늘 같이 보여 준다.
+BASIC_DISHES = (673, 457, 137, 281, 340, 220, 510, 935)
 OPPOSE = (
     frozenset({"잃은 일", "막힌 일"}),
     frozenset({"해낸 일", "막힌 일"}),
@@ -63,6 +67,8 @@ def ask_only(text: str) -> bool:
     if any(word in text for word in DAY_WORDS):
         return False
     core = text.replace(" ", "")
+    if core in ASK_EXACT:
+        return True
     changed = True
     while changed:
         changed = False
@@ -70,6 +76,8 @@ def ask_only(text: str) -> bool:
             if core.startswith(prefix) and len(core) > len(prefix):
                 core = core[len(prefix):]
                 changed = True
+                if core in ASK_EXACT:
+                    return True
     return core in ASK_EXACT
 
 
@@ -148,6 +156,7 @@ class CafeAgent:
             item["rcp_seq"]: item for item in json.loads((DATA / "recipes.json").read_text(encoding="utf-8"))
         }
         self.menu = by_rcp()
+        self.rows = rows()
         self.quotes = json.loads((ROOT / "quotes.json").read_text(encoding="utf-8"))
         self.suggestions = json.loads((ROOT / "suggestions.json").read_text(encoding="utf-8"))
         device = "mps" if torch.backends.mps.is_available() else "cpu"
@@ -183,6 +192,7 @@ class CafeAgent:
             entity = hit.get("entity") or {}
             seq = entity.get("rcp_seq")
             found.append({"id": int(hit["id"]), "rcp_seq": int(seq if seq is not None else hit["id"]), "score": float(hit["distance"])})
+        found.sort(key=lambda item: item["score"], reverse=True)
         return found
 
     def blocked_allergens(self, text: str) -> set[str]:
@@ -225,12 +235,12 @@ class CafeAgent:
                 return dish["rcp"]
         return default
 
-    def serve(self, recipe: dict, group: str, base: dict, quote_hit: dict | None, quote_score: float, quote_floor: float, tangled: bool = False) -> dict:
+    def serve(self, recipe: dict, group: str, base: dict, quote_hit: dict | None, quote_score: float, quote_floor: float, tangled: bool = False, event: str = "", line: str = "") -> dict:
         face = self.menu[recipe["rcp_seq"]]
         shown = None
         if quote_hit and quote_score >= quote_floor:
             shown = self.quotes[quote_hit["id"]]
-        title = TITLE[face["name"]]
+        title = f"{event}의 {face['name']}" if event else TITLE[face["name"]]
         return {
             **base,
             "kind": "recipe",
@@ -243,17 +253,138 @@ class CafeAgent:
             "category": recipe["category"],
             "steps": [{"text": step} for step in self.captions(recipe)],
             "ingredients": recipe["ingredients"],
-            "receipt_line": spoken(face["name"], base.get("input") or "", tangled),
+            "receipt_line": line or spoken(face["name"], base.get("input") or "", tangled),
             "quote": shown,
             "source": recipe["source"],
             "contrast_id": recipe["contrast_id"],
         }
 
     def visit(self, text: str, recent: list[int], asked: bool) -> dict:
+        """안전 검사는 코드가 먼저 한다. 그다음 주인장 AI가 고르고, AI가 실패하면 점수 규칙으로 돌아간다."""
         text = " ".join(text.split())
         if not text:
             return {"kind": "ask", "line": self.lines["인사"]}
-        if ask_only(text):
+        if is_crisis(text):
+            return care(text, "code")
+        try:
+            return self.visit_agent(text, recent, asked)
+        except KeeperError as error:
+            result = self.visit_rule(text, recent, asked)
+            result["agent"] = {"path": "rule", "why": str(error)}
+            return result
+
+    def candidates(self, vector: np.ndarray, recent_ids: set[int], blocked: set[str]) -> dict[int, dict]:
+        """요리마다 가장 가까운 '어울리는 날' 문장 하나를 남기고, 위 여덟 그릇에 기본 그릇을 더한다."""
+        best: dict[int, dict] = {}
+        for hit in self.search("recipes", vector, 400):
+            seq = hit["rcp_seq"]
+            doc = self.recipes.get(seq)
+            if seq not in self.menu or doc is None or seq in recent_ids:
+                continue
+            if blocked and blocked.intersection(doc["allergen_words"]):
+                continue
+            if seq not in best:
+                best[seq] = {"score": hit["score"], "nearest": self.rows[hit["id"] - 1]["text"]}
+            if len(best) >= 8:
+                break
+        for seq in BASIC_DISHES:
+            doc = self.recipes.get(seq)
+            if seq in best or seq in recent_ids or doc is None:
+                continue
+            if blocked and blocked.intersection(doc["allergen_words"]):
+                continue
+            best[seq] = {"score": None, "nearest": ""}
+        return best
+
+    def payload(self, text: str, asked: bool, found: dict[int, dict], suggestion: dict | None, recent_ids: set[int], can_search: bool) -> dict:
+        listed = []
+        for seq, info in found.items():
+            name = self.menu[seq]["name"]
+            listed.append({
+                "dish_id": seq,
+                "name": name,
+                "suits": WHY[name].split(".")[0],
+                "nearest_sentence": info["nearest"],
+                "vector_score": None if info["score"] is None else round(info["score"], 3),
+            })
+        return {
+            "guest": text,
+            "asked": asked,
+            "can_search": can_search,
+            "recent": [self.menu[seq]["name"] for seq in recent_ids if seq in self.menu],
+            "candidates": listed,
+            "suggestion": suggestion,
+        }
+
+    def visit_agent(self, text: str, recent: list[int], asked: bool) -> dict:
+        recent_ids = {int(item) for item in recent}
+        blocked = self.blocked_allergens(text)
+        vector = self.embed(text)
+        found = self.candidates(vector, recent_ids, blocked)
+        hits = self.search("suggestions", vector, 1)
+        suggestion = None
+        if hits and hits[0]["score"] >= float(self.thresholds["suggestion_floor"]):
+            item = self.suggestions[hits[0]["id"]]
+            suggestion = {"title": item["title"], "action": item["action"], "vector_score": round(hits[0]["score"], 3)}
+        quotes = self.search("quotes", vector, 1)
+        quote_hit = quotes[0] if quotes else None
+        quote_score = quote_hit["score"] if quote_hit else -1.0
+        quote_floor = float(self.thresholds["quote_floor"])
+        top = max((info["score"] for info in found.values() if info["score"] is not None), default=-1.0)
+        base = {"input": text, "scores": {"recipe": round(top, 4), "quote": round(quote_score, 4)}}
+        answer = ask_model(self.payload(text, asked, found, suggestion, recent_ids, True))
+        trail = [answer.get("action")]
+        if answer.get("action") == "search" and (answer.get("query") or "").strip():
+            query = answer["query"].strip()[:60]
+            again = self.candidates(self.embed(query), recent_ids, blocked)
+            for seq, info in again.items():
+                if seq not in found or (info["score"] or -1) > (found[seq]["score"] or -1):
+                    found[seq] = info
+            answer = ask_model(self.payload(text, asked, found, suggestion, recent_ids, False))
+            trail.append(f"search:{query}")
+            trail.append(answer.get("action"))
+        action = answer.get("action")
+        agent = {"path": "ai", "model": model_name(), "trail": trail}
+        if action == "care":
+            result = care(text, "ai")
+            result["agent"] = agent
+            return result
+        if action == "decline":
+            shown = self.quotes[quote_hit["id"]] if quote_hit and quote_score >= quote_floor else None
+            return {**base, "kind": "refuse", "line": self.lines["거절"], "source": "", "quote": shown, "agent": agent}
+        if action == "ask":
+            if asked:
+                raise KeeperError("asked twice")
+            return {**base, "kind": "ask", "line": clean_question(answer.get("question")) or self.lines["질문"], "agent": agent}
+        if action == "suggest":
+            if suggestion is None:
+                raise KeeperError("no suggestion")
+            return {
+                **base,
+                "kind": "suggestion",
+                "line": suggestion["title"],
+                "title": suggestion["title"],
+                "action": suggestion["action"],
+                "receipt_line": suggestion["action"],
+                "source": "식당이 적은 짧은 제안",
+                "agent": agent,
+            }
+        if action != "serve":
+            raise KeeperError(f"unknown action {action}")
+        seq = answer.get("dish_id")
+        if seq not in found:
+            raise KeeperError("dish not in candidates")
+        recipe = self.recipes[seq]
+        event = clean_event(answer.get("event"))
+        line = clean_line(answer.get("line"))
+        agent["event"] = event
+        result = self.serve(recipe, self.menu[seq]["group"], base, quote_hit, quote_score, quote_floor, event=event, line=line)
+        result["agent"] = agent
+        return result
+
+    def visit_rule(self, text: str, recent: list[int], asked: bool) -> dict:
+        """주인장 AI를 못 부를 때의 점수 규칙. 2026-12-17에 잰 그대로다."""
+        if not asked and ask_only(text):
             return {"kind": "ask", "line": self.lines["질문"], "input": text}
         vector = self.embed(text)
         blocked = self.blocked_allergens(text)
