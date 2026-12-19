@@ -47,7 +47,7 @@
   #menu .one{display:grid;justify-items:center;gap:8px;background:#f3d99c;padding:16px 18px 14px;box-shadow:inset 0 0 0 3px #d9b36c;width:min(280px,100%)}
   #menu .one span{font-size:22px}
   #menu .one small{font-size:15px;line-height:1.45;text-align:center;color:#5c3a28}
-  #hint{font-size:18px;line-height:1.45;min-height:1.45em}
+  #hint{font-size:18px;line-height:1.45;min-height:1.45em}#hint.care{border:2px solid currentColor;padding:10px 12px}
   #menu button:hover{background:#f8e3af}
   #menu button[aria-pressed=true]{background:#fff3cf;box-shadow:inset 0 0 0 5px var(--red)}
   #menu svg{width:72px;height:60px}
@@ -501,9 +501,9 @@ function go(p){camFrom=camX;phase=p;t0=clock;
   if(p==='k1')camX=camFrom=ST[0];
   if(p==='title'){look('far',3);layer('title');const n=saved().length;$('#openbook').textContent=`모아 둔 영수증 ${n}장`;$('#openbook').style.display=n?'':'none'}
   else if(p==='hello'){look('counter',2.6);layer('')}
-  else if(p==='order'){look('order',.9);$('#mood').value='';$('#hint').textContent='';picked=false;lastVisit=null;layer('order');if(innerWidth>700)$('#mood').focus()}
+  else if(p==='order'){look('order',.9);$('#mood').value='';hint('');firstLine='';busy=false;$('#mood').disabled=false;picked=false;lastVisit=null;layer('order');if(innerWidth>700)$('#mood').focus()}
   else if(p==='ok')look('counter',.9); else if(p==='walk'){look('room',1.6);layer('')}
-  else if(p[0]==='k')layer('cook'); else if(p==='serve'){vNow=VIEW.counter;look('counter',.01);$('#out-art').innerHTML=foodPix(cur&&cur.rcp);$('#out-name').textContent=cur?cur.name:'';$('#out-why').textContent=(cur&&cur.reason)||'';layer('out')}
+  else if(p[0]==='k')layer('cook'); else if(p==='serve'){vNow=VIEW.counter;look('counter',.01);$('#out-art').innerHTML=foodPix(cur&&cur.rcp);$('#out-name').textContent=cur?cur.name:'';$('#out-why').textContent='';layer('out')}
   else if(p==='eat')layer(''); else if(p==='receipt'){vNow=VIEW.counter;look('room',4);print()}}
 
 /* order: the keeper picks one dish. Group names stay off the screen. */
@@ -519,40 +519,38 @@ function readyDish(item){
   if(item.reason)dish.reason=item.reason;
   setDish(item.rcp);
 }
-let moodReq=0,moodTimer=0,armed=false;
-function begin(){
-  if(phase!=='order'||!lastVisit)return;
-  const v=$('#mood').value.trim().replace(/\s+/g,' ');
-  if(!v||v!==String(lastVisit.input||'').replace(/\s+/g,' '))return;
-  mood=v; document.activeElement&&document.activeElement.blur();
-  armed=false;
-  if(lastVisit.kind==='ask')return;
-  if(lastVisit.kind==='suggestion'||lastVisit.kind==='refuse'){go('receipt');return}
-  if(lastVisit.kind==='recipe'&&cur&&cur.rcp)go('k1');
-}
+/* the guest's line goes to the keeper only on submit. One question at most, then a dish. */
+let busy=false, firstLine='';
+const hint=(t,care)=>{$('#hint').textContent=t;$('#hint').classList.toggle('care',!!care)};
 function recentIds(){return saved().map(q=>q.rcp).filter(n=>n!=null).slice(0,8)}
-function suggest(){
-  const v=$('#mood').value; clearTimeout(moodTimer);
-  if(!v.trim()){$('#hint').textContent='';lastVisit=null;armed=false;return}
-  moodTimer=setTimeout(async()=>{
-    const id=++moodReq;
-    try{
-      const res=await fetch('/api/visit',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:v,recent:recentIds(),asked:false})});
-      const data=await res.json(); if(id!==moodReq||phase!=='order')return;
-      lastVisit=data;
-      if(data.kind==='recipe'){const item=SHELF.find(d=>d.rcp===data.rcp_seq)||{rcp:data.rcp_seq,name:data.title||data.dish_name,group:data.group,reason:data.receipt_line,steps:(data.steps||[]).map(s=>s.text||s)};readyDish(item);const dish=DISH[String(data.rcp_seq)];if(dish){if(data.title)dish.name=data.title;if(data.receipt_line)dish.reason=data.receipt_line}if(!armed)$('#hint').textContent=''}
-      else{const quote=data.quote&&data.quote.quote?` “${data.quote.quote}”`:'';$('#hint').textContent=(data.line||'')+quote}
-      if(armed)begin();
-    }catch{if(id!==moodReq)return}
-  },250);
+async function visit(){
+  const v=$('#mood').value.trim().replace(/\s+/g,' ');
+  if(busy||phase!=='order'||!v)return;
+  const text=firstLine?`${firstLine} ${v}`:v, asked=!!firstLine;
+  busy=true; $('#mood').disabled=true; hint('…');
+  let data=null;
+  try{const res=await fetch('/api/visit',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,recent:recentIds(),asked})});data=await res.json()}catch{}
+  busy=false; $('#mood').disabled=false;
+  if(phase!=='order')return;
+  if(!data||!data.kind){hint('…잠시 뒤에 다시 말씀해 주세요.');return}
+  lastVisit=data;
+  if(data.kind==='care'){firstLine='';hint(data.line,true);$('#mood').value='';$('#mood').focus();return}
+  if(data.kind==='ask'){firstLine=text;hint(data.line);$('#mood').value='';$('#mood').focus();return}
+  if(data.kind==='refuse'){firstLine='';hint(data.line);$('#mood').select();return}
+  mood=text; firstLine=''; document.activeElement&&document.activeElement.blur();
+  if(data.kind==='suggestion'){go('receipt');return}
+  const item=SHELF.find(d=>d.rcp===data.rcp_seq)||{rcp:data.rcp_seq,name:data.dish_name,group:data.group,steps:(data.steps||[]).map(s=>s.text||s)};
+  readyDish({...item,reason:data.receipt_line,steps:(data.steps||[]).map(s=>s.text||s)});
+  const dish=DISH[String(data.rcp_seq)]; if(dish){if(data.title)dish.name=data.title;if(data.receipt_line)dish.reason=data.receipt_line}
+  if(cur&&cur.rcp)go('k1');
 }
-$('#mood').oninput=()=>{armed=false;suggest()};
-$('#order form').onsubmit=e=>{e.preventDefault();armed=true;if(lastVisit&&String(lastVisit.input||'').replace(/\s+/g,' ')===$('#mood').value.trim().replace(/\s+/g,' '))begin();else suggest()};
+$('#mood').oninput=()=>{if(!busy&&!$('#hint').classList.contains('care')&&!firstLine)hint('')};
+$('#order form').onsubmit=e=>{e.preventDefault();visit()};
 fetch('/api/meta').then(r=>r.json()).then(m=>paintMenu(m.menu||[])).catch(()=>{});
 $('#enter').onclick=()=>go('hello'); $('#skip').onclick=()=>go('serve'); $('#act').onclick=()=>phase==='wait'?go('eat'):go('receipt');
 
 /* eating: spoonfuls, a thought, the keeper's one remark */
-const EAT=()=>[[0,2.5],[2.5,6,'나',cur.me[0]],[6,8.4],[8.4,11.9,'나',cur.me[1]],[11.9,16.4,'주인장',cur.reason||cur.bear],[16.4,18.2,'나','잘 먹었습니다.']];
+const EAT=()=>[[0,2.4],[2.4,7.4,'주인장',cur.reason||cur.bear],[7.4,8.6]];
 $('#say').onclick=()=>{const e=clock-t0;if(phase==='eat'){const g=EAT().find(q=>e>=q[0]&&e<q[1]);if(g)t0-=g[1]-e}else if(phase==='hello')go('order');else if(phase==='ok')go('walk')};
 
 /* receipt */
@@ -627,7 +625,7 @@ const PATH=[[0,0,-.95],[1.1,-.87,-1.45],[2.7,-.87,-3.5],[4.1,1.1,-3.62]];
 function act(t){
   let e=t-t0; const nx=p=>{go(p);e=0};
   if(phase==='hello'&&e>4.6)nx('order'); else if(phase==='ok'&&e>5.4)nx('walk'); else if(phase==='walk'&&e>7)nx('k1');
-  else if(DUR[phase]&&e>DUR[phase])nx(NEXT[phase]); else if(phase==='serve'&&e>5.5)nx('receipt');
+  else if(DUR[phase]&&e>DUR[phase])nx(NEXT[phase]); else if(phase==='serve'&&e>4.2)nx('eat'); else if(phase==='eat'&&e>8.6)nx('receipt');
   inK=phase[0]==='k'; const eat=phase==='eat', tn=inK||eat?'cook':'snow'; if(tn!==toned){toned=tn;setTone(tn)}
   post.uniforms.fade.value=Math.max(phase==='walk'?span(e,6.5,6.95):0,phase==='k1'?1-span(e,0,.45):0,phase==='k3'?span(e,9.15,9.55):0,phase==='serve'?1-span(e,0,.45):0,eat?1-span(e,0,.4):0,phase==='receipt'?1-span(e,0,.4):0);
   if(inK){kitchen(t,e);return 0}
@@ -654,7 +652,7 @@ function act(t){
   const left=eat?1-.5*span(e,1,2)-.4*span(e,6.6,7.6)*1:1; const lv=eat?.06*(1-left):0; bowlIn.position.y=.1-lv; [...boxTop.flat(),...boxTop.chunks].forEach((m,i)=>{m.userData.h??=m.position.y;m.position.y=m.userData.h-lv;if(m!==boxTop[0][1])m.visible=(i%10)/10<left+.02});
   guest.rotation.x=0;
   // face: down at work, up for the greeting and the one remark
-  const talkB=phase==='hello'||phase==='order'||phase==='ok'?1:eat?span(e,11.6,12.2)*(1-span(e,16.2,16.6)):0;
+  const talkB=phase==='hello'||phase==='order'||phase==='ok'?1:eat?span(e,2.1,2.6)*(1-span(e,7.2,7.6)):0;
   head.rotation.set(.3-.32*talkB,.3*talkB,-.03+.06*talkB); head.position.y=2.02+br;
   const blink=(t%4.3)<.17; eyes.forEach(o=>o.scale.set(1.1,blink?.12:(.3+.7*talkB),.6));
   let moving=false;
