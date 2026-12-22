@@ -4,3 +4,5 @@ __pycache__/
 *.pyc
 cache/
 cafe/data/cafe.db/LOCK
+.env
+.claude/

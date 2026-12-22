@@ -7,5 +7,6 @@ sentence-transformers==6.3.0
 pymilvus==3.0.4
 milvus-lite==3.2.2
 transformers==5.27.1
-# 식당의 질의와 주인장 말은 생성 모델을 부르지 않는다. mlx-lm, kiwipiepy, rank-bm25는 그 경로에 없다.
-mlx-lm==0.32.2
+# 주인장 AI는 Gemini REST를 표준 라이브러리로 부른다. 꾸러미가 더 필요 없다.
+# kiwipiepy, rank-bm25, beautifulsoup4는 자료를 만들 때만 쓴다.
+# 로컬 모델 시험(mlx-lm==0.32.2)은 macOS 전용이라 뺐다.

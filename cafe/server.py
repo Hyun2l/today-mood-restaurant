@@ -1,4 +1,4 @@
-"""채팅 한 줄을 받아 조리, 제안, 질문, 거절 중 하나를 돌려준다."""
+"""손님의 한 줄을 받아 조리, 제안, 질문, 거절, 안내 중 하나를 돌려준다."""
 
 from __future__ import annotations
 
@@ -67,11 +67,16 @@ class Handler(BaseHTTPRequestHandler):
         except json.JSONDecodeError:
             self.send_json({"error": "json이 아닙니다"}, 400)
             return
-        text = str(payload.get("text") or "")
-        recent = payload.get("recent") or []
+        text = str(payload.get("text") or "")[:200]
+        recent = [int(item) for item in (payload.get("recent") or [])[:8] if str(item).isdigit()]
         asked = bool(payload.get("asked"))
-        with LOCK:
-            result = AGENT.visit(text, recent, asked)
+        try:
+            with LOCK:
+                result = AGENT.visit(text, recent, asked)
+        except Exception as error:  # 한 손님의 실패로 식당이 멈추지 않게 한다.
+            print(f"visit failed: {type(error).__name__}: {error}", flush=True)
+            self.send_json({"kind": "refuse", "line": AGENT.lines["거절"], "error": "server"}, 500)
+            return
         self.send_json(result)
 
 
