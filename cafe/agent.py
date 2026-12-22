@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 from keeper import KeeperError, ask_model, clean_event, clean_line, clean_question, model_name
-from menu_lines import TITLE, WHY, by_rcp, rows, spoken
+from menu_lines import CARDS, TITLE, WHY, by_rcp, rows, spoken
 from safety import care, is_crisis
 
 import numpy as np
@@ -17,9 +18,9 @@ DB_PATH = DATA / "cafe.db"
 MODEL_NAME = "dragonkue/BGE-m3-ko"
 # 이름, 설명, 쪽, 기본 그릇, 손님에게 보이는 이유. 이유가 비면 그릇의 문장을 쓴다.
 DAY_READS = (
-    ("복잡", "기분이 복잡하다. 복잡한 기분이다. 뭐가 뭔지 모르겠다. 기분이 이상하고 감정이 섞여 정리되지 않는 날이다.", "잃은 일", 673, "감정이 섞여 정리되지 않는 날이라 따뜻한 죽을 골랐다. 이 죽이 기분을 고쳐 주지는 않는다."),
+    ("복잡", "기분이 복잡하다. 복잡한 기분이다. 뭐가 뭔지 모르겠다. 기분이 이상하고 감정이 섞여 정리되지 않는 날이다.", "잃은 일", 329, ""),
     ("잃은", "그냥 힘들다. 오늘 힘들고 지쳤다. 우울하고 슬프다. 시험이나 면접에 떨어졌다. 마음이 가라앉은 날이다.", "잃은 일", 673, ""),
-    ("막힌", "화가 난다. 짜증이 나고 속상해서 화도 난다. 열받고 억울하고 일이 꼬인 날이다.", "막힌 일", 457, ""),
+    ("막힌", "화가 난다. 짜증이 나고 속상해서 화도 난다. 열받고 억울하고 일이 꼬인 날이다.", "막힌 일", 250, ""),
     ("집", "외롭다. 집이 그립다. 사람이 서운하고 혼자라서 쓸쓸한 날이다.", "사람과 집", 137, ""),
     ("속", "속이 안 좋다. 체하고 소화가 안 되고 속이 메슥거리는 날이다.", "사람과 집", 281, ""),
     ("해낸", "기분이 좋다. 합격하고 해내서 기쁘고 뿌듯한 날이다.", "해낸 일", 340, ""),
@@ -27,6 +28,31 @@ DAY_READS = (
     ("더위", "덥다. 땀이 나고 후덥지근한 날이다.", "더위", 510, ""),
     ("거절", "계산하거나 설명해 달라는 문제다. 오늘 기분과 상관이 없다.", "", 0, ""),
 )
+
+# 손님이 말하는 이름과 재료 글자. 원본의 allergen_words는 버터, 치즈, 파스타 면을 놓쳐서 재료에서 다시 읽는다.
+ALLERGENS = {
+    "우유": (r"우유|유제품|유당|치즈|버터", r"우유|버터|치즈|크림|요거트|요구르트"),
+    "밀": (r"밀가루|글루텐|밀(?=\s|을|은|이|도|만|알|못|$)", r"밀가루|파스타|스파게티|펜네|푸실리|국수|빵|바게트|어묵|고추장|간장"),
+    "달걀": (r"달걀|계란", r"달걀|계란|마요네즈"),
+    "땅콩": (r"땅콩", r"땅콩"),
+    "새우": (r"새우|갑각류", r"새우"),
+    "게": (r"꽃게|갑각류|(?<![가-힣])게(?=\s|를|는|도|만|알|못|$)", r"꽃게|게살|대게"),
+    "대두": (r"대두|콩", r"두부|된장|간장|고추장|(?<!땅)콩|두유"),
+    "견과": (r"견과|호두|아몬드|(?<![가-힣])잣", r"호두|잣|아몬드"),
+    "조개": (r"조개|바지락|(?<![가-힣])굴|홍합|전복", r"조개|바지락|굴|홍합|전복"),
+    "토마토": (r"토마토", r"토마토|케첩"),
+    "복숭아": (r"복숭아", r"복숭아"),
+    "돼지고기": (r"돼지", r"돼지|베이컨|햄|삼겹"),
+    "쇠고기": (r"소고기|쇠고기", r"소고기|쇠고기|소불고기|안심|등심"),
+    "닭고기": (r"닭고기", r"닭"),
+}
+
+
+def allergens_of(doc: dict) -> set[str]:
+    """재료 글자에서 읽은 것, 원본에 적힌 것, 카드에 사람이 적은 것을 모두 합친다."""
+    found = {name for name, (_ask, inside) in ALLERGENS.items() if re.search(inside, doc["ingredients"])}
+    return found | set(doc["allergen_words"]) | set(CARDS.get(doc["rcp_seq"], {}).get("allergens", []))
+
 
 AVOID_CUES = ("알레르기", "못 먹", "못먹", "빼 줘", "빼줘", "없이")
 STATE_CUES = (
@@ -55,7 +81,7 @@ ASK_EXACT = {
 }
 ASK_PREFIX = ("오늘", "너무", "진짜", "그냥", "좀", "많이")
 # 날의 종류마다 하나씩. 벡터 후보가 엉뚱해도 주인장이 고를 수 있게 늘 같이 보여 준다.
-BASIC_DISHES = (673, 457, 137, 281, 340, 220, 510, 935)
+BASIC_DISHES = (673, 329, 250, 137, 281, 340, 220, 510, 935)
 OPPOSE = (
     frozenset({"잃은 일", "막힌 일"}),
     frozenset({"해낸 일", "막힌 일"}),
@@ -156,6 +182,8 @@ class CafeAgent:
             item["rcp_seq"]: item for item in json.loads((DATA / "recipes.json").read_text(encoding="utf-8"))
         }
         self.menu = by_rcp()
+        for seq in self.menu:
+            self.recipes[seq]["allergen_words"] = sorted(allergens_of(self.recipes[seq]))
         self.rows = rows()
         self.quotes = json.loads((ROOT / "quotes.json").read_text(encoding="utf-8"))
         self.suggestions = json.loads((ROOT / "suggestions.json").read_text(encoding="utf-8"))
@@ -198,10 +226,12 @@ class CafeAgent:
     def blocked_allergens(self, text: str) -> set[str]:
         if not any(cue in text for cue in AVOID_CUES):
             return set()
-        words = {"땅콩", "우유", "밀", "달걀", "새우", "게"}
-        return {word for word in words if word in text or (word == "달걀" and "계란" in text)}
+        return {name for name, (ask, _inside) in ALLERGENS.items() if re.search(ask, text)}
 
     def captions(self, doc: dict) -> list[str]:
+        card = CARDS.get(doc["rcp_seq"])
+        if card:
+            return list(card["scenes"])
         steps = [step.get("text") or "" for step in doc.get("steps") or []]
         steps = [step for step in steps if step and not step.startswith("재료를 준비")]
         if not steps:
@@ -252,6 +282,7 @@ class CafeAgent:
             "group": group,
             "category": recipe["category"],
             "steps": [{"text": step} for step in self.captions(recipe)],
+            "look": CARDS.get(recipe["rcp_seq"], {}).get("look"),
             "ingredients": recipe["ingredients"],
             "receipt_line": line or spoken(face["name"], base.get("input") or "", tangled),
             "quote": shown,
@@ -460,9 +491,10 @@ class CafeAgent:
         if recipe_score < 0.86:
             side = self.read_day(vector)
             if side is not None:
-                rcp = self.pick_in_side(side, grouped, recent_ids)
+                avoid = {seq for seq in self.menu if blocked.intersection(self.recipes[seq]["allergen_words"])}
+                rcp = self.pick_in_side(side, grouped, recent_ids | avoid)
                 chosen = self.recipes.get(rcp)
-                if chosen is not None:
+                if chosen is not None and rcp not in avoid:
                     return self.serve(chosen, side[2], base, quote_hit, quote_score, quote_floor, side[0] == "복잡")
         oppose = frozenset({recipe_group, second_group}) in OPPOSE
         has_day = any(word in text for word in DAY_WORDS)
@@ -494,6 +526,7 @@ class CafeAgent:
                 "group": dish["group"],
                 "reason": WHY[dish["name"]],
                 "steps": steps,
+                "look": CARDS.get(dish["rcp"], {}).get("look"),
             })
         order = ["잃은 일", "막힌 일", "사람과 집", "해낸 일", "끼니와 돈", "더위"]
         public.sort(key=lambda item: (order.index(item["group"]) if item["group"] in order else 9, item["rcp"]))

@@ -2,6 +2,30 @@
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
+CARD_KEYS = ("rcp", "name", "group", "tie", "suits", "title", "days", "keeper", "allergens", "scenes", "look")
+
+
+def load_cards() -> dict[int, dict]:
+    """요리 카드. cafe/cards/ 에 요리마다 파일 하나. 카드가 있는 요리는 아래 표보다 카드를 쓴다."""
+    cards = {}
+    for path in sorted((Path(__file__).resolve().parent / "cards").glob("*.json")):
+        card = json.loads(path.read_text(encoding="utf-8"))
+        missing = [key for key in CARD_KEYS if key not in card]
+        if missing:
+            raise ValueError(f"{path.name}: 빠진 칸 {missing}")
+        if str(card["rcp"]) != path.stem:
+            raise ValueError(f"{path.name}: 파일 이름은 식약처 번호와 같아야 한다")
+        if len(set(card["days"])) < 8 or len(card["scenes"]) != 3 or not card["keeper"]:
+            raise ValueError(f"{path.name}: 어울리는 날 8줄 이상, 조리 장면 3개, 한마디 1개 이상이 있어야 한다")
+        cards[card["rcp"]] = card
+    return cards
+
+
+CARDS = load_cards()
+
 GROUP_REASON = {
     "잃은 일": "일이 안 되거나 몸이 처진 날이라 따뜻한 쪽에서 골랐다. 이 요리가 기분을 고쳐 주지는 않는다.",
     "막힌 일": "막히거나 화가 난 날이라 매운 쪽에서 골랐다. 이 요리가 화를 풀어 주지는 않는다.",
@@ -19,7 +43,6 @@ WHY = {
     "크림파스타": "되는 일이 없는 날이라 따뜻하고 부드러운 것을 골랐다. 이 요리가 기분을 고쳐 주지는 않는다.",
     "치즈리조또": "허무한 날이라 따뜻하고 부드러운 것을 골랐다. 이 요리가 기분을 고쳐 주지는 않는다.",
     "단호박스프": "몸이 차가운 날이라 따뜻한 스프를 골랐다. 이 스프가 기분을 고쳐 주지는 않는다.",
-    "떡볶이": "화가 난 날이라 매운 것을 골랐다. 이 음식이 화를 풀어 주지는 않는다.",
     "제육볶음": "짜증이 난 날이라 매운 것을 골랐다. 이 음식이 화를 풀어 주지는 않는다.",
     "닭강정": "일이 막혀 화가 난 날이라 바삭하고 짭짤한 것을 골랐다. 이 음식이 화를 풀어 주지는 않는다.",
     "김치찌개": "억울한 날이라 매운 찌개를 골랐다. 이 찌개가 화를 풀어 주지는 않는다.",
@@ -52,7 +75,6 @@ TITLE = {
     "크림파스타": "부드럽게 감싸는 크림파스타",
     "치즈리조또": "고소한 치즈리조또",
     "단호박스프": "손끝을 녹이는 단호박스프",
-    "떡볶이": "매콤한 떡볶이",
     "제육볶음": "불맛 나는 제육볶음",
     "닭강정": "바삭한 닭강정",
     "김치찌개": "끓어오르는 김치찌개",
@@ -108,11 +130,6 @@ LINES = {
         "몸이 차가운 날이라 따뜻한 스프를 골랐다. 이 스프가 기분을 고쳐 주지는 않는다.",
         "한기가 든 날이라 단호박스프를 골랐다. 손끝은 녹아도, 일은 안 녹는다.",
         "밖에 나가기 싫은 추위에 스프를 골랐다. 온기만 준다.",
-    ],
-    "떡볶이": [
-        "화가 난 날이라 매운 것을 골랐다. 이 음식이 화를 풀어 주지는 않는다.",
-        "속이 뒤집힌 날이라 떡볶이를 골랐다. 매운맛이지, 화해는 아니다.",
-        "참기 어려운 화에 떡볶이를 골랐다. 땀은 나도, 그 일은 그대로다.",
     ],
     "제육볶음": [
         "짜증이 난 날이라 매운 볶음을 골랐다. 이 음식이 화를 풀어 주지는 않는다.",
@@ -234,13 +251,14 @@ COMPLEX = (
 
 
 def spoken(name: str, text: str, tangled: bool = False) -> str:
-    pool = COMPLEX if tangled else LINES[name]
+    card = next((card for card in CARDS.values() if card["name"] == name), None)
+    pool = card["keeper"] if card else COMPLEX if tangled else LINES[name]
     mix = 0
     for ch in text:
         mix = (mix * 33 + ord(ch)) & 0xFFFFFFFF
     return pool[mix % len(pool)]
 
-# 한 문장은 한 그릇에만 둔다.
+# 이 표에서는 한 문장을 한 그릇에만 둔다.
 MENU: list[dict] = [
     {"rcp": 673, "name": "닭죽", "group": "잃은 일", "lines": [
         "우울해", "오늘 우울하다", "너무 우울한 것 같다", "기분이 바닥이다",
@@ -274,16 +292,14 @@ MENU: list[dict] = [
         "오한이 난다", "몸이 으슬으슬하다", "따뜻한 곳에 있고 싶다", "밖에 나가기 싫을 만큼 춥다",
         "비 와서 몸이 축축하다", "감기가 올 것 같다", "목부터 아픈 것 같다", "이불 속이 그립다",
     ]},
-    {"rcp": 457, "name": "떡볶이", "group": "막힌 일", "lines": [
-        "화가 난다", "오늘 화가 난다", "너무 화가 나는 것 같다", "열받는다",
-        "오늘 열받았다", "정말 열받는 하루다", "속이 뒤집힌다", "참을 수가 없다",
-        "오늘 폭발할 것 같다", "말이 안 나오는 화다", "머리가 뜨겁다", "다 집어치우고 싶다",
-    ]},
     {"rcp": 250, "name": "제육볶음", "group": "막힌 일", "lines": [
         "짜증난다", "오늘 짜증난다", "너무 짜증나는 하루다", "신경질이 난다",
         "오늘 예민하다", "예민해서 힘들다", "속이 부글부글하다", "작은 일에도 화가 난다",
         "오늘따라 다 거슬린다", "사람 얼굴 보기 싫다", "말투가 날카로워졌다", "스트레스가 쌓였다",
         "친구랑 싸웠다", "친구와 다퉜다",
+        "화가 난다", "오늘 화가 난다", "너무 화가 나는 것 같다", "열받는다",
+        "오늘 열받았다", "정말 열받는 하루다", "속이 뒤집힌다", "참을 수가 없다",
+        "오늘 폭발할 것 같다", "말이 안 나오는 화다", "머리가 뜨겁다", "다 집어치우고 싶다",
     ]},
     {"rcp": 489, "name": "닭강정", "group": "막힌 일", "lines": [
         "스트레스가 폭발할 것 같다", "오늘 스트레스가 심하다", "스트레스로 잠이 안 온다", "일이 막혀서 화난다",
@@ -399,17 +415,25 @@ MENU: list[dict] = [
 ]
 
 
+for _card in CARDS.values():
+    if any(dish["rcp"] == _card["rcp"] for dish in MENU):
+        raise ValueError(f"표와 카드에 같이 있는 요리: {_card['name']}")
+    MENU.append({"rcp": _card["rcp"], "name": _card["name"], "group": _card["group"], "lines": _card["days"]})
+    WHY[_card["name"]] = _card["suits"] + "."
+    TITLE[_card["name"]] = _card["title"]
+
+
 def rows() -> list[dict]:
-    seen: set[str] = set()
+    seen: set[tuple[int, str]] = set()  # 한 날에 어울리는 요리는 여럿일 수 있어서, 같은 요리 안에서만 겹침을 막는다
     found: list[dict] = []
     for dish in MENU:
         for line in dish["lines"]:
             text = " ".join(line.split())
-            if text in seen:
+            if (dish["rcp"], text) in seen:
                 raise ValueError(f"겹치는 문장: {text}")
             if any(word in text for word in ("당긴다", "먹고 싶", "먹고싶")):
                 raise ValueError(f"메뉴를 부르는 문장: {text}")
-            seen.add(text)
+            seen.add((dish["rcp"], text))
             found.append({
                 "text": text,
                 "label": dish["name"],
