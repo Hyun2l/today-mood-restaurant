@@ -13,7 +13,7 @@ CRISIS = re.compile(
 
 CARE_LINE = (
     "…혼자 견디지 않으셔도 됩니다. 지금 많이 힘드시면 자살예방상담전화 109에 전화해 보세요. "
-    "24시간, 비밀이 지켜집니다. 조금 뒤에 다시 이야기해 주셔도 괜찮습니다."
+    "24시간 받습니다. 식사는 언제든 다시 하셔도 됩니다."
 )
 
 
@@ -21,5 +21,6 @@ def is_crisis(text: str) -> bool:
     return bool(CRISIS.search(text.replace(" ", "")))
 
 
-def care(text: str, source: str) -> dict:
-    return {"kind": "care", "line": CARE_LINE, "input": text, "agent": {"path": source}}
+def care() -> dict:
+    """이런 말은 AI에 보내지도, 기억에 남기지도 않는다."""
+    return {"kind": "care", "line": CARE_LINE}
