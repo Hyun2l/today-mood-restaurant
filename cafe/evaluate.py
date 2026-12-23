@@ -25,7 +25,7 @@ from keeper import Keeper, Visit
 from kitchen import Kitchen
 from llm import LLM, LLMError
 from memory import Memory
-from store import open_store
+from store import Store
 from think import plain, think
 
 SENTENCES, RESULT = config.DATA / "test_sentences.json", config.DATA / "test_result.json"
@@ -63,7 +63,8 @@ def main() -> None:
         raise SystemExit("AI가 정해지지 않았습니다. .env를 먼저 적어 주세요.")
     llm = LLM(settings.base_url, settings.model, settings.api_key, settings.effort, timeout=600) if settings.has_llm else None
     embedder = Embedder(settings.store / "menu_vectors.npz")
-    store = open_store(settings.store.parent / "store_test", embedder)
+    embedder._load()        # 맥에서는 벡터DB를 연 뒤에 모델을 올리면 죽는다
+    store = Store(settings.store.parent / "store_test")
     kitchen, memory = Kitchen(store, embedder, load_menu()), Memory(store, embedder)
     keeper = Keeper(llm, kitchen, memory)
     if args.again:

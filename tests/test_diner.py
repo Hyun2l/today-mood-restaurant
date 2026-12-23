@@ -1,5 +1,4 @@
 import json
-import re
 import threading
 import urllib.error
 import urllib.request
@@ -14,6 +13,7 @@ import store as store_module
 import think as think_module
 from check import problem, tidy
 from dishes import allergens_said, load_menu, never_eats
+from embed import Embedder
 from fakes import FakeEmbedder, FakeLLM
 from keeper import ASK_LINE, Visit
 from llm import LLM, LLMError, fit, pick_json
@@ -399,16 +399,13 @@ def test_forgetting_a_day_also_forgets_what_was_noted_that_day(make):
 def test_model_is_loaded_before_the_vector_db(tmp_path, monkeypatch):
     """맥에서는 벡터DB를 모델보다 먼저 열면 서버가 죽는다. 다른 컴퓨터에서는 죽지 않아 모르고 지나가므로 순서를 지켜본다."""
     order, opened = [], store_module.Store.__init__
-
-    class Watched(FakeEmbedder):
-        def load(self):
-            order.append("모델")
-
+    monkeypatch.setattr(Embedder, "_load", lambda self: order.append("모델"))
+    monkeypatch.setattr(Embedder, "many", lambda self, texts, keep=False: FakeEmbedder().many(texts))
     monkeypatch.setattr(store_module.Store, "__init__", lambda self, folder: (order.append("벡터DB"), opened(self, folder))[1])
-    Restaurant(config.Settings("", "", "", "", tmp_path / "store"), embedder=Watched()).store.close()
+    Restaurant(config.Settings("", "", "", "", tmp_path / "store")).store.close()
     assert order == ["모델", "벡터DB"]
-    for path in config.DATA.parent.glob("*.py"):          # 여는 곳은 open_store 하나뿐이다
-        assert path.name == "store.py" or not re.search(r"\bStore\(", path.read_text(encoding="utf-8")), path.name
+    script = (config.DATA.parent / "evaluate.py").read_text(encoding="utf-8")
+    assert script.index("embedder._load()") < script.index("Store(settings")
 
 
 def test_server_speaks_json(make):

@@ -80,15 +80,6 @@ class Store:
             self.client.close()
 
 
-def open_store(folder: Path, embedder) -> Store:
-    """모델을 먼저 올리고 벡터DB를 연다. 맥에서는 거꾸로 하면 서버가 죽는다(현호 님이 M5에서 찾음).
-
-    Milvus Lite 안의 faiss와 torch가 libomp를 저마다 들고 온다. faiss의 것이 먼저 올라와 있으면 torch가 넘어진다.
-    """
-    embedder.load()
-    return Store(folder)
-
-
 def quote(text: str) -> str:
     """검색 조건에 넣을 글자. 따옴표로 조건을 깨지 못하게 한다."""
     return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'

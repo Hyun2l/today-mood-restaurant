@@ -28,8 +28,7 @@ class Embedder:
     def _key(text: str) -> str:
         return hashlib.sha1(f"{MODEL_NAME}\n{text}".encode()).hexdigest()
 
-    def load(self):
-        """모델을 올린다. 벡터DB보다 먼저 불러야 한다(store.py의 open_store)."""
+    def _load(self):
         if self._model is None:
             import torch
             from sentence_transformers import SentenceTransformer
@@ -55,7 +54,7 @@ class Embedder:
             missing = [i for i, key in enumerate(keys) if key not in self._cache]
             fresh: dict[str, np.ndarray] = {}
             if missing:
-                vectors = self.load().encode([texts[i] for i in missing], batch_size=16, normalize_embeddings=True,
+                vectors = self._load().encode([texts[i] for i in missing], batch_size=16, normalize_embeddings=True,
                                               convert_to_numpy=True, show_progress_bar=False)
                 fresh = {keys[i]: np.asarray(v, dtype=np.float32) for i, v in zip(missing, vectors)}
             if keep and fresh:
