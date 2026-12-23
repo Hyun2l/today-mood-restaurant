@@ -13,7 +13,7 @@ import demo
 import store as store_module
 import think as think_module
 from check import problem, tidy
-from dishes import allergens_said, load_menu
+from dishes import allergens_said, load_menu, never_eats
 from fakes import FakeEmbedder, FakeLLM
 from keeper import ASK_LINE, Visit
 from llm import LLM, LLMError, fit, pick_json
@@ -64,7 +64,27 @@ def test_allergens_come_from_ingredients():
     menu = load_menu()
     assert "우유" in menu[353].allergens and "달걀" in menu[943].allergens and "생선" in menu[873].allergens
     assert allergens_said("나 우유 알레르기 있어") == {"우유"}
-    assert allergens_said("우유 마셨다") == set()
+    assert allergens_said("새우는 빼 주세요") == {"새우"}
+    assert allergens_said("땅콩 알레르기 있어요") == {"땅콩"}          # 땅콩의 '콩'을 된장, 두부로 읽지 않는다
+    assert allergens_said("우유 마셨다") == allergens_said("우유 알레르기는 없어요") == set()
+
+
+@pytest.mark.parametrize("text, foods", [
+    ("나 우유 알레르기 있어. 비 맞았어", {"우유"}),
+    ("알레르기 때문에 새우는 못 먹어요", {"새우"}),
+    ("우유, 계란, 땅콩, 새우 다 못 먹어요", {"우유", "달걀", "땅콩", "새우"}),
+    ("돼지고기는 안 먹습니다", {"돼지고기"}),
+    ("견과류 먹으면 알레르기 올라와", {"견과"}),
+    ("게랑 새우 알레르기요", {"게", "새우"}),
+    ("친구가 새우 못 먹는대서 파스타 먹었다", set()),
+    ("점심도 못 먹고 우유만 마셨다", set()),
+    ("계란 먹고 싶은데 못 먹었어", set()),
+    ("닭 먹고 체해서 아무것도 못 먹어요", set()),
+    ("우유 알레르기는 없어요", set()),
+    ("오늘은 새우 빼 주세요", set()),
+])
+def test_only_clear_words_are_remembered_for_good(text, foods):
+    assert never_eats(text) == foods
 
 
 # ---------- 말 다루기 ----------
@@ -335,6 +355,44 @@ def test_allergy_is_remembered(make):
     assert place.memory.cannot_eat("a") == {"우유"}
     again = place.keeper.order(Visit("a"), "비 맞았어", NOW + timedelta(days=3))
     assert all("우유" not in place.menu[d["id"]].allergens for d in again["dishes"])
+
+
+@pytest.mark.parametrize("note, said, foods", [
+    ("우유", "우유 먹으면 배 아파서 못 먹어", {"우유"}),                 # AI가 재료 이름만 적었다
+    ("우유를 먹지 못한다", "유제품만 먹으면 배탈 난다", {"우유"}),
+    ("매운 것을 좋아한다", "점심도 못 먹고 우유만 마셨다. 매운 게 좋다", set()),
+    ("우유를 좋아한다", "점심을 못 먹었다. 우유가 제일 좋다", set()),
+])
+def test_ai_note_is_read_with_what_the_guest_said(make, note, said, foods):
+    place = make(listen=[thought(taste_note=note)], choose=[])
+    eat(place, "a", said)
+    assert place.memory.cannot_eat("a") == foods
+
+
+def eat(place, guest, text, now=NOW):
+    visit = Visit(guest)
+    menu = place.keeper.order(visit, text, now)
+    place.keeper.remark(visit, menu["pick"], now)
+    return place.keeper.keep(visit, "", now)["id"]
+
+
+def test_allergy_is_remembered_even_if_ai_misses_it(make):
+    place = make(listen=[thought(), thought(), thought()], choose=[])          # AI가 taste_note를 비워 뒀다
+    eat(place, "a", "나 우유 알레르기 있어. 비 맞았어")
+    assert place.memory.cannot_eat("a") == {"우유"}
+    eat(place, "b", "점심도 못 먹고 우유만 마셨다")
+    assert place.memory.cannot_eat("b") == set()
+
+
+def test_forgetting_a_day_also_forgets_what_was_noted_that_day(make):
+    place = make(listen=[thought(plan_what="면접", plan_date="2026-12-23", taste_note="우유를 먹지 못한다")], choose=[])
+    number = eat(place, "a", "내일 면접이다. 유제품만 먹으면 배탈 난다")
+    tomorrow = NOW.date() + timedelta(days=1)
+    assert place.memory.due_plan("a", tomorrow)["what"] == "면접" and place.memory.cannot_eat("a") == {"우유"}
+    place.memory.mark_asked("a", place.memory.due_plan("a", tomorrow), tomorrow)
+    place.forget("a", {"id": number})
+    assert place.memory.visits("a") == place.memory.notes("a", "plan") == place.memory.notes("a", "taste") == []
+    assert place.memory.cannot_eat("a") == set()
 
 
 # ---------- 서버 ----------

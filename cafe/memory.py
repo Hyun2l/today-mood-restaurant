@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 from datetime import date, datetime, timedelta
 
+from dishes import never_eats
 from embed import Embedder
 from store import Store, quote
 from words import ago
@@ -100,13 +101,18 @@ class Memory:
 
     def mark_asked(self, guest: str, note: dict, today: date) -> None:
         self.forget(guest, note["id"])
-        self._add(guest, "plan", date.fromisoformat(note["day"]), [note["text"]], {"what": note["what"], "on": note["on"], "asked": today.isoformat()})
+        self._add(guest, "plan", date.fromisoformat(note["day"]), [note["text"]], {"what": note["what"], "on": note["on"], "from": note.get("from"), "asked": today.isoformat()})
 
     def cannot_eat(self, guest: str) -> set[str]:
-        return {name for note in self.notes(guest, "taste") for name in note.get("avoid", [])}
+        """못 먹는 재료. AI가 적어 둔 것에, 간직한 손님 말을 코드가 다시 읽은 것을 더한다. AI가 빼먹어도 잊지 않는다."""
+        noted = {name for note in self.notes(guest, "taste") for name in note.get("avoid", [])}
+        return noted | {name for visit in self.visits(guest) for name in never_eats(f"{visit['said']}. {visit['diary']}")}
 
     def forget(self, guest: str, number: str) -> None:
-        self.store.delete(NAME, f"guest == {quote(guest)} and visit == {int(number)}")
+        """기억 하나를 지운다. 영수증을 지우면 그날 적어 둔 입맛과 앞으로 있을 일도 같이 지운다."""
+        gone = [note["id"] for kind in ("taste", "plan") for note in self.notes(guest, kind) if note.get("from") == str(number)]
+        for each in [*gone, number]:
+            self.store.delete(NAME, f"guest == {quote(guest)} and visit == {int(each)}")
 
     def forget_all(self, guest: str) -> None:
         self.store.delete(NAME, f"guest == {quote(guest)}")

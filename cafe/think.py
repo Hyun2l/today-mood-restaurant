@@ -94,4 +94,4 @@ def plain(text: str) -> dict:
     elif re.search(r"(알려|계산|번역|설명|검색|추천|코드|정리)(해|좀)?\s*(줘|주세요|달라)|얼마(야|예요|인가)|뭐야\??$", text) or not re.search(r"[가-힣]{2}", text):
         kind = "request"
     return {"said": text, "guess": "", "need": "", "memory_query": text, "when_query": text, "taste_query": "", "event": "", "feeling": "",
-            "kind": kind, "plan": None, "taste_note": text if re.search(r"알레르기|알러지|못\s*먹", text) else ""}
+            "kind": kind, "plan": None, "taste_note": ""}

@@ -19,7 +19,7 @@ from datetime import datetime
 
 import safety
 from check import linked, problem, tidy
-from dishes import Dish, allergens_said
+from dishes import Dish, allergens_noted, allergens_said
 from kitchen import Kitchen
 from llm import LLM, LLMError
 from memory import Memory
@@ -231,7 +231,7 @@ class Keeper:
         visit.thought = thought
 
         today = now.date()
-        avoid = self.memory.cannot_eat(visit.guest) | allergens_said(visit.said)
+        avoid = self.memory.cannot_eat(visit.guest) | allergens_said(visit.said) | allergens_noted(thought["taste_note"], visit.said)
         recent = {(v.get("dish") or {}).get("id") for v in self.memory.visits(visit.guest)[:5]} - {None}
         for memory in self.memory.recall(visit.guest, [visit.said, thought["memory_query"]], today):
             visit.memories[memory["id"]] = memory
@@ -371,11 +371,11 @@ class Keeper:
         saved = ["오늘 하루"]
         if thought.get("plan"):
             plan = thought["plan"]
-            if self.memory.add_note(visit.guest, "plan", today, f"{plan['what']} ({plan['on']})", plan):
+            if self.memory.add_note(visit.guest, "plan", today, f"{plan['what']} ({plan['on']})", {**plan, "from": str(number)}):
                 saved.append(f"앞으로 있을 일 '{plan['what']}'")
         if thought.get("taste_note"):
-            avoid = sorted(allergens_said(visit.said))
-            if self.memory.add_note(visit.guest, "taste", today, thought["taste_note"][:100], {"avoid": avoid}):
+            avoid = sorted(allergens_noted(thought["taste_note"], visit.said))
+            if self.memory.add_note(visit.guest, "taste", today, thought["taste_note"][:100], {"avoid": avoid, "from": str(number)}):
                 saved.append("입맛")
         visit.kept = True
         trace.add("벡터DB에 간직하기", "벡터DB", out=", ".join(saved))

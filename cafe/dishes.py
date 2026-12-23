@@ -86,12 +86,12 @@ PARTS = [
 # 현호 님이 만든 알레르기 표. 재료 글자에서 읽는다. (손님이 하는 말, 재료 글자)
 ALLERGENS = {
     "우유": (r"우유|유제품|유당|치즈|버터", r"우유|밀크|버터|치즈|크림|요거트|요구르트"),
-    "밀": (r"밀가루|글루텐|밀(?=\s|을|은|이|도|만|알|못|$)", r"밀가루|박력분|파스타|스파게티|펜네|푸실리|국수|면|빵|바게트|어묵|고추장|간장"),
+    "밀": (r"밀가루|글루텐|(?<![가-힣])밀(?=[\s을은이도만과에,알못]|$)", r"밀가루|박력분|파스타|스파게티|펜네|푸실리|국수|면|빵|바게트|어묵|고추장|간장"),
     "달걀": (r"달걀|계란", r"달걀|계란|마요네즈"),
     "땅콩": (r"땅콩", r"땅콩"),
     "새우": (r"새우|갑각류", r"새우"),
-    "게": (r"꽃게|갑각류|(?<![가-힣])게(?=\s|를|는|도|만|알|못|$)", r"꽃게|게살|게장|대게"),
-    "대두": (r"대두|콩", r"두부|된장|간장|고추장|(?<!땅)콩|두유"),
+    "게": (r"꽃게|갑각류|(?<![가-힣])게(?=[\s를는도만랑와에,알못]|$)", r"꽃게|게살|게장|대게"),
+    "대두": (r"대두|(?<!땅)콩", r"두부|된장|간장|고추장|(?<!땅)콩|두유"),
     "견과": (r"견과|호두|아몬드|(?<![가-힣])잣", r"호두|잣|아몬드"),
     "조개": (r"조개|바지락|(?<![가-힣])굴|홍합|전복", r"조개|바지락|굴\s|홍합|전복|굴소스"),
     "토마토": (r"토마토", r"토마토|케첩|케찹"),
@@ -136,11 +136,31 @@ def allergens_in(ingredients: str) -> list[str]:
     return sorted(name for name, (_said, inside) in ALLERGENS.items() if re.search(inside, ingredients))
 
 
+ALLERGY = r"(?:알레르기|알러지)(?![은는이가도]?\s*없)"
+FOOD = "|".join(said for said, _inside in ALLERGENS.values())
+LINK = rf"(?:{FOOD}|[은는을를이가도만랑과와에,·\s]|고기|류|하고|든|들어간|[건것거]|다|전혀|아예|절대|원래|잘|먹으면)*+"      # "우유, 계란, 새우 다"처럼 이어지는 말
+
+
 def allergens_said(text: str) -> set[str]:
-    """손님이 '못 먹는다'고 말한 재료."""
-    if not re.search(r"알레르기|알러지|못\s*먹|안\s*먹|빼\s*줘|빼고", text):
+    """손님이 '못 먹는다'고 말한 재료. 오늘 낼 요리를 거를 때 쓰므로 헷갈리면 빼는 쪽으로 읽는다."""
+    if not re.search(rf"{ALLERGY}|(?:못|안)\s*먹|먹지\s*(?:못|않)|빼\s*[줘주고]|없이\s*[해주]", text):
         return set()
     return {name for name, (said, _inside) in ALLERGENS.items() if re.search(said, text)}
+
+
+def allergens_noted(note: str, said: str) -> set[str]:
+    """AI가 적어 둔 입맛에서 못 먹는 재료만 고른다. "우유"처럼 이름만 적었으면 손님이 한 말을 보고 정한다."""
+    heard = note if "좋아" in note else f"{said}. {note}"
+    return allergens_said(heard) & {name for name, (word, _inside) in ALLERGENS.items() if re.search(word, note)}
+
+
+def never_eats(text: str) -> set[str]:
+    """다음에 와도 빼야 할 재료. '우유 알레르기', '새우는 못 먹어요'처럼 재료에 바로 이어진 말만 읽는다.
+
+    "점심도 못 먹고 우유만 마셨다"를 듣고 앞으로 우유를 계속 빼면 안 된다.
+    """
+    return {name for name, (said, _inside) in ALLERGENS.items()
+            if re.search(rf"(?:{said}){LINK}(?:{ALLERGY}|(?:못|안)\s*먹(?!었|은|을|고|어\s*[봤본]|는(?:대|다고|다는)))", text)}
 
 
 def find_parts(ingredients: str) -> list[tuple]:
