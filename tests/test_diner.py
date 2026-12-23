@@ -250,7 +250,8 @@ def test_whole_evening(make):
     def choose(user):
         assert "우산을 잃어버리고" in user                        # 떠올린 지난날이 주인장에게 간다
         assert "춥고 지쳤을 것이다" in user                        # 추론한 속뜻도 간다
-        return {"reason": "몸이 식었다", "tool": "menu", "query": "", "taste": "", "dishes": [2991, 516, 708], "pick": 2991}
+        number = next(m["번호"] for m in json.loads(user)["지난날"] if "우산" in m["있었던 일"])
+        return {"reason": "몸이 식었다", "tool": "menu", "query": "", "taste": "", "dishes": [2991, 516, 708], "pick": 2991, "related": [number]}
 
     def remark(user):
         number = json.loads(user)["지난날"][0]["번호"]
@@ -296,6 +297,21 @@ def test_agent_can_use_more_tools(make):
     menu = place.keeper.order(Visit("demo"), "젖음", NOW)
     assert [s["name"] for s in menu["trace"]][3:] == ["주인장이 기억을 더 찾기", "주인장이 요리를 더 찾기", "주인장이 정하기"]
     assert menu["pick"] == 912 and len({d["id"] for d in menu["dishes"]}) == 3
+
+
+def test_past_day_the_keeper_rejects_is_never_shown(make):
+    """검색 점수가 높아도 주인장이 이어지지 않는다고 본 날은 화면에도 한마디에도 나오지 않는다."""
+    def remark(user):
+        assert "우산" not in user
+        return {"drafts": [{"line": "…뜨겁습니다. 천천히 드세요.", "memory": ""}], "best": 1, "why": ""}
+
+    choose = {"reason": "", "tool": "menu", "query": "", "taste": "", "dishes": [2991, 516, 708], "pick": 2991, "related": ["없는 번호"]}
+    place = make(listen=[thought()], choose=[choose], remark=[remark])
+    demo.seed(place.memory, place.menu, NOW.date())
+    visit = Visit("demo")
+    menu = place.keeper.order(visit, "비를 맞은 날", NOW)
+    assert visit.memories and menu["memory"] is None
+    assert place.keeper.remark(visit, 2991, NOW)["memory"] is None
 
 
 def test_made_up_dish_falls_back_to_scores(make):
