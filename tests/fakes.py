@@ -9,6 +9,9 @@ import numpy as np
 class FakeEmbedder:
     """두 글자 조각이 겹치는 만큼 가까워지는 임베딩."""
 
+    def load(self):
+        pass
+
     def many(self, texts, keep=False):
         out = []
         for text in texts:

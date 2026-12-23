@@ -1,4 +1,5 @@
 import json
+import re
 import threading
 import urllib.error
 import urllib.request
@@ -9,6 +10,7 @@ import pytest
 
 import config
 import demo
+import store as store_module
 import think as think_module
 from check import problem, tidy
 from dishes import allergens_said, load_menu
@@ -336,6 +338,21 @@ def test_allergy_is_remembered(make):
 
 
 # ---------- 서버 ----------
+def test_model_is_loaded_before_the_vector_db(tmp_path, monkeypatch):
+    """맥에서는 벡터DB를 모델보다 먼저 열면 서버가 죽는다. 다른 컴퓨터에서는 죽지 않아 모르고 지나가므로 순서를 지켜본다."""
+    order, opened = [], store_module.Store.__init__
+
+    class Watched(FakeEmbedder):
+        def load(self):
+            order.append("모델")
+
+    monkeypatch.setattr(store_module.Store, "__init__", lambda self, folder: (order.append("벡터DB"), opened(self, folder))[1])
+    Restaurant(config.Settings("", "", "", "", tmp_path / "store"), embedder=Watched()).store.close()
+    assert order == ["모델", "벡터DB"]
+    for path in config.DATA.parent.glob("*.py"):          # 여는 곳은 open_store 하나뿐이다
+        assert path.name == "store.py" or not re.search(r"\bStore\(", path.read_text(encoding="utf-8")), path.name
+
+
 def test_server_speaks_json(make):
     place = make()
     server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(place))

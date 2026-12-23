@@ -24,7 +24,7 @@ from keeper import Keeper, Visit
 from kitchen import Kitchen
 from llm import LLM
 from memory import Memory
-from store import Store
+from store import open_store
 
 STATIC = Path(__file__).resolve().parent / "static"
 VENDOR = {".js": "text/javascript; charset=utf-8", ".woff2": "font/woff2"}      # 인터넷이 없어도 화면이 뜨도록 같이 넣어 둔 것
@@ -36,8 +36,8 @@ class Restaurant:
     def __init__(self, settings: config.Settings, embedder=None, llm=None) -> None:
         self.settings = settings
         self.menu = load_menu()
-        store = Store(settings.store)
         embedder = embedder or Embedder(settings.store / "menu_vectors.npz")
+        store = open_store(settings.store, embedder)
         self.memory = Memory(store, embedder)
         self.kitchen = Kitchen(store, embedder, self.menu)
         if llm is None and settings.has_llm:
