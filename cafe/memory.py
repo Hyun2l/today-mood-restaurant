@@ -18,7 +18,8 @@ from words import ago
 
 NAME = "memory"
 FIELDS = [("guest", "text", 64), ("kind", "text", 8), ("day", "int", 0), ("visit", "int", 0), ("text", "text", 1200), ("data", "text", 6000)]
-CLOSE, NEAR = 0.60, 0.55      # 많이 비슷하다, 조금 비슷하다
+NEAR = 0.55      # 이보다 멀면 후보로도 올리지 않는다. 정말 이어지는 날인지는 주인장 AI가 정한다
+SURE = 0.70      # AI가 없을 때는 이만큼 가까워야 떠올린다(실험.md 2번)
 FRESH = 0.04                  # 최근 기억을 살짝 앞세운다
 
 
@@ -89,7 +90,7 @@ class Memory:
             fresh = FRESH * 0.5 ** ((today - then).days / 14)
             found.append({"id": str(hit["visit"]), "ago": ago(then, today), "day": then.isoformat(), "said": data["said"], "event": data["event"],
                           "feeling": data.get("feeling", ""), "dish": (data.get("dish") or {}).get("name", ""), "diary": data.get("diary", ""),
-                          "score": round(hit["score"], 3), "close": hit["score"] >= CLOSE, "rank": hit["score"] + fresh})
+                          "score": round(hit["score"], 3), "sure": hit["score"] >= SURE, "rank": hit["score"] + fresh})
         found.sort(key=lambda item: item["rank"], reverse=True)
         return found[:limit]
 

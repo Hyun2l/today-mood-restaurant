@@ -63,6 +63,7 @@ def main() -> None:
         raise SystemExit("AI가 정해지지 않았습니다. .env를 먼저 적어 주세요.")
     llm = LLM(settings.base_url, settings.model, settings.api_key, settings.effort, timeout=600) if settings.has_llm else None
     embedder = Embedder(settings.store / "menu_vectors.npz")
+    embedder._load()        # 맥에서는 벡터DB를 연 뒤에 모델을 올리면 죽는다
     store = Store(settings.store.parent / "store_test")
     kitchen, memory = Kitchen(store, embedder, load_menu()), Memory(store, embedder)
     keeper = Keeper(llm, kitchen, memory)

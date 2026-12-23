@@ -36,8 +36,10 @@ class Restaurant:
     def __init__(self, settings: config.Settings, embedder=None, llm=None) -> None:
         self.settings = settings
         self.menu = load_menu()
-        store = Store(settings.store)
         embedder = embedder or Embedder(settings.store / "menu_vectors.npz")
+        if isinstance(embedder, Embedder):
+            embedder._load()        # 맥에서는 벡터DB를 연 뒤에 모델을 올리면 죽는다. 모델이 먼저다
+        store = Store(settings.store)
         self.memory = Memory(store, embedder)
         self.kitchen = Kitchen(store, embedder, self.menu)
         if llm is None and settings.has_llm:
