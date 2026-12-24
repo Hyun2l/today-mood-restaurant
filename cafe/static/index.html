@@ -596,7 +596,7 @@ $('#mood').oninput=()=>{if(!busy&&!$('#hint').classList.contains('care'))hint(''
 $('#enter').onclick=()=>go('hello'); $('#skip').onclick=()=>go('serve');
 
 /* a remembered evening drops in as an old receipt */
-function recall(m){const r=$('#recall');r.classList.remove('on');if(!m)return;const d=m.dish&&DISH[String(typeof m.dish==='object'?m.dish.id:0)]||Object.values(DISH).find(x=>x.name===(m.dish&&m.dish.name||m.dish));
+function recall(m){const r=$('#recall');r.classList.remove('on');if(!m)return;const q=m.dish||{}, d=DISH[q.id]||Object.values(DISH).find(x=>x.id&&x.name===(q.name||q)); // a past day comes with the dish itself (greeting) or only its name (menu, eating)
   r.children[0].textContent=`${m.ago}의 영수증`;r.children[1].replaceChildren(...d?[foodArt(d.id,d.name)]:[]);r.children[2].textContent=m.event||'';void r.offsetWidth;r.classList.add('on')}
 
 /* behind the kitchen */
