@@ -36,11 +36,25 @@ REPEATED = re.compile(r"(?<![가-힣])(?:또|다시|늘|항상|매번|매일|맨
 ALSO = re.compile(rf"(?:{WHEN.pattern}|지난번|저번|먼젓번)에?도")
 # 다시 왔다는 말. 떠올린 지난날이 없으면 처음 온 손님일 수 있다
 BACK = re.compile(r"(?:또|다시|오늘도)\s?(?:오셨|오실\s?줄|뵙)|같은\s?자리|오랜만에\s?(?:오셨|뵙)|오랜만(?:입니다|이군요|이지요)|(?<![이가] )안\s?보이[셔셨]|번째\s?(?:뵙|오[셨시])")
-# 오늘 일을 그날 일에 섞었는지 볼 때 쓴다. 토씨가 붙은 이름("사원증을"의 "사원증")과 ~하셨다는 일("칭찬받으셨지요"의 "칭찬")
-THING = re.compile(r"([가-힣A-Za-z0-9]{2,}?)(?:[은는이가을를도과와]|까지|에서|에게|에)(?=[\s,]|$)|([가-힣]{2,})(?:하|받으|되|당하)(?=신|셨|시)")
-DID = re.compile(r"(?<![가-힣])[가-힣]{2,}(?<!하)(?=셨)")                 # "싸우셨지요"의 "싸우"
-CLAUSE = re.compile(rf"(?:{ending(4, '은는')}|던|더니)(?=\s)")            # 뒷말을 꾸미는 말의 끝. 다툰, 보내신, 떨리던
-ALIAS = {"아르바이트": "알바", "핸드폰": "폰", "휴대폰": "폰", "남자친구": "남친", "여자친구": "여친", "어머니": "엄마", "어머님": "엄마", "아버지": "아빠", "아버님": "아빠"}
+# 오늘 일을 그날 일에 섞었는지 볼 때 쓴다. 토씨가 붙은 이름("사원증을"의 "사원증", "면접에서도"의 "면접"), ~하셨다는 일("칭찬받으셨지요"의 "칭찬"), "면접 때도"의 "면접"
+THING = re.compile(r"([가-힣A-Za-z0-9]{2,}?)(?:[은는이가을를도과와께랑]|이랑|께서|까지|에서|에게|에)+(?=[\s,]|$)|([가-힣]{2,})(?:하|받으|되|당하)(?=신|셨|시)|([가-힣A-Za-z0-9]{2,})(?=\s때)")
+DID = re.compile(r"(?<![가-힣])(?!그러)[가-힣]{2,}(?<!하)(?=셨|시더니|시고|시던|신\s)")          # "싸우셨지요"의 "싸우", "젖으신 뒤로"의 "젖으". "그러셨지요"만으로는 무슨 일인지 알 수 없다
+ALONE = re.compile(rf"(?:(?<![을를이가] )|(?<=많이 )){DID.pattern}")       # 홀로 선 동사. "월급을 받으셨지요"는 받은 것이 월급이라야 그날 일이다
+# 여기부터는 오늘 이야기다. "지난주엔 우산, 오늘은 지갑을 잃어버리셨군요", "우산은 지난주에, 지갑은 오늘 잃어버리셨군요", "지난주엔 다투시고, 이제 화해하셨군요"
+TODAY = re.compile(r"(?:^|[\s,]+)(?:[가-힣A-Za-z0-9]+[은는]\s)?오늘|(?<=[가-힣])[\s,]+(?:이번(?:\s?주)?(?:엔|에는)|이제는?|이젠|지금은?|요즘은?|요새는?|벌써)(?=[\s,])")
+# 그날 이야기가 끝나는 곳. 다툰, 보내신, 떨리던. "비 오던 날"은 뒤에도 그날 이야기고, "우산 잃고"의 "우산"은 꾸미는 말이 아니다. "친구분하고"의 "하고"는 토씨다
+TOLD = rf"(?:{ending(4, '은는엔분')}|던)(?=\s)(?!\s(?:그\s?)?(?:날|때|밤))(?!\s[가-힣]+(?:(?<!하)고|[아어해여와워셔]서)\s)"
+# 그날과 오늘을 잇는 말. 다투셨는데, 떨린다더니, 그날과는 달리, 발표처럼. "지난주처럼 지갑을 잃어버리셨군요"는 그날도 지갑이었다는 말이라 아니다
+TURN = rf"(?:더니|{ending(20, '있겠')}(?:는데|지만)|(?<=[가-힣])(?<!번)(?<!그날)(?<!그때)(?:처럼|에 이어)|[과와]는?\s?달리|(?:날|때|밤)(?:부터|보다|\s(?:뒤|이후)로?))(?=[\s,])"
+CLAUSE = re.compile(f"{TOLD}|{TURN}")
+THAT = re.compile(r"^의?\s*그\s[가-힣]+(?!.*(?:[을를도]|까지|마저)\s(?!하))")             # "지난주 그 친구분과 화해하셨군요"의 "그 친구분과"
+# 있다고 했던 일을 두고 그 전에 한 말. "어제는 면접을 앞둔 날이셨지요", "지난주에 면접이 잡혔다 하셨지요". "어제 면접 잘 봤다 하셨지요"는 아니다
+AHEAD = re.compile(rf"(?<!{ending(20, '있겠')})(?:[라다]고? (?:말?하|그러|들었)|던)|(?<![가-힣])(?<!다고 )들[었은]|말한|앞[두둔]|코앞|전날|(?<=\s)전[이에]|떨(?!어)|걱정|긴장|준비|연습|말씀|이야기|얘기|기억|생각|때문|예약|접수|신청|예매|잡[혔았]")
+# 그날에는 아직 앞에 있던 일. "면접을 하루 앞둔 날", "내일 면접이라 떨린다"의 "면접"
+COMING = re.compile(r"([가-힣A-Za-z0-9]{2,}?)(?:[을를]?\s(?:(?:하루|이틀|사흘|며칠)\s)?앞둔|\s전날)|(?:내일|모레)\s([가-힣A-Za-z0-9]{2,}?)(?=이?라|인데|이?다(?:[\s,]|$)|이에요|예요|입니다)")
+TAIL = "고다서며면던이가은는을를도에로시신셨"          # 한 글자 말에 붙은 토씨나 끝. "맞고", "목이"는 첫 글자만으로 견줄 수 없어 넘어간다
+COMMON = set("때문 많이 너무 정말 진짜 다시 아직 계속 먼저 처음 하루 종일 오래 같이 혼자 조금 사람 이야 얘기 생각 긴장 걱정".split())          # 오늘 말과 겹쳐도 무슨 일인지 알려 주지 않는 낱말
+ALIAS = {"회사": "출근", "아르바이트": "알바", "핸드폰": "폰", "휴대폰": "폰", "남자친구": "남친", "여자친구": "여친", "어머니": "엄마", "어머님": "엄마", "아버지": "아빠", "아버님": "아빠"}
 
 
 def tidy(line: str) -> str:
@@ -77,10 +91,20 @@ def facts(memory: dict) -> list[str]:
 
 
 def linked(line: str, memory: dict, near=None) -> bool:
-    """그날 있었던 일을 말한 것이 맞는가. 낱말이 겹치거나(싸웠다-싸웠), 뜻이 가까우면(젖어서-젖었다) 맞다고 본다."""
+    """그날 있었던 일을 말한 것이 맞는가. 낱말이 겹치거나(싸웠다-싸웠), 줄기가 같거나(다툰-다투셨), 그날 기분이거나, 뜻이 가까우면(젖어서-젖었다) 맞다고 본다."""
     rest, known = AGAIN.sub("", BEFORE.sub("", WHEN.sub("", line))).strip("… "), facts(memory)
-    told = " ".join(known)
-    return bool((heads(rest) & pairs(told) | heads(told) & pairs(rest)) - {"오늘"}) or (near is not None and bool(known) and near(rest, known) >= LINK)
+    then = [part for part in re.split(r"[.!…]+", line) if past_in(part)]          # "지난주에도 우셨지요. 든든히 드세요."의 "든든히"는 그날 기분이 아니다
+    told, felt, did = " ".join(known), " ".join(then), " ".join(split_day(part)[0] for part in then) if then else rest
+    felt = re.sub(r"[가-힣]+(?:서|다|고)(?=[\s,])", "", felt)                                              # "불안해서 잠이 안 온다 하셨지요"는 기분만 맞고 일은 지어낸 말이다
+    same = (heads(rest) & pairs(told) | heads(told) & pairs(rest)) - {"오늘"} or stems(" ".join(ALONE.findall(did))) & stems(told) or moods(felt) & moods(memory.get("feeling") or "")
+    return bool(same) or (near is not None and bool(known) and near(rest, known) >= LINK)
+
+
+def split_day(part: str) -> tuple[str, str]:
+    """한 문장을 그날 이야기와 오늘 이야기로 나눈다. "지난주엔 우산, 오늘은 지갑을 잃어버리셨군요"면 "우산"까지와 그 뒤다."""
+    bare = WHEN.sub("", part)
+    today = TODAY.search(bare)
+    return (bare[:today.start()], bare[today.start():]) if today else (bare, "")
 
 
 def told_today(line: str, said: str, near=None) -> bool:
@@ -111,19 +135,37 @@ def stems(text: str) -> set[tuple]:
     return {(word[0], (ord(word[1]) - ord("가")) // 588) for word in re.findall(r"[가-힣]{2,}", text)}
 
 
+def moods(text: str) -> set[str]:
+    """낱말의 앞 두 글자에서 둘째 글자의 받침을 뗀 것. 기분은 "지침"과 "지치셨"처럼 받침만 다를 때 같은 말로 본다. "기대"와 "기다리셨"은 다른 말이다."""
+    return {word[0] + chr(ord(word[1]) - (ord(word[1]) - ord("가")) % 28) for word in re.findall(r"[가-힣]{2,}", text)}
+
+
+def done(then: str, name: str, felt: str = "") -> bool:
+    """그날 아직 앞에 있던 일을 벌써 치른 것처럼 말했는가. "어제 면접 보셨지요", "어제 면접에서 긴장하셨지요"는 그렇고, "어제 면접 앞두고 떨리셨지요"는 아니다."""
+    over = rf"^[이가]\s(?!.*(?:전|앞))|(?<!던 ){re.escape(name)}(?:장?에서|\s?때(?!문)|[은는]\s(?!.*[다고] 하셨))|보(?:[시셨고]|신(?!다))"          # "어제가 면접이라 하셨지요"의 "가"
+    return name in then and bool(re.search(over, then) or not (AHEAD.search(then) or THAT.search(then) or moods(then) & moods(felt)))
+
+
 def mixed(line: str, memory: dict, said: str) -> bool:
     """오늘 일을 그날 일에 섞었는가. 오늘 사원증을 잃어버린 손님에게 "…지난주에는 우산과 사원증을 잃어버리셨지요."라고 하면 안 된다."""
-    told, said = one_name(" ".join(facts(memory))), one_name(said)
-    for part in re.split(r"[.!…]+", line):
-        if not past_in(part) or "오늘" in part:
+    happened, felt = one_name(" ".join(facts(memory))), one_name(str(memory.get("feeling") or ""))
+    told, said = f"{happened} {felt}", one_name(said)          # 그날 기분도 그날 일이다
+    for part in re.split(r"[.!…]+", one_name(line)):
+        if not past_in(part):
             continue
-        then = WHEN.sub("", part)
-        cut = CLAUSE.search(then) if part.strip().endswith("군요") else None          # "지난주에 다툰 친구분과 화해를 하셨군요."는 '다툰'까지만 그날 일이다
+        (then, after), also = split_day(part), ALSO.search(part)                      # "지난주에도 ~하셨군요"는 그날도 그랬다는 말이다
+        now = re.search(r"군요$|다니(?=[\s,])", part.strip())                          # 오늘 들은 일을 말하는 끝
+        cut = now and (re.search(TURN, then) if also else CLAUSE.search(then) or THAT.search(then))          # "지난주에 다툰 친구분과 화해를 하셨군요."는 '다툰'까지만 그날 일이다
         then = then[:cut.end()] if cut else then
-        names = {one_name(word) for pair in THING.findall(then) for word in pair if word}
-        if any(name in said and name not in told for name in names):
+        if said and any(done(then, name, felt) for found in COMING.findall(told) for name in found if name):          # 그날은 면접 전날이다
             return True
-        if stems(" ".join(DID.findall(then))) & stems(said) - stems(told):
+        names = {word[:2] for found in THING.findall(then) for word in found if word}          # "졸업식"과 "졸업했다"도 같은 일이다
+        if cut or also or not now:                                                    # 토씨가 없는 이름까지 본다. "지갑 잃고"의 "지갑"
+            names |= {word[:2] for word in WORD.findall(DID.sub("", then)) if word[1] not in TAIL}
+        if any(name in said and name not in told for name in names - COMMON):
+            return True
+        did = " ".join(word for word in DID.findall(then) if not moods(word) & moods(felt))
+        if stems(did) & stems(said) - stems(happened) - stems(after):                  # "지난주엔 반찬을 받으시고 오늘은 용돈을 받으셨군요"는 괜찮다
             return True
     return False
 
@@ -132,9 +174,10 @@ def missed(line: str, what: str, when: str, near=None) -> str:
     """손님이 있다고 했던 일을 인사에서 제대로 꺼냈는가. 꺼낼 기회가 한 번뿐이라, 못 꺼냈으면 까닭을 돌려준다."""
     name = ([word for word in what.split() if len(word) > 1] or [what])[-1]                # "동생 졸업식"의 "졸업식". 앞 낱말은 지난번 이야기에도 나온다
     about = [part for part in re.split(r"[.!…]+", line) if name in part or linked(part, {"what": what})]
-    if any(when not in part and re.search("오늘|내일|모레", part) for part in about):
+    right = [part for part in about if when in part or times_in(when) & times_in(part)]
+    if any(part not in right and (re.search("오늘|내일|모레", part) or times_in(part) and done(split_day(part)[0], name)) for part in about):
         return f"때가 틀렸다. {what}, {when}이다"
-    if not any(name in part or when in part for part in about) and not linked(line, {"what": name}, near):
+    if not right and not any(name in part for part in about) and not linked(line, {"what": name}, near):
         return f"손님이 있다고 했던 일({what})을 꺼내지 않았다"
     return ""
 
