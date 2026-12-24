@@ -130,7 +130,7 @@ class Visit:
     dish: int = 0
     title: str = ""
     line: str = ""
-    kept: bool = False
+    kept: str = ""                          # 간직했으면 그 기억의 번호
     avoid: set[str] = field(default_factory=set)         # 이 자리에서 들은 못 먹는 재료. "우유 알레르기 있는데 메뉴 추천해 주세요"처럼 하루 이야기로 남지 않는 말에서도 듣는다
     never: set[str] = field(default_factory=set)         # 그 가운데 다음에 와도 뺄 것
     steps: list[dict] = field(default_factory=list)      # 지금 하고 있는 일. 화면이 물어보면 보여 준다
@@ -341,6 +341,7 @@ class Keeper:
         dish = self.kitchen.menu[dish_id]
         event = visit.thought.get("event", "")
         visit.dish, visit.title = dish.id, f"{event}의 {dish.name}" if event else dish.title or dish.name
+        visit.line = "…천천히 드세요."       # 한마디가 끝내 오지 않으면 화면이 대신 보여 주는 말. 영수증에도 같은 말이 남아야 한다
         used, line = None, ""
         if self.llm:
             line, used = self._write(visit, dish, now, trace)
@@ -380,24 +381,25 @@ class Keeper:
     # ---------- 영수증을 간직하면 ----------
     def keep(self, visit: Visit, diary: str, now: datetime) -> dict:
         diary = " ".join(diary.split())[:120]
-        if visit.kept or not visit.dish:
-            return {"id": None, "trace": []}
+        if not visit.dish:
+            raise LookupError("요리를 고르지 않은 자리다")
         if safety.is_crisis(diary):
             return {**safety.care(), "id": None, "trace": []}
         trace, thought, today = Trace(visit), visit.thought, now.date()
         dish = self.kitchen.menu[visit.dish]
-        number = self.memory.add_visit(visit.guest, now, visit.said, thought.get("event", ""), thought.get("feeling", ""), {"id": dish.id, "name": dish.name, "title": visit.title}, visit.line, diary)
+        if not visit.kept:                      # 적다가 넘어졌거나 답이 끊겨 다시 눌렀으면, 하루는 두 번 적지 않고 빠진 것만 마저 적는다
+            visit.kept = str(self.memory.add_visit(visit.guest, now, visit.said, thought.get("event", ""), thought.get("feeling", ""),
+                                                   {"id": dish.id, "name": dish.name, "title": visit.title}, visit.line, diary))
         saved = ["오늘 하루"]
         if thought.get("plan"):
             plan = thought["plan"]
-            if self.memory.add_note(visit.guest, "plan", today, f"{plan['what']} ({plan['on']})", {**plan, "from": str(number)}):
+            if self.memory.add_note(visit.guest, "plan", today, f"{plan['what']} ({plan['on']})", {**plan, "from": visit.kept}):
                 saved.append(f"앞으로 있을 일 '{plan['what']}'")
         unsaid = visit.never - cannot_eat(visit.said)[1]          # 간직하는 말에는 없어서 따로 적어야 하는 것
         taste = " / ".join(filter(None, [thought.get("taste_note", "")[:100], ", ".join(sorted(unsaid)) + " 못 먹음" if unsaid else ""]))
         if taste:
             avoid = sorted(unsaid | allergens_noted(thought.get("taste_note", ""), visit.said)[1])
-            if self.memory.add_note(visit.guest, "taste", today, taste, {"avoid": avoid, "from": str(number)}):
+            if self.memory.add_note(visit.guest, "taste", today, taste, {"avoid": avoid, "from": visit.kept}):
                 saved.append("입맛")
-        visit.kept = True
         trace.add("벡터DB에 간직하기", "벡터DB", out=", ".join(saved))
-        return {"id": str(number), "trace": trace.steps}
+        return {"id": visit.kept, "trace": trace.steps}

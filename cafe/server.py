@@ -49,6 +49,7 @@ class Restaurant:
         self._seats: dict[str, Visit] = {}
         self._lock = Lock()
         self._demo_lock = Lock()
+        self._keep_lock = Lock()
 
     def set_demo(self) -> None:
         """발표용 단골의 기록을 오늘 날짜로 맞춘다. 화면이 두 곳에서 한꺼번에 불러도 한 번만 만든다."""
@@ -100,7 +101,8 @@ class Restaurant:
         return self.keeper.remark(visit, dish, self.now(body))
 
     def keep(self, guest: str, body: dict) -> dict:
-        return self.keeper.keep(self.find_seat(guest, str(body.get("visit", ""))), str(body.get("diary", "")), self.now(body))
+        with self._keep_lock:           # 두 번 눌려 한꺼번에 와도 하루는 한 번만 적는다
+            return self.keeper.keep(self.find_seat(guest, str(body.get("visit", ""))), str(body.get("diary", "")), self.now(body))
 
     def progress(self, guest: str, body: dict) -> dict:
         return {"trace": list(self.find_seat(guest, str(body.get("visit", ""))).steps)}

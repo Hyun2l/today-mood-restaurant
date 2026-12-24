@@ -435,7 +435,8 @@ def test_whole_evening(make):
     assert said["line"] == "…지난주에도 우산이 없으셨지요." and said["title"] == "또 비 맞은 날의 닭곰탕" and said["memory"]["ago"] == "지난주"
     kept = place.keeper.keep(visit, "양말은 괜찮았다", NOW)
     assert kept["id"] and place.memory.visits("demo")[0]["diary"] == "양말은 괜찮았다"
-    assert place.keeper.keep(visit, "두 번", NOW)["id"] is None
+    seen = len(place.memory.visits("demo"))
+    assert place.keeper.keep(visit, "두 번", NOW)["id"] == kept["id"] and len(place.memory.visits("demo")) == seen      # 답이 끊겨 다시 눌러도 한 번만 적힌다
     tomorrow = place.memory.recall("demo", ["비 맞은 날"], NOW.date() + timedelta(days=1))
     assert any(h["ago"] == "어제" for h in tomorrow)                # 오늘 쌓은 것이 내일 떠오른다
 
@@ -545,6 +546,50 @@ def test_day_found_with_ai_words_is_not_shown_when_ai_stops(make):
     visit = Visit("demo")
     menu = place.keeper.order(visit, "배고프다", NOW)
     assert any("우산" in m["event"] for m in visit.memories.values()) and menu["memory"] is None and len(menu["dishes"]) == 3
+
+
+def test_receipt_has_a_line_even_if_the_remark_never_came(make):
+    """한마디를 기다리다 먼저 나가면 화면은 정해 둔 말을 보여 준다. 영수증에도 그 말이 남는다."""
+    def remark(user):
+        assert visit.line == "…천천히 드세요."
+        return {"drafts": [{"line": "…국물이 뜨겁습니다.", "memory": ""}], "best": 1, "why": ""}
+
+    place = make(listen=[thought()], remark=[remark])
+    visit = Visit("a")
+    menu = place.keeper.order(visit, "비 맞음", NOW)
+    assert place.keeper.remark(visit, menu["pick"], NOW)["line"] == "…국물이 뜨겁습니다."
+
+
+def test_day_is_kept_once(make):
+    """적다가 넘어져 다시 눌러도, 두 번 눌려 한꺼번에 와도 하루는 한 번만 남고 빠지는 것이 없다. 요리를 고르지 않은 자리는 간직하지 못한다."""
+    place = make(listen=[thought(plan_what="면접", plan_date="2026-12-24")])
+    visit, add_note, add_visit = place.seat("a"), place.memory.add_note, place.memory.add_visit
+    with pytest.raises(LookupError):
+        place.keeper.keep(visit, "", NOW)
+    place.keeper.remark(visit, place.keeper.order(visit, "비 맞음", NOW)["pick"], NOW)
+
+    def broken(*args):
+        raise RuntimeError("벡터DB가 넘어졌다")
+
+    def slow(*args):
+        time.sleep(0.05)
+        return add_visit(*args)
+
+    place.memory.add_note, place.memory.add_visit = broken, slow
+    with pytest.raises(RuntimeError):
+        place.keeper.keep(visit, "", NOW)
+    place.memory.add_note = add_note
+    place.keeper.keep(visit, "", NOW)
+    assert len(place.memory.visits("a")) == len(place.memory.notes("a", "plan")) == 1
+
+    visit = place.seat("b")
+    place.keeper.remark(visit, place.keeper.order(visit, "비 맞음", NOW)["pick"], NOW)
+    presses = [threading.Thread(target=place.keep, args=("b", {"visit": visit.id})) for _ in range(3)]
+    for press in presses:
+        press.start()
+    for press in presses:
+        press.join()
+    assert len(place.memory.visits("b")) == 1
 
 
 @pytest.mark.parametrize("days, line", [(1, "…어제도 비슷한 날이 있었지요."), (8, "…지난주에도 비슷한 날이 있었지요.")])
