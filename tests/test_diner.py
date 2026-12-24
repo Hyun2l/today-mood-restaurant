@@ -492,6 +492,28 @@ def test_promised_day_is_never_skipped(make):
         assert "꺼내지 않았다" in place.keeper.llm.calls[1][1]
 
 
+def test_starting_over_during_the_greeting_brings_the_promise_back(make):
+    """인사를 쓰는 몇 초 사이에 [처음으로]를 눌러도, 다시 들어오면 면접을 꺼낸다."""
+    def pressed(_):
+        place.forget(demo.GUEST, {"all": True}), place.receipts(demo.GUEST)
+        return {"line": "…면접이 오늘이라 하셨지요. 앉으세요."}
+
+    place = make(greet=[pressed])          # 두 번째부터는 AI가 답하지 않아 정해 둔 인사가 나간다
+    assert ["면접" in place.enter(demo.GUEST, {})["line"] for _ in range(3)] == [True, True, False]
+
+
+def test_a_day_forgotten_while_it_is_marked_leaves_nothing(make):
+    """약속을 꺼냈다고 적는 바로 그때 그 영수증을 지워도 약속이 남지 않는다."""
+    place = make()
+    demo.seed(place.memory, place.menu, NOW.date())
+    plan, add, last = place.memory.due_plan(demo.GUEST, NOW.date()), place.memory._add, place.memory.visits(demo.GUEST)[0]["id"]
+    eraser = threading.Thread(target=place.memory.forget, args=(demo.GUEST, last))
+    place.memory._add = lambda *parts: (eraser.start(), eraser.join(0.2), add(*parts))          # 표시를 적으려는 순간 지우기를 누른다
+    place.memory.mark_asked(demo.GUEST, plan, NOW.date())
+    eraser.join()
+    assert place.memory.notes(demo.GUEST, "plan") == [] and len(place.memory.visits(demo.GUEST)) == len(demo.VISITS) - 1
+
+
 @pytest.mark.parametrize("what, line, wrong", [
     ("친구 결혼식", "…지난주에 친구분과 다투셨지요. 앉으세요.", "꺼내지 않았다"), ("친구 결혼식", "…결혼식이 오늘이라 하셨지요. 앉으세요.", ""), ("친구 결혼식", "…결혼식이 내일이라 하셨지요. 앉으세요.", "때가 틀렸다"),
     ("술", "…술 약속이 오늘이라 하셨지요. 앉으세요.", ""),
@@ -740,6 +762,23 @@ def test_forgetting_a_day_also_forgets_what_was_noted_that_day(make):
     place.forget("a", {"id": number})
     assert place.memory.visits("a") == place.memory.notes("a", "plan") == place.memory.notes("a", "taste") == []
     assert place.memory.cannot_eat("a") == set()
+
+
+def test_what_was_said_on_two_days_outlives_one_of_them(make):
+    """이틀 다 말한 약속과 못 먹는 재료는 하루를 지워도 남는다. 두 번 적혀 있어도 인사에서는 한 번만 꺼낸다."""
+    place, day = make(), NOW + timedelta(days=2)
+    for guest in ("a", "b"):
+        for days in (0, 1):
+            now = NOW + timedelta(days=days)
+            number = str(place.memory.add_visit(guest, now, "면접이 다가온다", "", "", {"id": 36, "name": "황태해장국"}, "", ""))
+            place.memory.add_note(guest, "plan", now.date(), "면접 (2026-12-24)", {"what": "면접", "on": "2026-12-24", "from": number})
+            place.memory.add_note(guest, "taste", now.date(), "우유 못 먹음", {"avoid": ["우유"], "from": number})
+    place.memory.forget("a", place.memory.visits("a")[-1]["id"])
+    for guest in ("a", "b"):
+        assert ["면접" in place.keeper.greet(Visit(guest), day)["line"] for _ in range(2)] == [True, False]
+        assert place.memory.cannot_eat(guest) == {"우유"}
+    place.memory.forget("b", place.memory.visits("b")[0]["id"])          # 꺼낸 다음 나중 날을 지워도 같은 일을 또 꺼내지 않는다
+    assert "면접" not in place.keeper.greet(Visit("b"), day)["line"]
 
 
 # ---------- 서버 ----------

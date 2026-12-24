@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 from datetime import date, datetime, timedelta
+from threading import RLock
 
 from dishes import never_eats
 from embed import Embedder
@@ -37,6 +38,7 @@ class Memory:
         self.store, self.embedder = store, embedder
         store.ensure(NAME, FIELDS)
         self._last_id = 0
+        self._lock = RLock()
 
     def _new_id(self) -> int:
         self._last_id = max(self._last_id + 1, int(datetime.now().timestamp() * 1_000_000))
@@ -58,8 +60,8 @@ class Memory:
         return self._add(guest, "visit", moment.date(), texts, data)
 
     def add_note(self, guest: str, kind: str, day: date, text: str, data: dict) -> int | None:
-        """취향이나 못 먹는 것(taste), 앞으로 있을 일(plan). 같은 내용은 두 번 적지 않는다."""
-        if any(note["text"] == text for note in self._rows(guest, kind)):
+        """취향이나 못 먹는 것(taste), 앞으로 있을 일(plan). 한 영수증에서 같은 내용은 두 번 적지 않는다. 다른 날 또 말했으면 따로 적어야 한 날을 잊어도 남는다."""
+        if any(note["text"] == text and note["data"].get("from") == data.get("from") for note in self._rows(guest, kind)):
             return None
         return self._add(guest, kind, day, [text], data)
 
@@ -96,13 +98,23 @@ class Memory:
         return found[:limit]
 
     def due_plan(self, guest: str, today: date) -> dict | None:
-        """손님이 앞으로 있다고 했던 일 가운데, 오늘이거나 지난 사흘 안에 지나간 것."""
-        plans = [n for n in self.notes(guest, "plan") if not n.get("asked") and today - timedelta(days=3) <= date.fromisoformat(n["on"]) <= today]
+        """손님이 앞으로 있다고 했던 일 가운데, 오늘이거나 지난 사흘 안에 지나간 것. 두 날에 말했어도 한 번만 꺼낸다."""
+        noted = self.notes(guest, "plan")
+        asked = {n["text"] for n in noted if n.get("asked")}
+        plans = [n for n in noted if n["text"] not in asked and today - timedelta(days=3) <= date.fromisoformat(n["on"]) <= today]
         return min(plans, key=lambda n: n["on"], default=None)
 
     def mark_asked(self, guest: str, note: dict, today: date) -> None:
-        self.forget(guest, note["id"])
-        self._add(guest, "plan", date.fromisoformat(note["day"]), [note["text"]], {"what": note["what"], "on": note["on"], "from": note.get("from"), "asked": today.isoformat()})
+        """두 날에 말한 일이면 둘 다 표시한다. 한쪽에만 표시하면 그 영수증을 지웠을 때 같은 일을 또 꺼낸다.
+        인사를 쓰는 사이 지워진 일이면 그만둔다. [처음으로]가 새로 만든 약속에 표시하면 다시 들어왔을 때 꺼내지 않는다."""
+        with self._lock:
+            noted = self.notes(guest, "plan")
+            if all(same["id"] != note["id"] for same in noted):
+                return
+            for same in noted:
+                if same["text"] == note["text"]:
+                    self.forget(guest, same["id"])
+                    self._add(guest, "plan", date.fromisoformat(same["day"]), [same["text"]], {"what": same["what"], "on": same["on"], "from": same.get("from"), "asked": today.isoformat()})
 
     def cannot_eat(self, guest: str) -> set[str]:
         """못 먹는 재료. AI가 적어 둔 것에, 간직한 손님 말을 코드가 다시 읽은 것을 더한다. AI가 빼먹어도 잊지 않는다."""
@@ -111,9 +123,11 @@ class Memory:
 
     def forget(self, guest: str, number: str) -> None:
         """기억 하나를 지운다. 영수증을 지우면 그날 적어 둔 입맛과 앞으로 있을 일도 같이 지운다."""
-        gone = [note["id"] for kind in ("taste", "plan") for note in self.notes(guest, kind) if note.get("from") == str(number)]
-        for each in [*gone, number]:
-            self.store.delete(NAME, f"guest == {quote(guest)} and visit == {int(each)}")
+        with self._lock:                # 꺼냈다고 표시하는 도중에 지우면 그 표시만 남는다
+            gone = [note["id"] for kind in ("taste", "plan") for note in self.notes(guest, kind) if note.get("from") == str(number)]
+            for each in [*gone, number]:
+                self.store.delete(NAME, f"guest == {quote(guest)} and visit == {int(each)}")
 
     def forget_all(self, guest: str) -> None:
-        self.store.delete(NAME, f"guest == {quote(guest)}")
+        with self._lock:
+            self.store.delete(NAME, f"guest == {quote(guest)}")

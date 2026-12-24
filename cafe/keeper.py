@@ -284,7 +284,7 @@ class Keeper:
 
     def _choose(self, visit: Visit, thought: dict, found: dict[int, dict], avoid: set[str], recent: set[int], now: datetime, trace: Trace) -> tuple[list[int], int, str]:
         """도구를 골라 쓰는 고리. 찾는 도구는 한 번씩만 쓸 수 있어서, 늦어도 세 번째에는 요리 셋을 내놓는다."""
-        likes = [n["text"] for n in self.memory.notes(visit.guest, "taste")]
+        likes = list(dict.fromkeys(n["text"] for n in self.memory.notes(visit.guest, "taste")))
         tools = ["recall", "find_dish", "menu"]
         while True:
             asked = as_note(
