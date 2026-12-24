@@ -156,7 +156,7 @@ class Trace:
 
 def note(memory: dict) -> dict:
     """모델에게 보여 줄 기억. 점수는 보여 주지 않는다. 높다고 같은 일은 아니라서, 보면 거기에 끌려간다. 식후에 적은 '오늘의 한 줄'은 찾을 때만 쓰고 AI에는 보내지 않는다."""
-    return {"번호": memory["id"], "때": memory["ago"], "있었던 일": memory["event"] or memory["said"], "손님 말": memory["said"], "기분": memory["feeling"],
+    return {"번호": memory["id"], "때": memory["ago"], "있었던 일": memory["event"], "손님 말": memory["said"], "기분": memory["feeling"],
             "먹은 요리": memory["dish"]}
 
 
@@ -196,7 +196,7 @@ class Keeper:
             trace.add("정해 둔 인사", "코드", out=line)
         if plan:
             self.memory.mark_asked(visit.guest, plan, today)
-        shown = {"ago": known["ago"], "event": known["event"], "dish": (last or {}).get("dish"), "id": last["id"]} if last else None
+        shown = {"ago": known["ago"], "event": known["event"] or known["said"], "dish": (last or {}).get("dish"), "id": last["id"]} if last else None
         return {"line": line, "memory": shown, "visits": len(visits), "trace": trace.steps}
 
     def _one_line(self, system: str, asked: str, known: dict, trace: Trace) -> str:
@@ -250,7 +250,7 @@ class Keeper:
         recent = {(v.get("dish") or {}).get("id") for v in self.memory.visits(visit.guest)[:5]} - {None}
         for memory in self.memory.recall(visit.guest, [visit.said, thought["memory_query"]], today):
             visit.memories[memory["id"]] = memory
-        trace.add("지난날 떠올리기", "벡터DB", query=thought["memory_query"], hits=[[m["ago"], m["event"] or m["said"], m["score"]] for m in visit.memories.values()])
+        trace.add("지난날 떠올리기", "벡터DB", query=thought["memory_query"], hits=[[m["ago"], m["event"], m["score"]] for m in visit.memories.values()])
         # 손님 말 그대로와 풀어 쓴 말, 둘 다로 찾는다. AI가 어긋나게 풀어도 손님 말이 버팀목이 된다(실험.md 1번)
         found = {d["id"]: d for d in self.kitchen.find([visit.said, thought["when_query"]], thought["taste_query"], avoid, recent)}
         trace.add("요리 찾기", "벡터DB", query=f"{thought['when_query']} / {thought['taste_query']}".strip(" /"), hits=[[d["name"], d["near"], d["score"]] for d in found.values()])
@@ -313,7 +313,7 @@ class Keeper:
                 trace.add("주인장이 요리를 더 찾기", "AI", reason=move["reason"], query=f"{move['query']} / {move['taste']}".strip(" /"), hits=[[d["name"], d["near"], d["score"]] for d in fresh])
                 continue
             visit.related = [number for number in dict.fromkeys(str(n).strip() for n in move.get("related", [])) if number in visit.memories]
-            past = " / 떠올린 날: " + (", ".join(visit.memories[n]["event"] or visit.memories[n]["said"] for n in visit.related) or "없음") if visit.memories else ""
+            past = " / 떠올린 날: " + (", ".join(visit.memories[n]["event"] for n in visit.related) or "없음") if visit.memories else ""
             wanted = [int(d) for d in move["dishes"] if str(d).lstrip("-").isdigit() and int(d) in found]
             pick = move["pick"] if move["pick"] in found else (wanted[0] if wanted else 0)
             if not pick:

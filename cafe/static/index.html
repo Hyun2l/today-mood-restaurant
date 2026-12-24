@@ -98,7 +98,7 @@
     --z:7px;clip-path:polygon(0 0,100% 0,100% calc(100% - var(--z)),90% 100%,80% calc(100% - var(--z)),70% 100%,60% calc(100% - var(--z)),50% 100%,40% calc(100% - var(--z)),30% 100%,20% calc(100% - var(--z)),10% 100%,0 calc(100% - var(--z)))}
   #recall.on{display:grid;animation:drop .7s steps(8) both}
   @keyframes drop{from{transform:translateY(-320px) rotate(-7deg)}}
-  #recall small{font-size:14px;color:#a8472f}#recall img{width:100px;height:88px;margin:-6px 0}#recall p{font-size:15px;line-height:1.45}
+  #recall small{font-size:14px;color:#a8472f}#recall img{width:100px;height:88px;margin:-6px 0}#recall p{font-size:15px;line-height:1.45;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
   /* behind the kitchen: what the keeper did, step by step */
   #backdoor{position:fixed;left:16px;top:16px;z-index:5;font-size:16px;display:none}
   #back{position:fixed;left:0;top:0;bottom:0;z-index:4;width:min(430px,100%);background:#140d12;color:#fbe9bf;overflow:auto;padding:0 18px 28px;display:none;font-size:14px;line-height:1.6;word-break:break-word}

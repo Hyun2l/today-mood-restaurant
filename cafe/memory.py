@@ -91,7 +91,7 @@ class Memory:
             then = to_date(int(hit["day"]))
             data = json.loads(hit["data"])
             fresh = FRESH * 0.5 ** ((today - then).days / 14)
-            found.append({"id": str(hit["visit"]), "ago": ago(then, today), "day": then.isoformat(), "said": data["said"], "event": data["event"],
+            found.append({"id": str(hit["visit"]), "ago": ago(then, today), "day": then.isoformat(), "said": data["said"], "event": data["event"] or data["said"],
                           "feeling": data.get("feeling", ""), "dish": (data.get("dish") or {}).get("name", ""), "diary": data.get("diary", ""),
                           "score": round(hit["score"], 3), "sure": hit["score"] >= SURE, "rank": hit["score"] + fresh})
         found.sort(key=lambda item: item["rank"], reverse=True)

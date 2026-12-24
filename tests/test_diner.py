@@ -661,6 +661,16 @@ def test_asks_only_once(make):
     assert visit.said == "그냥 그래 몰라"
 
 
+def test_day_without_a_name_is_shown_in_the_guests_words(make):
+    """AI가 오늘 이름을 짓지 못한 날도 떠오른 영수증이 빈칸으로 나오지 않는다."""
+    place, said = make(), "비를 맞고 신발이 다 젖었다"
+    eat(place, "a", said)
+    visit, tomorrow = Visit("a"), NOW + timedelta(days=1)
+    menu = place.keeper.order(visit, said, tomorrow)
+    shown = [place.keeper.greet(Visit("a"), tomorrow), menu, place.keeper.remark(visit, menu["pick"], tomorrow)]
+    assert [each["memory"]["event"] for each in shown] == [said] * 3
+
+
 def test_crisis_never_reaches_ai_or_memory(make):
     place = make(listen=[thought()], greet=[])
     visit = Visit("a")
