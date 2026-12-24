@@ -1,5 +1,6 @@
 import json
 import threading
+import time
 import urllib.error
 import urllib.request
 from datetime import date, datetime, timedelta
@@ -9,6 +10,7 @@ import pytest
 
 import config
 import demo
+import llm as llm_module
 import safety
 import store as store_module
 import think as think_module
@@ -297,7 +299,7 @@ def test_model_client_falls_back_only_where_it_must():
     import threading
     from http.server import BaseHTTPRequestHandler, HTTPServer
 
-    seen, refuse = [], {"json_schema"}
+    seen, refuse, code = [], {"json_schema"}, [400]
 
     class Old(BaseHTTPRequestHandler):
         def do_POST(self):
@@ -306,7 +308,7 @@ def test_model_client_falls_back_only_where_it_must():
             seen.append(shape)
             good = shape not in refuse
             data = json.dumps({"choices": [{"message": {"content": '{"line": "…오셨어요."}'}}]} if good else {}).encode()
-            self.send_response(200 if good else 500)
+            self.send_response(200 if good else code[0])
             self.send_header("Content-Length", str(len(data)))
             self.end_headers()
             self.wfile.write(data)
@@ -324,16 +326,88 @@ def test_model_client_falls_back_only_where_it_must():
         model.ask("a", "b", schema, "t")
         assert seen[2:] == ["json_object"]                      # 통한 방식을 기억한다
 
-        fresh = LLM(f"http://127.0.0.1:{server.server_port}", "x")
+        fresh, code[0] = LLM(f"http://127.0.0.1:{server.server_port}", "x"), 500
+        fresh.ask("a", "b", schema, "t")                        # 잠깐 넘어진 것일 수 있으니 답은 받되 기억하지 않는다
         refuse.update({"json_object", "없음"})
         with pytest.raises(LLMError):
             fresh.ask("a", "b", schema, "t")
         refuse.clear()
         seen.clear()
         fresh.ask("a", "b", schema, "t")
-        assert seen == ["json_schema"]                          # 다 넘어졌다면 기억하지 않는다
+        assert seen == ["json_schema"]
     finally:
         server.shutdown()
+
+
+def test_broken_model_server_is_only_an_llm_error(monkeypatch):
+    """모델이 멈추거나, 답이 가다가 끊기거나, 키나 주소가 망가져 있어도 손님 화면까지 번지지 않는다. 키는 오류 글에 담기지 않는다."""
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+
+    ways = []
+
+    class Broken(BaseHTTPRequestHandler):
+        def do_POST(self):
+            self.rfile.read(int(self.headers["Content-Length"]))
+            way = ways.pop(0)
+            said = '{"line": "…오셨어요."}'
+            data = json.dumps({"choices": [{"message": {"content": [{"text": said}] if way == "조각" else said}}]}).encode()
+            if way == "멈춤":
+                time.sleep(1)
+                return
+            if way == "깨진 글자":
+                data = b"\xff" + data
+            if way == "끌다가 오류":
+                time.sleep(0.15)
+            self.send_response(429 if way in later else 500 if way == "끌다가 오류" else 200)
+            if way in later:
+                self.send_header("Retry-After", later[way])
+            self.send_header("Content-Length", str(len(data) + (50 if way == "끊김" else 0)))
+            self.end_headers()
+            self.wfile.write(data)
+
+        def log_message(self, *args):
+            pass
+
+    later = {"나중에": "Wed, 23 Dec 2026 12:00:00 GMT", "거꾸로": "-1"}
+    server = HTTPServer(("127.0.0.1", 0), Broken)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    address, schema = f"http://127.0.0.1:{server.server_port}", {"properties": {"line": {"type": "string"}}, "required": ["line"]}
+    try:
+        monkeypatch.setattr(llm_module, "RETRY_SECONDS", 0)
+        for way in later:
+            ways[:] = [way, "좋음"]
+            assert LLM(address, "x").ask("a", "b", schema, "t")["line"] == "…오셨어요."
+        for way in ("끊김", "깨진 글자", "조각"):
+            ways[:] = [way]
+            with pytest.raises(LLMError):
+                LLM(address, "x").ask("a", "b", schema, "t")
+        for way in ("멈춤", "끌다가 오류"):                       # 다시 부르더라도 정한 시간을 넘기지 않는다
+            ways[:], start = [way] * 9, time.monotonic()
+            with pytest.raises(LLMError):
+                LLM(address, "x", timeout=0.2).ask("a", "b", schema, "t")
+            assert time.monotonic() - start < 0.4
+        for key in ("secret-key\n", "secret-key\n둘째 줄"):
+            with pytest.raises(LLMError) as error:
+                LLM(address, "x", key).ask("a", "b", schema, "t")
+            assert "secret" not in str(error.value)
+        with pytest.raises(LLMError):
+            LLM("gpu-server/v1", "x").ask("a", "b", schema, "t")
+    finally:
+        server.shutdown()
+
+
+def test_key_file_may_have_other_words(tmp_path, monkeypatch):
+    file, key = tmp_path / "key.txt", "AIzaSy" + "x1_-" * 8
+    for text in (key, f"\ufeff{key}\n", f"제미나이 키: {key}.", f"GEMINI_API_KEY={key}\n메모: 12월에 만듦", f"{'-' * 60}\n{key}\nhttps://example.com/{'a1' * 40}"):
+        file.write_text(text, encoding="utf-8")
+        assert config.read_key(file) == key
+    env = tmp_path / ".env.test"
+    env.write_text(f"GEMINI_API_KEY_FILE={file}\n", encoding="utf-8")
+    for name in ("LLM_OFF", "LLM_BASE_URL", "GEMINI_API_KEY", "GEMINI_API_KEY_FILE"):
+        monkeypatch.delenv(name, raising=False)
+    assert config.load(env).api_key == key
+    file.write_text("", encoding="utf-8")
+    assert config.read_key(file) == config.read_key(tmp_path / "없음.txt") == ""
 
 
 # ---------- 흐름 ----------
@@ -596,6 +670,11 @@ def test_forgetting_a_day_also_forgets_what_was_noted_that_day(make):
 
 
 # ---------- 서버 ----------
+def test_outside_ai_is_not_waited_for_long(tmp_path):
+    waits = [config.Settings(url, "x", "", "", tmp_path).timeout for url in (config.GEMINI_URL, f"{config.LM_STUDIO}/v1")]
+    assert waits[0] * 2 <= 30 and waits[1] >= 60          # 메뉴까지 AI를 두 번 부른다
+
+
 def test_model_is_loaded_before_the_vector_db(tmp_path, monkeypatch):
     """맥에서는 벡터DB를 모델보다 먼저 열면 서버가 죽는다. 다른 컴퓨터에서는 죽지 않아 모르고 지나가므로 순서를 지켜본다."""
     order, opened = [], store_module.Store.__init__

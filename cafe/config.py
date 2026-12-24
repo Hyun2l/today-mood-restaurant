@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
@@ -31,8 +32,11 @@ class Settings:
 
     @property
     def timeout(self) -> float:
-        """이 컴퓨터에서 도는 모델은 느리므로 더 기다린다."""
-        return 180 if "127.0.0.1" in self.base_url or "localhost" in self.base_url else 40
+        """AI 한 번을 기다리는 한도(초). 이 컴퓨터에서 도는 모델은 느리므로 더 기다린다.
+
+        바깥 AI는 메뉴까지 두 번 불러 4~7초 걸렸다(현호 님이 잼). 15초가 넘으면 멈춘 것으로 보고 AI 없이 이어 간다.
+        """
+        return 180 if "127.0.0.1" in self.base_url or "localhost" in self.base_url else 15
 
 
 def read_env(path: Path = ENV_FILE) -> dict[str, str]:
@@ -45,6 +49,14 @@ def read_env(path: Path = ENV_FILE) -> dict[str, str]:
                 values[name.strip()] = value.strip().strip("\"'")
     values.update(os.environ)
     return values
+
+
+def read_key(path: Path) -> str:
+    """키 파일에서 키만 꺼낸다. 이름표나 다른 줄이 같이 적혀 있어도 된다."""
+    text = path.read_text(encoding="utf-8", errors="ignore") if path.is_file() else ""
+    words = [word.strip(".") for word in re.findall(r"[A-Za-z0-9._-]{20,}", text)]
+    keys = [word for word in words if re.search(r"\d", word) and re.search(r"[A-Za-z]", word)]              # 가로줄(-----)은 키가 아니다
+    return max(keys, key=lambda word: (word.startswith(("AIza", "AQ.")), len(word)), default="")          # 구글 키는 이렇게 시작한다
 
 
 def running_lm_studio() -> str:
@@ -68,8 +80,7 @@ def load(path: Path = ENV_FILE) -> Settings:
         return Settings(env["LLM_BASE_URL"].rstrip("/"), env.get("LLM_MODEL", "local"), env.get("LLM_API_KEY", ""), effort, store)
     key = env.get("GEMINI_API_KEY", "")
     if not key and env.get("GEMINI_API_KEY_FILE"):
-        file = Path(env["GEMINI_API_KEY_FILE"]).expanduser()
-        key = file.read_text(encoding="utf-8").strip() if file.is_file() else ""
+        key = read_key(Path(env["GEMINI_API_KEY_FILE"]).expanduser())
     if key:
         return Settings(GEMINI_URL, env.get("GEMINI_MODEL", GEMINI_MODEL), key, effort, store)
     model = running_lm_studio()
