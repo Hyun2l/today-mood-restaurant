@@ -550,8 +550,8 @@ function say(who,text,e){layer('talk');const me=who==='나',k=Math.min(text.leng
 function go(p){camFrom=camX;phase=p;t0=clock; $('#backdoor').style.display=p==='title'?'none':'block';
   if(p==='k1')camX=camFrom=ST[0];
   if(p==='title'){look('far',3);layer('title');recall(null);count();back(false);$('#date').textContent=later?`${later===1?'하루':later+'일'} 뒤, ${today().getMonth()+1}월 ${today().getDate()}일`:''}
-  else if(p==='hello'){look('counter',2.6);layer('');enter()}
-  else if(p==='order'){look('order',.9);recall(null);$('#mood').value='';clearMenu();hint('');busy=false;$('#mood').disabled=false;layer('order');if(innerWidth>700)$('#mood').focus()}
+  else if(p==='hello'){look('counter',2.6);layer('');spoke=clock;enter()}
+  else if(p==='order'){look('order',.9);recall(null);$('#mood').value='';clearMenu();hint('');busy=false;$('#mood').disabled=$('#tell').disabled=false;layer('order');if(innerWidth>700)$('#mood').focus()}
   else if(p==='ok'){look('counter',.9);recall(null)} else if(p==='walk'){look('room',1.6);layer('')}
   else if(p[0]==='k'){layer('cook');const ks=path();document.querySelectorAll('#chips span').forEach((b,n)=>{const i=ks.indexOf('k'+(n+1));b.style.display=i<0?'none':'';b.firstChild.nodeValue=`${i+1} ${['재료 손질','조리','담기'][n]}`});$('#chips').style.gridTemplateColumns=`repeat(${ks.length},1fr)`}
   else if(p==='serve'){vNow=VIEW.counter;look('counter',.01);$('#out-art').replaceChildren(foodArt(cur.id,cur.name));$('#out-name').textContent=evening.title||cur.name;$('#out-wait').textContent='';layer('out')}
@@ -570,14 +570,15 @@ let busy=false, chosen=0;
 const hint=(t,care)=>{$('#hint').textContent=t;$('#hint').classList.toggle('care',!!care)};
 function clearMenu(){chosen=0;$('#menu').replaceChildren();$('#order').classList.remove('chosen');$('#tell').textContent='말한다'}
 const DOING=['…말을 곱씹고 있습니다','…지난날을 떠올리고 있습니다','…찬장을 살피고 있습니다','…무엇을 낼지 고르고 있습니다'];
-async function watch(name,seat){while(busy){await new Promise(r=>setTimeout(r,700));if(!busy)return;try{const d=await api('progress',{visit:seat});if(busy){hint(DOING[Math.min(d.trace.length,3)]);trail(name,d.trace)}}catch{}}}
+async function watch(name,seat){const here=()=>busy&&evening.visit===seat;while(here()){await new Promise(r=>setTimeout(r,700));if(!here())return;try{const d=await api('progress',{visit:seat});if(here()){hint(DOING[Math.min(d.trace.length,3)]);trail(name,d.trace)}}catch{}}}
 async function tell(){
   const text=$('#mood').value.trim().replace(/\s+/g,' ');
   if(busy||phase!=='order'||!text)return;
-  busy=true;$('#mood').disabled=$('#tell').disabled=true;hint(DOING[0]);
-  await until(()=>evening.visit,8000);
-  watch('한 줄을 들었을 때',evening.visit); let d=null;
-  try{d=await api('order',{visit:evening.visit,text})}catch(e){if(e.status===410){await enter()}}
+  busy=true;$('#mood').disabled=$('#tell').disabled=true;hint(DOING[0]); let mine=evening, d=null;
+  await until(()=>evening.visit,8000); if(mine!==evening)return;
+  watch('한 줄을 들었을 때',mine.visit);
+  try{d=await api('order',{visit:mine.visit,text})}catch(e){if(e.status===410&&mine===evening){const back=enter();mine=evening;await back}}
+  if(mine!==evening)return; // the guest left and came back while waiting; this answer belongs to the old seat
   busy=false;$('#mood').disabled=$('#tell').disabled=false; if(phase!=='order')return;
   if(!d){hint('…잠시 뒤에 다시 말씀해 주세요.');return}
   trail('한 줄을 들었을 때',d.trace);
@@ -588,7 +589,7 @@ async function tell(){
   $('#menu').replaceChildren(...d.dishes.map(x=>{const b=el('button',x.id===d.pick?'rec':'');b.type='button';b.dataset.id=x.id;b.append(el('b','','주인장 추천'),foodArt(x.id,''),el('span','',x.name),el('small','',x.taste));b.onclick=()=>choose(x.id);return b}));
   $('#order').classList.add('chosen');$('#tell').textContent='주문한다';choose(d.pick);recall(d.memory)}
 function choose(id){chosen=id;document.querySelectorAll('#menu button').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.id===id)))}
-async function order(){const mine=evening;setDish(chosen);mine.title=mine.event?`${mine.event}의 ${cur.name}`:cur.name;go('ok');
+async function order(){if(phase!=='order')return;const mine=evening;setDish(chosen);mine.title=mine.event?`${mine.event}의 ${cur.name}`:cur.name;go('ok');
   try{const d=await api('remark',{visit:mine.visit,dish:chosen});if(mine!==evening)return;if(!mine.line){mine.line=d.line;mine.title=d.title;mine.remembered=d.memory}trail('요리하는 동안',d.trace)}catch{mine.line||='…천천히 드세요.'}
   mine.ready=true}
 $('#order form').onsubmit=e=>{e.preventDefault();chosen?order():tell()};
