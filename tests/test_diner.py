@@ -68,6 +68,36 @@ def test_allergens_come_from_ingredients():
     assert allergens_said("새우는 빼 주세요") == {"새우"}
     assert allergens_said("땅콩 알레르기 있어요") == {"땅콩"}          # 땅콩의 '콩'을 된장, 두부로 읽지 않는다
     assert allergens_said("우유 마셨다") == allergens_said("우유 알레르기는 없어요") == set()
+    named = {dish.name: dish.allergens for dish in menu.values()}
+    assert "대두" in named["유부초밥"] and "생선" in named["계란말이"] and "밀" in named["감자양파스프"] and "오징어" in named["낙지볶음면"]
+    assert "쇠고기" not in named["닭볶음탕"] and "대두" not in named["대구 크림스튜"]          # 닭안심, 토마토콩카세
+    assert sum(not dish.allergens for dish in menu.values()) >= 3                        # 무엇을 못 먹는다고 해도 낼 요리가 셋은 있다
+
+
+@pytest.mark.parametrize("text, foods", [
+    ("우유 못 마셔요", {"우유"}),
+    ("유당불내증 있어요", {"우유"}),
+    ("고등어 알레르기 있어요", {"생선"}),
+    ("저 알레르기 있어요. 새우요", {"새우"}),
+    ("새우튀김 먹고 두드러기 났다", {"새우"}),
+    ("오늘은 새우 빼 주세요", {"새우"}),
+    ("돼지고기는 안 먹고 닭은 먹어요", {"돼지고기"}),
+    ("우유 마시고 싶은데 못 마셔요", {"우유"}),
+    ("비 맞고 왔어요 우유는 꼭 빼 주세요", {"우유"}),
+    ("우유 말고 두유로 주세요", {"우유"}),
+    ("빵이랑 면을 못 먹어요", {"밀"}),
+    ("케이크에 땅콩이 들어서 못 먹었어요", {"땅콩"}),
+    ("새우볶음밥 좋아했거든요. 이제 알레르기가 생겨서 못 먹어요", {"새우"}),
+    ("너무 바빠서 사 둔 우유도 못 마시고 하루가 끝났어요", set()),
+    ("새우 알레르기가 있어서 두부만 먹었어요", {"새우"}),
+    ("월급날인데 소고기도 못 먹었다", set()),
+    ("계란 먹고 싶은데 못 먹었어", set()),
+    ("동생이 우유 먹고 배탈 났다", set()),
+    ("꽃가루 알레르기 때문에 힘든데 우유는 맛있다", set()),
+    ("어릴 땐 우유 알레르기 있었는데 지금은 다 나았다", set()),
+])
+def test_what_to_leave_out_today(text, foods):
+    assert allergens_said(text) == foods
 
 
 @pytest.mark.parametrize("text, foods", [
@@ -75,7 +105,7 @@ def test_allergens_come_from_ingredients():
     ("알레르기 때문에 새우는 못 먹어요", {"새우"}),
     ("우유, 계란, 땅콩, 새우 다 못 먹어요", {"우유", "달걀", "땅콩", "새우"}),
     ("돼지고기는 안 먹습니다", {"돼지고기"}),
-    ("견과류 먹으면 알레르기 올라와", {"견과"}),
+    ("견과류 먹으면 알레르기 올라와", {"견과", "땅콩"}),
     ("게랑 새우 알레르기요", {"게", "새우"}),
     ("친구가 새우 못 먹는대서 파스타 먹었다", set()),
     ("점심도 못 먹고 우유만 마셨다", set()),
@@ -83,6 +113,29 @@ def test_allergens_come_from_ingredients():
     ("닭 먹고 체해서 아무것도 못 먹어요", set()),
     ("우유 알레르기는 없어요", set()),
     ("오늘은 새우 빼 주세요", set()),
+    ("우유 마시면 배 아파요", {"우유"}),
+    ("생선은 비려서 못 먹어요", {"생선"}),
+    ("못 먹는 거 하나 있어요. 복숭아요", {"복숭아"}),
+    ("요즘 다이어트라 치즈는 안 먹어요", set()),
+    ("동생이 우유를 못 먹어서 케이크를 못 샀다", set()),
+    ("새우튀김 먹고 두드러기 났다", {"새우"}),
+    ("새우도 못 먹고 땅콩도 못 먹어요", {"새우", "땅콩"}),
+    ("우유/계란/땅콩 알레르기 있어요", {"우유", "달걀", "땅콩"}),
+    ("우유 알레르기가 있어요. 계란도 조심해야 해요", {"우유", "달걀"}),
+    ("알레르기 검사 결과가 나왔는데 달걀이랑 대두래요", {"달걀", "대두"}),
+    ("땅콩은 조금만 먹어도 목이 부어요", {"땅콩"}),
+    ("복숭아는 만지기만 해도 가려워요", {"복숭아"}),
+    ("계란찜 먹으면 두드러기 나요", {"달걀"}),
+    ("우유 먹으면 안 되는데 라떼를 마셔 버렸어요", {"우유"}),
+    ("새우 알레르기 있었던 걸 깜빡하고 먹어서 정신없는 하루였어요", {"새우"}),
+    ("동생이 케이크를 사 왔는데 계란 알레르기라 초만 불었어요", {"달걀"}),
+    ("친구들은 다 먹는데 저만 새우 알레르기라 구경했어요", {"새우"}),
+    ("신랑이 새우 알레르기라 해물탕을 못 끓여요", set()),
+    ("새우 못 먹는 친구랑 고깃집에 갔다", set()),
+    ("우유 알레르기가 싹 나았어요", set()),
+    ("사랑니 뽑아서 고기를 못 먹어요", set()),
+    ("사랑니 뽑았어요. 고기를 못 먹어요", set()),
+    ("빵을 못 먹어요", set()),
 ])
 def test_only_clear_words_are_remembered_for_good(text, foods):
     assert never_eats(text) == foods
@@ -407,6 +460,9 @@ def test_allergy_is_remembered(make):
     ("우유를 먹지 못한다", "유제품만 먹으면 배탈 난다", {"우유"}),
     ("매운 것을 좋아한다", "점심도 못 먹고 우유만 마셨다. 매운 게 좋다", set()),
     ("우유를 좋아한다", "점심을 못 먹었다. 우유가 제일 좋다", set()),
+    ("새우 알레르기가 있다", "새우만 보면 온몸이 난리예요", {"새우"}),
+    ("우유를 못 마신다", "장염이라 우유는 못 마셔요", set()),             # 한때 못 먹는 것을 AI가 줄여 적었다
+    ("새우를 빼 달라고 했다", "오늘은 새우 빼 주세요", set()),
 ])
 def test_ai_note_is_read_with_what_the_guest_said(make, note, said, foods):
     place = make(listen=[thought(taste_note=note)], choose=[])
@@ -427,6 +483,17 @@ def test_allergy_is_remembered_even_if_ai_misses_it(make):
     assert place.memory.cannot_eat("a") == {"우유"}
     eat(place, "b", "점심도 못 먹고 우유만 마셨다")
     assert place.memory.cannot_eat("b") == set()
+
+
+def test_allergy_said_with_a_request_is_not_lost(make):
+    place, visit = make(), Visit("a")
+    assert place.keeper.order(visit, "우유 알레르기 있는데 메뉴 추천해 주세요", NOW)["kind"] == "decline"
+    menu = place.keeper.order(visit, "비 맞고 왔어요. 크림 들어간 따뜻한 게 생각나요", NOW)
+    assert menu["kind"] == "menu" and all("우유" not in place.menu[d["id"]].allergens for d in menu["dishes"])
+    assert place.memory.cannot_eat("a") == set()                                    # 간직하기 전에는 아무것도 적지 않는다
+    place.keeper.remark(visit, menu["pick"], NOW)
+    place.keeper.keep(visit, "", NOW)
+    assert place.memory.cannot_eat("a") == {"우유"}
 
 
 def test_forgetting_a_day_also_forgets_what_was_noted_that_day(make):

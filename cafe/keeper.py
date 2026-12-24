@@ -19,7 +19,7 @@ from datetime import datetime
 
 import safety
 from check import linked, problem, tidy
-from dishes import Dish, allergens_noted, allergens_said
+from dishes import Dish, allergens_noted, cannot_eat
 from kitchen import Kitchen
 from llm import LLM, LLMError
 from memory import Memory
@@ -131,6 +131,8 @@ class Visit:
     title: str = ""
     line: str = ""
     kept: bool = False
+    avoid: set[str] = field(default_factory=set)         # 이 자리에서 들은 못 먹는 재료. "우유 알레르기 있는데 메뉴 추천해 주세요"처럼 하루 이야기로 남지 않는 말에서도 듣는다
+    never: set[str] = field(default_factory=set)         # 그 가운데 다음에 와도 뺄 것
     steps: list[dict] = field(default_factory=list)      # 지금 하고 있는 일. 화면이 물어보면 보여 준다
     born: float = field(default_factory=time.monotonic)
 
@@ -230,6 +232,8 @@ class Keeper:
             return {**safety.care(), "trace": [{"name": "위기 말 살피기", "by": "코드", "ms": 0, "out": "AI와 기억에 보내지 않고 109를 안내한다"}]}
         trace = Trace(visit)
         visit.said = said
+        avoid, never = cannot_eat(said)
+        visit.avoid, visit.never = visit.avoid | avoid, visit.never | never
         thought = self._listen(visit, now, trace)
         if thought["kind"] == "care":
             visit.said = visit.asked = ""
@@ -243,7 +247,7 @@ class Keeper:
         visit.thought = thought
 
         today = now.date()
-        avoid = self.memory.cannot_eat(visit.guest) | allergens_said(visit.said) | allergens_noted(thought["taste_note"], visit.said)
+        avoid = self.memory.cannot_eat(visit.guest) | visit.avoid | allergens_noted(thought["taste_note"], visit.said)[0]
         recent = {(v.get("dish") or {}).get("id") for v in self.memory.visits(visit.guest)[:5]} - {None}
         for memory in self.memory.recall(visit.guest, [visit.said, thought["memory_query"]], today):
             visit.memories[memory["id"]] = memory
@@ -389,9 +393,11 @@ class Keeper:
             plan = thought["plan"]
             if self.memory.add_note(visit.guest, "plan", today, f"{plan['what']} ({plan['on']})", {**plan, "from": str(number)}):
                 saved.append(f"앞으로 있을 일 '{plan['what']}'")
-        if thought.get("taste_note"):
-            avoid = sorted(allergens_noted(thought["taste_note"], visit.said))
-            if self.memory.add_note(visit.guest, "taste", today, thought["taste_note"][:100], {"avoid": avoid, "from": str(number)}):
+        unsaid = visit.never - cannot_eat(visit.said)[1]          # 간직하는 말에는 없어서 따로 적어야 하는 것
+        taste = " / ".join(filter(None, [thought.get("taste_note", "")[:100], ", ".join(sorted(unsaid)) + " 못 먹음" if unsaid else ""]))
+        if taste:
+            avoid = sorted(unsaid | allergens_noted(thought.get("taste_note", ""), visit.said)[1])
+            if self.memory.add_note(visit.guest, "taste", today, taste, {"avoid": avoid, "from": str(number)}):
                 saved.append("입맛")
         visit.kept = True
         trace.add("벡터DB에 간직하기", "벡터DB", out=", ".join(saved))
