@@ -464,7 +464,7 @@ def test_whole_evening(make):
     kept = place.keeper.keep(visit, "양말은 괜찮았다", NOW)
     assert kept["id"] and place.memory.visits("demo")[0]["diary"] == "양말은 괜찮았다"
     seen = len(place.memory.visits("demo"))
-    assert place.keeper.keep(visit, "두 번", NOW)["id"] == kept["id"] and len(place.memory.visits("demo")) == seen      # 답이 끊겨 다시 눌러도 한 번만 적힌다
+    assert place.keeper.keep(visit, "양말은 괜찮았다", NOW)["id"] == kept["id"] and len(place.memory.visits("demo")) == seen      # 답이 끊겨 다시 눌러도 한 번만 적힌다
     tomorrow = place.memory.recall("demo", ["비 맞은 날"], NOW.date() + timedelta(days=1))
     assert any(h["ago"] == "어제" for h in tomorrow)                # 오늘 쌓은 것이 내일 떠오른다
 
@@ -611,7 +611,7 @@ def test_receipt_has_a_line_even_if_the_remark_never_came(make):
 
 
 def test_day_is_kept_once(make):
-    """적다가 넘어져 다시 눌러도, 두 번 눌려 한꺼번에 와도 하루는 한 번만 남고 빠지는 것이 없다. 요리를 고르지 않은 자리는 간직하지 못한다."""
+    """적다가 넘어져 다시 눌러도, 두 번 눌려 한꺼번에 와도 하루는 한 번만 남고 빠지는 것이 없다. 그사이 한 줄을 고쳤으면 고친 말이 남는다. 요리를 고르지 않은 자리는 간직하지 못한다."""
     place = make(listen=[thought(plan_what="면접", plan_date="2026-12-24")])
     visit, add_note, add_visit = place.seat("a"), place.memory.add_note, place.memory.add_visit
     with pytest.raises(LookupError):
@@ -629,8 +629,16 @@ def test_day_is_kept_once(make):
     with pytest.raises(RuntimeError):
         place.keeper.keep(visit, "", NOW)
     place.memory.add_note = add_note
-    place.keeper.keep(visit, "", NOW)
-    assert len(place.memory.visits("a")) == len(place.memory.notes("a", "plan")) == 1
+    place.keeper.keep(visit, "고친 말", NOW)
+    assert [v["diary"] for v in place.memory.visits("a")] == ["고친 말"] and len(place.memory.notes("a", "plan")) == 1
+    for name, good in (("add_visit", slow), ("add_note", add_note)):          # 고친 말을 적다가 또 넘어져도 먼저 간직한 하루와 약속은 남는다
+        setattr(place.memory, name, broken)
+        with pytest.raises(RuntimeError):
+            place.keeper.keep(visit, "또 고친 말", NOW)
+        setattr(place.memory, name, good)
+        assert "고친 말" in [v["diary"] for v in place.memory.visits("a")] and len(place.memory.notes("a", "plan")) == 1
+    place.keeper.keep(visit, "또 고친 말", NOW)
+    assert [v["diary"] for v in place.memory.visits("a")] == ["또 고친 말"] and len(place.memory.notes("a", "plan")) == 1
 
     visit = place.seat("b")
     place.keeper.remark(visit, place.keeper.order(visit, "비 맞음", NOW)["pick"], NOW)
@@ -657,8 +665,11 @@ def test_asks_only_once(make):
     place = make()
     visit = Visit("a")
     assert place.keeper.order(visit, "그냥 그래", NOW) ["line"] == ASK_LINE
-    assert place.keeper.order(visit, "몰라", NOW)["kind"] == "menu"
-    assert visit.said == "그냥 그래 몰라"
+    for _ in range(2):                                              # 답이 끊겨 다시 눌러도 말이 두 번 붙지 않는다
+        assert place.keeper.order(visit, "몰라", NOW)["kind"] == "menu"
+        assert visit.said == "그냥 그래 몰라"
+    visit = Visit("a")
+    assert [place.keeper.order(visit, "그냥 그래", NOW)["kind"] for _ in range(2)] == ["ask", "menu"] and visit.said == "그냥 그래"          # 되묻는 말을 못 보고 같은 말을 다시 눌렀다
 
 
 def test_day_without_a_name_is_shown_in_the_guests_words(make):

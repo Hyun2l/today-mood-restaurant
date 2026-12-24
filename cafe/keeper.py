@@ -123,6 +123,7 @@ class Visit:
     id: str = field(default_factory=lambda: uuid.uuid4().hex[:12])
     said: str = ""
     asked: str = ""
+    first: str = ""                         # 되묻기 전에 한 말
     thought: dict = field(default_factory=dict)
     memories: dict[str, dict] = field(default_factory=dict)
     related: list[str] | None = None        # 찾아 온 지난날 가운데 정말 이어지는 날. 화면과 한마디에는 이것만 쓴다
@@ -130,7 +131,8 @@ class Visit:
     dish: int = 0
     title: str = ""
     line: str = ""
-    kept: str = ""                          # 간직했으면 그 기억의 번호
+    kept: list[str] = field(default_factory=list)        # 간직한 기억의 번호. 한 줄을 고쳐 다시 적으면 맨 뒤가 지금 것이다
+    diary: str = ""                         # 그때 적은 오늘의 한 줄
     avoid: set[str] = field(default_factory=set)         # 이 자리에서 들은 못 먹는 재료. "우유 알레르기 있는데 메뉴 추천해 주세요"처럼 하루 이야기로 남지 않는 말에서도 듣는다
     never: set[str] = field(default_factory=set)         # 그 가운데 다음에 와도 뺄 것
     steps: list[dict] = field(default_factory=list)      # 지금 하고 있는 일. 화면이 물어보면 보여 준다
@@ -225,7 +227,7 @@ class Keeper:
     # ---------- 한 줄을 적으면 ----------
     def order(self, visit: Visit, text: str, now: datetime) -> dict:
         text = " ".join(text.split())[:200]
-        said = f"{visit.said} {text}" if visit.asked else text          # 되물은 뒤에는 앞의 말에 이어 붙인다
+        said = f"{visit.first} {text}" if visit.asked and not text.startswith(visit.first) else text          # 되물은 뒤에는 앞의 말에 이어 붙인다
         if safety.is_crisis(text) or safety.is_crisis(said):
             visit.said = visit.asked = ""
             return {**safety.care(), "trace": [{"name": "위기 말 살피기", "by": "코드", "ms": 0, "out": "AI와 기억에 보내지 않고 109를 안내한다"}]}
@@ -241,7 +243,7 @@ class Keeper:
             visit.said = visit.asked = ""
             return {"kind": "decline", "line": DECLINE_LINE, "trace": trace.steps}
         if thought["kind"] == "unclear" and not visit.asked:
-            visit.asked = ASK_LINE
+            visit.asked, visit.first = ASK_LINE, said
             return {"kind": "ask", "line": ASK_LINE, "trace": trace.steps}
         visit.thought = thought
 
@@ -387,19 +389,24 @@ class Keeper:
             return {**safety.care(), "id": None, "trace": []}
         trace, thought, today = Trace(visit), visit.thought, now.date()
         dish = self.kitchen.menu[visit.dish]
-        if not visit.kept:                      # 적다가 넘어졌거나 답이 끊겨 다시 눌렀으면, 하루는 두 번 적지 않고 빠진 것만 마저 적는다
-            visit.kept = str(self.memory.add_visit(visit.guest, now, visit.said, thought.get("event", ""), thought.get("feeling", ""),
-                                                   {"id": dish.id, "name": dish.name, "title": visit.title}, visit.line, diary))
+        if not visit.kept or visit.diary != diary:          # 적다가 넘어졌거나 답이 끊겨 다시 눌렀으면 빠진 것만 마저 적는다. 그사이 한 줄을 고쳤으면 고친 말로 새로 적는다
+            visit.kept.append(str(self.memory.add_visit(visit.guest, now, visit.said, thought.get("event", ""), thought.get("feeling", ""),
+                                                        {"id": dish.id, "name": dish.name, "title": visit.title}, visit.line, diary)))
+            visit.diary = diary
+        number = visit.kept[-1]
         saved = ["오늘 하루"]
         if thought.get("plan"):
             plan = thought["plan"]
-            if self.memory.add_note(visit.guest, "plan", today, f"{plan['what']} ({plan['on']})", {**plan, "from": visit.kept}):
+            if self.memory.add_note(visit.guest, "plan", today, f"{plan['what']} ({plan['on']})", {**plan, "from": number}):
                 saved.append(f"앞으로 있을 일 '{plan['what']}'")
         unsaid = visit.never - cannot_eat(visit.said)[1]          # 간직하는 말에는 없어서 따로 적어야 하는 것
         taste = " / ".join(filter(None, [thought.get("taste_note", "")[:100], ", ".join(sorted(unsaid)) + " 못 먹음" if unsaid else ""]))
         if taste:
             avoid = sorted(unsaid | allergens_noted(thought.get("taste_note", ""), visit.said)[1])
-            if self.memory.add_note(visit.guest, "taste", today, taste, {"avoid": avoid, "from": visit.kept}):
+            if self.memory.add_note(visit.guest, "taste", today, taste, {"avoid": avoid, "from": number}):
                 saved.append("입맛")
+        while len(visit.kept) > 1:              # 하루는 한 번만 남긴다. 다 적은 다음에 지워야, 적다가 넘어져도 하루가 사라지지 않는다
+            self.memory.forget(visit.guest, visit.kept[0])
+            visit.kept.pop(0)
         trace.add("벡터DB에 간직하기", "벡터DB", out=", ".join(saved))
-        return {"id": visit.kept, "trace": trace.steps}
+        return {"id": number, "trace": trace.steps}
