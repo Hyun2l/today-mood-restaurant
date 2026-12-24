@@ -224,11 +224,12 @@ class Keeper:
     # ---------- 한 줄을 적으면 ----------
     def order(self, visit: Visit, text: str, now: datetime) -> dict:
         text = " ".join(text.split())[:200]
-        if safety.is_crisis(text):
+        said = f"{visit.said} {text}" if visit.asked else text          # 되물은 뒤에는 앞의 말에 이어 붙인다
+        if safety.is_crisis(text) or safety.is_crisis(said):
             visit.said = visit.asked = ""
             return {**safety.care(), "trace": [{"name": "위기 말 살피기", "by": "코드", "ms": 0, "out": "AI와 기억에 보내지 않고 109를 안내한다"}]}
         trace = Trace(visit)
-        visit.said = f"{visit.said} {text}".strip() if visit.asked else text
+        visit.said = said
         thought = self._listen(visit, now, trace)
         if thought["kind"] == "care":
             visit.said = visit.asked = ""

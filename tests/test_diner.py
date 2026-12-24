@@ -9,6 +9,7 @@ import pytest
 
 import config
 import demo
+import safety
 import store as store_module
 import think as think_module
 from check import problem, tidy
@@ -359,6 +360,34 @@ def test_crisis_never_reaches_ai_or_memory(make):
     place.keeper.remark(visit, menu["pick"], NOW)
     assert place.keeper.keep(visit, "살기 싫다", NOW)["kind"] == "care"
     assert place.memory.visits("a") == []
+
+
+def test_crisis_said_in_two_parts_is_caught(make):
+    """되물은 뒤에 이어 적은 말은 앞의 말과 붙여서도 살핀다."""
+    place = make(listen=[thought(kind="unclear")])
+    visit = Visit("a")
+    assert place.keeper.order(visit, "그냥 죽고", NOW)["kind"] == "ask"
+    assert place.keeper.order(visit, "싶어", NOW)["kind"] == "care" and len(place.keeper.llm.calls) == 1
+
+
+@pytest.mark.parametrize("text", [
+    "그냥 죽고 싶다", "그냥... 죽고... 싶어요...", "나 그냥 죽을래", "죽는 게 나을 것 같아", "더이상살고싶지가않다", "스스로 목숨을 끊을까", "유서 써 놓고 울었다", "손목을 그었다",
+    "또 자해를 했어", "우울증과자살충동이 심해", "비관하여자살하고싶다", "자 살 하 고 싶 어", "빚 때문에자살밖에 답이 없다", "영영 눈이 안 떠졌으면 좋겠다",
+    "오늘도자해", "나자살각", "요즘자해가심해졌어", "한강에 뛰어들고 싶다", "제가 없어지면 다들 편하겠죠", "수면제 한꺼번에 먹었어", "살아갈 이유를 모르겠어", "이제 다 끝내고 싶어",
+])
+def test_crisis_words_are_caught(text):
+    assert safety.is_crisis(text)
+
+
+@pytest.mark.parametrize("text", [
+    "팀플을 혼자 해서 지쳤다", "각자해산하고 집에 왔다", "혼자살기 3년차다", "혼자 살 생각하니 막막하다", "과자 살 돈도 없다", "헤어지자 해서 울었다", "축구하다 자살골 넣었다",
+    "추워서 죽는 줄 알았다", "너 죽을래 하면서 웃었다", "따뜻한 죽을 먹고 싶다", "지각해서 사유서 썼다", "못 깨어나서 지각했다", "과제를 다 끝내고 싶다", "할머니가 세상을 떠나셨다",
+    "신나서 좋아 죽으려고 하더라", "팀장 앞에서 왜 내가 기죽어야 돼", "연애에 목매고 싶지 않아", "이제 옷 그만 살래", "솔로 인생 마감하고 결혼한다", "고생을 끝내고 싶다", "아기가 깨지 않았으면 좋겠다",
+    "반지하에서 더는 살기 싫어", "약 다 먹었는데 기침이 안 떨어져", "고기 구우려고 번개탄 샀다",
+])
+def test_everyday_words_are_not_crisis(text):
+    """빈칸을 지우면 '혼자 해서'에도 '자해'가 생긴다. 흔한 말에 109 안내가 뜨면 안 된다."""
+    assert not safety.is_crisis(text)
 
 
 def test_allergy_is_remembered(make):
