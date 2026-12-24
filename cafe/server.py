@@ -109,7 +109,8 @@ class Restaurant:
 
     def forget(self, guest: str, body: dict) -> dict:
         if body.get("all") is True:
-            self.memory.forget_all(guest)
+            with self._demo_lock:       # 단골의 기록을 만드는 도중에 지우면 일부만 남는다
+                self.memory.forget_all(guest)
         else:
             self.memory.forget(guest, str(int(body["id"])))
         return {"receipts": self.memory.visits(guest)}

@@ -262,13 +262,41 @@ def test_demo_guest_is_rebuilt_for_today(make):
     demo.seed(place.memory, place.menu, today - timedelta(days=3))
     assert demo.refresh(place.memory, place.menu, today) and not demo.refresh(place.memory, place.menu, today)
     assert len(place.memory.visits(demo.GUEST)) == len(demo.VISITS)
+    eat(place, demo.GUEST, "내일 면접이라 떨린다", datetime.combine(today, NOW.time()))          # 만들어 둔 말과 똑같이 적었어도 다음 날에는 새로 만든다
+    assert demo.refresh(place.memory, place.menu, today + timedelta(days=1)) and len(place.memory.visits(demo.GUEST)) == len(demo.VISITS)
+
+
+def test_demo_guest_can_forget_any_day(make):
+    """맨 아래 장을 지워도 오늘 간직한 것이 사라지거나 지운 장이 돌아오지 않는다. 면접 전날을 지우면 면접도 잊는다."""
+    place = make()
+    kept = [eat(place, demo.GUEST, "비 맞음", datetime.now()) for _ in place.receipts(demo.GUEST)["receipts"][:1]]
+    for gone in (-1, 1):
+        place.forget(demo.GUEST, {"id": place.memory.visits(demo.GUEST)[gone]["id"]})
+    left = place.receipts(demo.GUEST)["receipts"]
+    assert left[0]["id"] == kept[0] and len(left) == len(demo.VISITS) - 1 and not {"첫 출근인데 하루 종일 긴장했다", "내일 면접이라 떨린다"} & {visit["said"] for visit in left}
+    assert "면접" not in place.enter(demo.GUEST, {})["line"]
 
 
 def test_demo_guest_is_built_once_even_when_asked_twice_at_once(make):
+    """만드는 도중에 [처음으로]를 눌러도 일부만 남지 않는다."""
     place = make()
     askers = [threading.Thread(target=place.receipts, args=(demo.GUEST,)) for _ in range(4)]
     [t.start() for t in askers], [t.join() for t in askers]
     assert len(place.memory.visits(demo.GUEST)) == len(demo.VISITS)
+
+    add_visit, started = place.memory.add_visit, threading.Event()
+
+    def slow(*args):
+        started.set()
+        time.sleep(0.02)
+        return add_visit(*args)
+
+    place.forget(demo.GUEST, {"all": True})
+    place.memory.add_visit = slow
+    asker = threading.Thread(target=place.receipts, args=(demo.GUEST,))
+    asker.start(), started.wait(), time.sleep(0.05)
+    place.forget(demo.GUEST, {"all": True}), asker.join()
+    assert len(place.receipts(demo.GUEST)["receipts"]) == len(demo.VISITS)
 
 
 def test_forgetting_removes_the_vector(make):

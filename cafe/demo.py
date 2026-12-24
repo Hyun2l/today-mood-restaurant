@@ -26,23 +26,27 @@ VISITS = [
 PLANS = [(1, "면접", 0)]          # 며칠 전에 말했나, 무슨 일, 오늘부터 며칠 뒤
 
 
+def moment(today: date, days: int) -> datetime:
+    return datetime.combine(today - timedelta(days=days), time(20, 10))
+
+
 def seed(memory: Memory, menu: dict, today: date | None = None, guest: str = GUEST) -> int:
     today = today or date.today()
     memory.forget_all(guest)
+    made = {}
     for days, said, event, feeling, dish, line, diary in VISITS:
-        moment = datetime.combine(today - timedelta(days=days), time(20, 10))
-        memory.add_visit(guest, moment, said, event, feeling, {"id": dish, "name": menu[dish].name}, line, diary)
+        made[days] = memory.add_visit(guest, moment(today, days), said, event, feeling, {"id": dish, "name": menu[dish].name}, line, diary)
     for days, what, after in PLANS:
         on = today + timedelta(days=after)
-        memory.add_note(guest, "plan", today - timedelta(days=days), f"{what} ({on.isoformat()})", {"what": what, "on": on.isoformat()})
+        memory.add_note(guest, "plan", today - timedelta(days=days), f"{what} ({on.isoformat()})", {"what": what, "on": on.isoformat(), "from": str(made[days])})
     return len(VISITS)
 
 
 def refresh(memory: Memory, menu: dict, today: date | None = None) -> bool:
-    """기록이 없거나 다른 날에 만든 것이면 오늘 기준으로 새로 만든다."""
+    """기록이 없거나 다른 날에 만든 것이면 오늘 기준으로 새로 만든다. 몇 장을 지웠어도 오늘 만든 것이 남아 있으면 그대로 둔다."""
     today = today or date.today()
-    days = [visit["day"] for visit in memory.visits(GUEST)]
-    if days and min(days) == (today - timedelta(days=VISITS[0][0])).isoformat():
+    made = {(said, moment(today, days).isoformat(timespec="minutes")) for days, said, *_ in VISITS}
+    if any((visit["said"], visit["at"]) in made for visit in memory.visits(GUEST)):
         return False
     seed(memory, menu, today)
     return True
