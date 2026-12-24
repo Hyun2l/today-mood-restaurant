@@ -172,6 +172,43 @@ def test_keeper_lines_are_checked():
     assert tidy(' "주인장: 천천히 드세요. 🍲" ') == "…천천히 드세요."
 
 
+@pytest.mark.parametrize("line", [
+    "…지난 주에도 비를 맞으셨지요.", "…어젯밤에도 비를 맞으셨지요.", "…엊그제도 비를 맞으셨지요.", "…지난 토요일에도 비를 맞으셨지요.", "…또 비를 맞으셨군요.", "…늘 비를 맞으시는군요.",
+    "…오늘도 비를 맞으셨군요.", "…처음 오셨을 때도 비가 왔지요.", "…그날도 비가 왔지요.",
+])
+def test_made_up_past_is_caught(line):
+    """손님은 오늘 비를 맞았다고만 했다. 떠올린 지난날이 없으면 지난 일을 말할 수 없다."""
+    assert "기억이 없는데" in problem(line, None, "오늘 비 맞았어")
+
+
+def test_past_words_must_fit_the_guest_and_the_day():
+    memory = {"ago": "지난주", "event": "우산을 잃어버린 날", "said": "버스에서 우산을 잃어버림", "dish": "닭곰탕", "diary": ""}
+    assert problem("…어제 시험이 어려우셨군요.", None, "어제 시험 망쳤다") == problem("…또 야근을 하셨군요.", None, "또 야근이다") == ""      # 손님이 스스로 꺼낸 지난 일
+    assert problem("…지난 주에도 우산이 없으셨지요.", memory, "비 맞았어") == ""
+    assert "때가 틀렸다" in problem("…어젯밤에도 우산이 없으셨지요.", memory, "비 맞았어")
+    assert "이어지지 않는다" in problem("…지난주에도 비를 맞으셨지요.", memory, "비 맞았어")          # 비는 오늘 이야기다
+    assert "이어지지 않는다" in problem("…지난주에도 회사에서 바쁘셨지요.", memory, "비 맞았어")      # '에서'만 겹친다
+    assert "오늘 일을" in problem("…지난주에는 우산과 사원증을 잃어버리셨지요.", memory, "사원증 잃어버림")
+    assert "다시 온 손님" in problem("…오랜만에 오셨군요.", None, "비 맞았어") and problem("…오랜만에 오셨군요.", memory) == ""
+    assert problem("…지난번에 산 신발이군요.", None, "저번에 산 신발이 뜯어졌다") == problem("…어젯밤을 꼬박 새우셨군요.", None, "밤새 코딩했다") == ""       # 손님과 낱말이 달라도 같은 때다
+    assert problem("…지난주에 다툰 친구분과 화해를 하셨군요.", {"ago": "지난주", "event": "친구와 다툰 날"}, "친구랑 화해했다") == ""                          # 그날과 오늘을 한 문장으로 이었다
+    assert problem("…5일 전에도 말을 더듬으셨지요.", {"ago": "5일 전", "event": "발표에서 말을 더듬은 날"}, "발표 전에 연습했는데 또 더듬었다") == ""
+    assert "오늘 일을" in problem("…지난주에도 룸메이트와 싸우셨지요.", {"ago": "지난주", "event": "룸메이트가 챙겨 준 날"}, "룸메랑 싸웠다")                    # 사람만 같다
+    assert "이어지지 않는다" in problem("…지난주에도 야근하셨지요. 오늘은 뜨겁게 했습니다.", {"ago": "지난주", "event": "회식한 날", "said": "오늘 회식 3차까지 감"}, "야근했다")      # '오늘'만 겹친다
+    assert "기억이 없는데" in problem("…지난주에도 면접 이야기를 하셨지요.", None, "지난주에 본 면접 떨어졌다")                                            # 처음 온 손님이다
+    assert problem("…밖에 눈이 옵니다. 천천히 드세요.") == problem("…국이 식으면 그때 말씀하세요.") == problem("…식기 전에 드세요.") == problem("…처음 오셨군요. 앉으세요.") == ""
+
+
+@pytest.mark.parametrize("said, line", [
+    ("또 비 맞았어", "…오늘도 비를 맞으셨군요."), ("알바 끝났다", "…오늘도 고생하셨습니다."), ("시어머니가 또 오셨다", "…시어머님이 또 오셨군요."), ("오랜만에 열 시간 잤다", "…오랜만에 오래 주무셨군요."),
+    ("안경이 깨졌다", "…종일 앞이 안 보이셨겠군요."), ("할머니 전화 받았다", "…할머님과 오래 전화하셨군요."), ("감기 기운이 있다", "…생강차를 한 주전자 끓였습니다."), ("감기 기운이 있다", "…지난가을에 담근 유자입니다."),
+    ("엄마가 반찬 두고 갔다", "…어머님이 반찬을 두고 가셨군요."), ("좀 지친다", "…다 드시기 전에는 불을 끄지 않겠습니다."), ("비 맞았다", "…전에 간장을 조금 찍어 드세요."), ("우리 팀이 이겼다", "…응원하시느라 목이 쉬셨겠군요."),
+])
+def test_everyday_lines_are_not_taken_for_the_past(said, line):
+    """지난 일을 가리키는 낱말이 들었어도 오늘 일이나 요리 이야기면 막지 않는다. 처음 온 손님에게 하는 말이다."""
+    assert problem(line, None, said) == ""
+
+
 def test_meaning_counts_when_letters_do_not_overlap():
     """'젖어서'와 '젖었다'는 겹치는 두 글자가 없다. 이때는 임베딩이 뜻으로 견준다."""
     memory = {"ago": "지난주", "event": "양말이 젖었다", "said": "", "dish": "", "diary": ""}
@@ -342,6 +379,36 @@ def test_next_day_the_keeper_brings_it_up(make):
     assert "발표" not in place.enter("a", {"later": 1})["line"]          # 한 번만 꺼낸다
 
 
+def test_promised_day_is_never_skipped(make):
+    """꺼낼 기회는 한 번뿐이다. AI가 면접을 빼먹으면 다시 쓰게 하고, 또 빼먹으면 정해 둔 인사가 나간다."""
+    skip, good = {"line": "…밖이 춥지요. 앉으세요."}, {"line": "…면접이 오늘이라 하셨지요. 앉으세요."}
+    for answers, line in (([skip, good], good["line"]), ([skip, skip], "…면접, 오늘이라 하셨지요. 앉으세요.")):
+        place = make(greet=answers)
+        demo.seed(place.memory, place.menu, NOW.date())
+        assert place.keeper.greet(Visit("demo"), NOW)["line"] == line
+        assert "꺼내지 않았다" in place.keeper.llm.calls[1][1]
+
+
+@pytest.mark.parametrize("what, line, wrong", [
+    ("친구 결혼식", "…지난주에 친구분과 다투셨지요. 앉으세요.", "꺼내지 않았다"), ("친구 결혼식", "…결혼식이 오늘이라 하셨지요. 앉으세요.", ""), ("친구 결혼식", "…결혼식이 내일이라 하셨지요. 앉으세요.", "때가 틀렸다"),
+    ("술", "…술 약속이 오늘이라 하셨지요. 앉으세요.", ""),
+])
+def test_promise_must_be_told_right(make, what, line, wrong):
+    """마지막으로 온 날에도 친구 이야기를 했다. '친구'만 나왔다고 결혼식을 꺼낸 것은 아니다."""
+    place = make(greet=[{"line": line}] * 2)
+    place.memory.add_visit("a", NOW - timedelta(days=8), "친구랑 싸웠다", "친구와 다툰 날", "", {"id": 36, "name": "황태해장국"}, "", "")
+    place.memory.add_note("a", "plan", NOW.date() - timedelta(days=8), what, {"what": what, "on": NOW.date().isoformat()})
+    said = place.keeper.greet(Visit("a"), NOW)["line"]
+    assert wrong in place.keeper.llm.calls[1][1] and said == f"…{what}, 오늘이라 하셨지요. 앉으세요." if wrong else said == line
+
+
+def test_promised_day_may_be_a_few_days_ago(make):
+    line = "…며칠 전 면접은 지나갔군요. 앉으세요."
+    place = make(greet=[{"line": line}])
+    demo.seed(place.memory, place.menu, NOW.date())
+    assert place.keeper.greet(Visit("demo"), NOW + timedelta(days=2))["line"] == line
+
+
 def test_agent_can_use_more_tools(make):
     steps = [{"reason": "'또'라고 했다", "tool": "recall", "query": "우산을 잃어버리고 비를 맞은 날", "taste": "", "dishes": [], "pick": 0},
              {"reason": "더 뜨거운 것", "tool": "find_dish", "query": "눈이 펑펑 온 날", "taste": "진한 크림 국물", "dishes": [], "pick": 0},
@@ -394,6 +461,27 @@ def test_everything_works_without_ai(make):
     assert "지난주" in place.keeper.remark(visit, menu["pick"], NOW)["line"]
     assert place.keeper.keep(visit, "", NOW)["id"]
     assert place.keeper.order(Visit("a"), "환율 얼마야", NOW)["kind"] == "decline"
+
+
+def test_day_found_with_ai_words_is_not_shown_when_ai_stops(make):
+    """AI가 지어낸 말로 찾은 날은 점수가 높아도 손님 말과 이어지는지 모른다."""
+    place = make(listen=[thought(memory_query="아무 상관 없는 말", said="배고프다")],
+                 choose=[{"reason": "", "tool": "recall", "query": "우산을 잃어버리고 비를 맞은 날", "taste": "", "dishes": [], "pick": 0}])
+    demo.seed(place.memory, place.menu, NOW.date())
+    visit = Visit("demo")
+    menu = place.keeper.order(visit, "배고프다", NOW)
+    assert any("우산" in m["event"] for m in visit.memories.values()) and menu["memory"] is None and len(menu["dishes"]) == 3
+
+
+@pytest.mark.parametrize("days, line", [(1, "…어제도 비슷한 날이 있었지요."), (8, "…지난주에도 비슷한 날이 있었지요.")])
+def test_past_day_is_told_without_ai_too(make, days, line):
+    """메뉴까지는 AI가 골랐는데 한마디를 쓸 때 끊긴 경우."""
+    past = []
+    place = make(listen=[thought()], choose=[lambda user: {"reason": "", "tool": "menu", "dishes": [], "pick": 0, "related": past}])
+    past.append(str(place.memory.add_visit("a", NOW - timedelta(days=days), "비 맞았다", "비를 맞은 날", "", {"id": 36, "name": "황태해장국"}, "", "")))
+    visit = Visit("a")
+    menu = place.keeper.order(visit, "또 비 맞음", NOW)
+    assert place.keeper.remark(visit, menu["pick"], NOW)["line"] == line
 
 
 def test_asks_only_once(make):
