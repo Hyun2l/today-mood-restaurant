@@ -408,7 +408,7 @@ def test_model_client_falls_back_only_where_it_must():
 
 def test_broken_model_server_is_only_an_llm_error(monkeypatch):
     """모델이 멈추거나, 답이 가다가 끊기거나, 키나 주소가 망가져 있어도 손님 화면까지 번지지 않는다. 키는 오류 글에 담기지 않는다."""
-    from http.server import BaseHTTPRequestHandler, HTTPServer
+    from http.server import BaseHTTPRequestHandler
 
     ways = []
 
@@ -425,6 +425,12 @@ def test_broken_model_server_is_only_an_llm_error(monkeypatch):
                 data = b"\xff" + data
             if way == "끌다가 오류":
                 time.sleep(0.15)
+            if way == "찔끔찔끔":
+                self.wfile.write(b"HTTP/1.0 200 OK\r\n\r\n")
+                for _ in range(10):
+                    self.wfile.write(b" ")
+                    time.sleep(0.1)
+                return
             self.send_response(429 if way in later else 500 if way == "끌다가 오류" else 200)
             if way in later:
                 self.send_header("Retry-After", later[way])
@@ -435,20 +441,20 @@ def test_broken_model_server_is_only_an_llm_error(monkeypatch):
         def log_message(self, *args):
             pass
 
-    later = {"나중에": "Wed, 23 Dec 2026 12:00:00 GMT", "거꾸로": "-1"}
-    server = HTTPServer(("127.0.0.1", 0), Broken)
+    later = {"나중에": "Wed, 23 Dec 2026 12:00:00 GMT", "거꾸로": "-1", "한참 뒤에": "3"}
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Broken)           # 앞 요청이 멈춰 있어도 다음 요청을 받는다
     threading.Thread(target=server.serve_forever, daemon=True).start()
     address, schema = f"http://127.0.0.1:{server.server_port}", {"properties": {"line": {"type": "string"}}, "required": ["line"]}
     try:
         monkeypatch.setattr(llm_module, "RETRY_SECONDS", 0)
-        for way in later:
+        for way in ("나중에", "거꾸로"):
             ways[:] = [way, "좋음"]
             assert LLM(address, "x").ask("a", "b", schema, "t")["line"] == "…오셨어요."
         for way in ("끊김", "깨진 글자", "조각"):
             ways[:] = [way]
             with pytest.raises(LLMError):
                 LLM(address, "x").ask("a", "b", schema, "t")
-        for way in ("멈춤", "끌다가 오류"):                       # 다시 부르더라도 정한 시간을 넘기지 않는다
+        for way in ("멈춤", "끌다가 오류", "찔끔찔끔", "한참 뒤에"):          # 다시 부르더라도 정한 시간을 넘기지 않는다
             ways[:], start = [way] * 9, time.monotonic()
             with pytest.raises(LLMError):
                 LLM(address, "x", timeout=0.2).ask("a", "b", schema, "t")

@@ -8,9 +8,11 @@ from __future__ import annotations
 import http.client
 import json
 import re
+import threading
 import time
 import urllib.error
 import urllib.request
+from concurrent.futures import Future
 
 MODES = ("schema", "object", "plain")
 RETRY_SECONDS = 2           # 붐빈다고 하면(429, 503) 이만큼 쉬고 한 번만 더 부른다
@@ -82,6 +84,21 @@ def fit(data: dict, schema: dict) -> dict:
     return out
 
 
+def fetch(request: urllib.request.Request, seconds: float) -> bytes:
+    """정한 시간까지만 기다린다. urlopen의 timeout은 주소마다, 조금씩 읽을 때마다 새로 세어서 전체 시간을 막지 못한다."""
+    answer: Future = Future()
+
+    def run() -> None:
+        try:
+            with urllib.request.urlopen(request, timeout=seconds) as response:
+                answer.set_result(response.read())
+        except Exception as error:
+            answer.set_exception(error)
+
+    threading.Thread(target=run, daemon=True).start()
+    return answer.result(seconds)
+
+
 class LLM:
     def __init__(self, base_url: str, model: str, api_key: str = "", effort: str = "", timeout: float = 15) -> None:
         self.url = base_url.rstrip("/") + "/chat/completions"
@@ -120,8 +137,7 @@ class LLM:
                 headers["Authorization"] = f"Bearer {self._key}"
             try:
                 request = urllib.request.Request(self.url, data=json.dumps(body).encode(), headers=headers, method="POST")
-                with urllib.request.urlopen(request, timeout=max(0.1, until - time.monotonic())) as response:
-                    text = json.loads(response.read().decode())["choices"][0]["message"]["content"] or ""
+                text = json.loads(fetch(request, max(0.1, until - time.monotonic())).decode())["choices"][0]["message"]["content"] or ""
                 if not isinstance(text, str):
                     raise TypeError
                 if not stumbled:
@@ -131,10 +147,11 @@ class LLM:
                 if error.code in (400, 415, 422, 500) and step < len(MODES) - 1:      # 칸 지정을 모르는 서버. 500으로 답하는 곳도 있다
                     step, stumbled = step + 1, stumbled or error.code == 500
                     continue
-                if error.code in (429, 503) and not waited:
+                after = error.headers.get("Retry-After") or ""              # 초 대신 날짜로 알려 주는 곳도 있다
+                rest = min(4, int(after)) if after.isdigit() else RETRY_SECONDS
+                if error.code in (429, 503) and not waited and time.monotonic() + rest < until:         # 쉬고 나면 시간이 없을 때는 바로 그만둔다
                     waited = True
-                    after = error.headers.get("Retry-After") or ""          # 초 대신 날짜로 알려 주는 곳도 있다
-                    time.sleep(min(4, int(after)) if after.isdigit() else RETRY_SECONDS)
+                    time.sleep(rest)
                     continue
                 raise LLMError(f"모델 서버가 {error.code}로 답했다") from None
             except (OSError, http.client.HTTPException) as error:
