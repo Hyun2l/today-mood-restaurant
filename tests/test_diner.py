@@ -213,6 +213,7 @@ def test_what_cannot_be_eaten_for_now_is_left_out_only_today(text):
     ("새우 알레르기가 있고 장염이라 우유도 못 마셔요", {"새우"}),
     ("오늘은 체해서 고기는 못 먹겠고 새우는 알레르기라 못 먹어요", {"새우"}),
     ("저 당뇨예요. 밀가루는 못 먹겠어요", {"밀"}),
+    ("새우 알레르기 있어요 감기가 이제 다 나았어요", {"새우"}),                 # 마침표 없이 이어 적어도 나은 것은 감기다
 ])
 def test_what_will_not_pass_is_remembered(text, foods):
     assert never_eats(text) == foods
