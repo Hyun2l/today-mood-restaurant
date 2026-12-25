@@ -26,6 +26,7 @@
   #title{flex-direction:column;align-items:center;justify-content:space-between;padding:7vh 16px 60px;text-align:center}
   #title h1{font-size:44px;font-weight:400;color:#fff6d8;text-shadow:0 4px 0 #2b1a1c,4px 0 0 #2b1a1c,-4px 0 0 #2b1a1c,0 -4px 0 #2b1a1c}
   #title .row{display:flex;flex-direction:column;gap:30px;align-items:center}
+  #about{max-width:560px;background:var(--dark);color:var(--paper);font-size:15px;line-height:1.6;padding:8px 14px}#about:empty{display:none}
   .link{color:#fbe9bf;font-size:18px;padding:8px 12px;background:var(--dark)}
   .link:hover{color:var(--gold)}
   /* talk */
@@ -114,13 +115,24 @@
   #date{background:var(--dark);color:var(--paper);font-size:18px;line-height:1;padding:10px 14px}#date:empty{display:none}
   .erase{font-size:13px;color:#8a6a58;text-decoration:underline;justify-self:center;padding:4px 8px}
   @media(max-width:560px){#recall{right:10px;top:60px;width:142px;padding:12px 8px 16px}#recall img{width:75px;height:66px}#recall p{font-size:13px}}
-  @media(prefers-reduced-motion:reduce){.bob,#receipt.on .slip,#recall.on{animation:none}}
+  /* a note another guest left on the wall */
+  #wall{flex-direction:column;align-items:center;justify-content:flex-end;padding:5vh 16px 34px;overflow:auto;gap:44px}
+  #wall .memo{position:relative;width:min(370px,100%);background:#ffe9a3;color:#33231e;padding:38px 26px 24px;display:grid;gap:15px;justify-items:center;text-align:center;transform:rotate(-2deg);box-shadow:8px 8px 0 rgba(11,15,32,.5);animation:drop .7s steps(8) both}
+  #wall .memo::before{content:"";position:absolute;top:-12px;left:50%;width:92px;height:24px;margin-left:-46px;background:#e9c9b0;opacity:.9}
+  #wall .memo small{font-size:15px;line-height:1.5;color:#7a4a30}#wall .memo p{font-size:22px;line-height:1.6;overflow-wrap:anywhere;text-wrap:balance}#wall .memo img{width:100px;height:88px;margin:-4px 0 -8px}
+  #wall textarea{font:inherit;font-size:19px;line-height:1.5;width:100%;height:96px;resize:none;border:0;border-radius:0;padding:10px 12px;background:#fff6d2;box-shadow:inset 0 0 0 3px var(--wood);color:inherit;user-select:text}
+  #wall textarea:focus-visible{outline:none;box-shadow:inset 0 0 0 3px var(--red)}
+  #wall .foot{position:relative;width:min(760px,100%);padding:34px 30px 22px;display:flex;flex-wrap:wrap;gap:20px;align-items:center;font-size:22px;line-height:1.5}
+  #wall .foot>div{display:flex;gap:24px;align-items:center;margin-left:auto}#wall .foot .big{font-size:20px;padding:14px 22px}#wall .foot .plain{font-size:18px;text-decoration:underline;text-underline-offset:5px;padding:8px 0}
+  @media(min-width:900px){#wall{justify-content:space-between}#wall .memo{align-self:flex-start;margin:5vh 0 0 max(24px,calc(50vw - 540px))}#wall .foot:first-child{margin-top:auto}}
+  @media(max-width:560px){#wall{padding-bottom:24px}#wall .memo{width:300px;padding:28px 18px 18px;gap:9px}#wall .memo img{width:75px;height:66px}#wall .memo p{font-size:19px}#wall .memo small{font-size:13px}#wall .foot{font-size:18px;padding:30px 16px 16px}#wall .foot>div{width:100%;justify-content:space-between}#wall .foot .big{font-size:18px}#wall .foot .plain{font-size:16px}}
+  @media(prefers-reduced-motion:reduce){.bob,#receipt.on .slip,#recall.on,#wall .memo{animation:none}}
   #err{position:fixed;inset:0;display:none;place-items:center;text-align:center;padding:24px;line-height:1.8;color:#fbe9bf}
 </style>
 </head>
 <body>
 <canvas id="view" aria-label="눈 오는 밤, 곰 주인장이 요리하는 작은 식당"></canvas>
-<section class="layer" id="title"><h1>오늘의 기분 식당</h1><div class="row"><span id="date"></span><button class="big bob" id="enter">들어간다</button><button class="link" id="openbook"></button></div></section>
+<section class="layer" id="title"><h1>오늘의 기분 식당</h1><div class="row"><span id="date"></span><button class="big bob" id="enter">들어간다</button><button class="link" id="openbook"></button><p id="about"></p></div></section>
 <section class="layer" id="talk"><button class="px" id="say"><span class="tag" id="who"></span><span id="line" role="status"></span></button></section>
 <section class="layer" id="order"><form class="px"><span class="tag">주인장</span>
   <label>오늘은 어떤 날이었어요?<input class="line" id="mood" maxlength="120" autocomplete="off" placeholder="예: 시험 망한 것 같다"></label>
@@ -132,6 +144,7 @@
 <section class="layer" id="out"><div class="px"><div id="out-art"></div><h2 id="out-name"></h2><p id="out-wait"></p></div></section>
 <section class="layer" id="receipt"><form><div class="slip" id="slip"></div><button class="big" id="keep">간직하기</button></form></section>
 <section class="layer" id="book"><header><span>모아 둔 영수증</span><button class="link" id="closebook">닫기</button></header><div id="list"></div></section>
+<section class="layer" id="wall"></section>
 <aside id="recall" aria-live="polite"><small></small><div></div><p></p></aside>
 <button class="link" id="backdoor" aria-expanded="false" aria-controls="back">주방 뒤편</button>
 <aside id="back" aria-label="주인장이 한 일"></aside>
@@ -555,7 +568,8 @@ function go(p){camFrom=camX;phase=p;t0=clock; $('#backdoor').style.display=p==='
   else if(p==='ok'){look('counter',.9);recall(null)} else if(p==='walk'){look('room',1.6);layer('')}
   else if(p[0]==='k'){layer('cook');const ks=path();document.querySelectorAll('#chips span').forEach((b,n)=>{const i=ks.indexOf('k'+(n+1));b.style.display=i<0?'none':'';b.firstChild.nodeValue=`${i+1} ${['재료 손질','조리','담기'][n]}`});$('#chips').style.gridTemplateColumns=`repeat(${ks.length},1fr)`}
   else if(p==='serve'){vNow=VIEW.counter;look('counter',.01);$('#out-art').replaceChildren(foodArt(cur.id,cur.name));$('#out-name').textContent=evening.title||cur.name;$('#out-wait').textContent='';layer('out')}
-  else if(p==='eat'){layer('');recall(evening.remembered)} else if(p==='receipt'){vNow=VIEW.counter;look('room',4);recall(null);print()}}
+  else if(p==='eat'){layer('');recall(evening.remembered)} else if(p==='receipt'){vNow=VIEW.counter;look('room',4);recall(null);print()}
+  else if(p==='wall'){look(innerWidth<900?'order':'counter',1.2);wall()}}
 
 /* ---------- talking with the keeper (cafe/server.py) ---------- */
 const GUEST=(()=>{const q=new URLSearchParams(location.search).get('guest');if(q)return q;try{return localStorage.guest||(localStorage.guest='g'+Math.random().toString(36).slice(2,12))}catch{return 'g'+Math.random().toString(36).slice(2,12)}})();
@@ -630,17 +644,35 @@ function paper(root,q,input){root.replaceChildren();const f=(a,b)=>{const g=el('
   root.append(foodArt(q.dish,q.name),el('p','',q.name),el('hr'),f('주인장 한마디',el('p','',q.line)));
   if(input){const l=el('label','f'),i=el('input','line');i.id='diary';i.maxLength=60;i.placeholder='오늘을 한 줄로 남기기';i.autocomplete='off';l.append(el('small','','오늘의 한 줄'),i);root.append(el('hr'),l,el('small','','간직하면 다음에 오셨을 때 기억합니다'))}
   else {if(q.diary)root.append(el('hr'),f('오늘의 한 줄',el('p','',q.diary)));const x=el('button','erase','이 날을 잊어 주세요');x.type='button';x.onclick=async()=>{if(x.dataset.sure){try{receipts=(await api('forget',{id:q.id})).receipts;pile()}catch{x.textContent='지우지 못했습니다'}}else{x.dataset.sure=1;x.textContent='정말 지울까요? 한 번 더 누르기'}};root.append(x)}}
-function print(){const b=$('#keep');b.disabled=false;b.textContent='간직하기';delete b.dataset.leave;paper($('#slip'),{date:stamp(today()),said:evening.said,dish:cur.id,name:evening.title||cur.name,line:evening.line},true);layer('receipt');$('#receipt').scrollTop=0}
+function print(){const mine=evening;mine.wall=undefined;api('wall',{visit:mine.visit}).then(d=>{mine.wall=d.note;if(mine===evening)trail('벽의 쪽지',d.trace)}).catch(()=>{mine.wall=null}); // looked up while the guest writes the diary line
+  const b=$('#keep');b.disabled=false;b.textContent='간직하기';delete b.dataset.leave;paper($('#slip'),{date:stamp(today()),said:evening.said,dish:cur.id,name:evening.title||cur.name,line:evening.line},true);layer('receipt');$('#receipt').scrollTop=0}
 function slipNote(t){let n=$('#slipnote');if(!n){n=el('p');n.id='slipnote';n.setAttribute('role','alert');n.style.cssText='border:2px solid currentColor;padding:10px;font-size:17px';$('#diary').parentNode.after(n)}n.textContent=t;$('#receipt').scrollTop=1e5} // the note makes the slip longer; keep the button in sight
 $('#receipt form').onsubmit=async e=>{e.preventDefault();const b=$('#keep');if(b.dataset.leave)return go('title');
   const mine=evening;b.disabled=true;document.activeElement.blur();let d=null,gone=false;
   try{d=await api('keep',{visit:mine.visit,diary:$('#diary').value.trim()})}catch(x){gone=x.status===410}
   if(mine!==evening)return; // the guest already left and came back in
   b.disabled=false;
-  if(d&&d.id)return openBook();
+  if(d&&d.id){if(!d.wall)return openBook();b.disabled=true;await until(()=>mine.wall!==undefined,5000);if(mine===evening&&phase==='receipt')go('wall');return}
   if(d&&d.kind==='care'){$('#diary').value='';$('#diary').placeholder='';return slipNote(d.line)}
   if(gone){b.textContent='문밖으로 나가기';b.dataset.leave=1;return slipNote('자리를 비운 지 오래되어 이 영수증은 간직하지 못합니다.')}
   slipNote('아직 간직하지 못했습니다. 적은 말은 그대로 있으니 잠시 뒤에 다시 눌러 주세요.')};
+
+/* before going home: one note from a guest who had a day like this, and a blank one to leave */
+function foot(line,...buttons){const f=el('div','foot px'),l=el('span','',line),b=el('div');l.setAttribute('role','status');b.append(...buttons);f.append(el('span','tag','주인장'),l,b);return f}
+function press(c,t,f){const b=el('button',c,t);b.type='button';b.onclick=f;return b}
+const home=()=>press('big','집에 간다',openBook);
+function wall(){const n=evening.wall,box=$('#wall'),write=press('plain',n?'나도 한 장 남기기':'한 장 남기기',pen);box.replaceChildren();
+  if(n){const m=el('div','memo'),d=n.dish&&Object.values(DISH).find(x=>x.name===n.dish);m.append(el('small','','비슷한 하루를 보낸 손님이 남긴 쪽지'),el('p','',n.text));if(d)m.append(foodArt(d.id,''),el('small','',`그날의 요리: ${d.name}`));box.append(m)}
+  box.append(foot(n?'…벽에 이런 쪽지가 있더군요.':'…벽에 쪽지 한 장, 남기고 가셔도 됩니다.',write,home()));layer('wall')}
+function pen(){const box=$('#wall'),mine=evening,m=el('div','memo'),t=el('textarea');t.maxLength=60;t.placeholder='비슷한 하루를 보낼 손님에게';t.setAttribute('aria-label','벽에 붙일 쪽지');
+  m.append(el('small','','벽에 붙일 쪽지'),t,el('small','','쪽지와 오늘 요리가 이름 없이 다른 손님에게 보입니다. 가게에서 먼저 읽고 붙입니다. 오늘 하신 말은 보여 주지 않고, 비슷한 하루를 찾는 데만 씁니다.'));
+  const done=line=>{f.replaceWith(foot(line,home()));t.readOnly=true};
+  const send=press('big','벽에 붙인다',async()=>{const text=t.value.trim(),say=x=>{f.children[1].textContent=x};if(!text){t.focus();return}send.disabled=true;let d=null,gone=false;
+    try{d=await api('leave',{visit:mine.visit,text})}catch(x){gone=x.status===410}
+    if(mine!==evening||phase!=='wall')return;send.disabled=false;
+    if(d&&d.kind==='left')done('…잘 받았습니다.');else if(d&&d.kind==='care'){t.value='';m.remove();done(d.line)}else if(d)say(d.line);
+    else if(gone)done('…자리를 비운 지 오래되어 쪽지는 받지 못합니다.');else say('…아직 받지 못했습니다. 잠시 뒤에 다시 눌러 주세요.')});
+  const f=foot('…펜은 여기 있습니다.',press('plain','그만두기',wall),send);box.replaceChildren(m,f);if(innerWidth>700)t.focus()}
 function pile(){$('#list').replaceChildren(...receipts.map(q=>{const n=el('div','slip'),d=q.dish||{};paper(n,{id:q.id,date:stamp(new Date(q.at)),said:q.said,dish:d.id,name:d.title||(q.event?`${q.event}의 ${d.name}`:d.name),line:q.line,diary:q.diary},false);return n}));if(!receipts.length)go('title')}
 async function openBook(){if(phase!=='title')go('title');await count();pile();if(receipts.length){layer('book');$('#book').scrollTop=0}}
 $('#openbook').onclick=openBook; $('#closebook').onclick=()=>go('title');
@@ -754,7 +786,9 @@ function loop(ms){requestAnimationFrame(loop);const dt=ms-last;if(dt<80)return;l
 addEventListener('resize',()=>{fit();draw()});
 window.__at=(p,sec,d)=>{if(d)setDish(d);if(p[0]==='k')camX=ST[+p[1]-1];go(p);camFrom=camX;t0=clock-sec;vT=clock-99;draw()};
 DISH['0']=face({id:0,name:'닭죽',kind:'bowl',path:['k1','k2','k3'],taste:'',scenes:['재료를 썬다','보글보글 끓인다','그릇에 담는다'],look:{cut:[{rod:['#f1efd2','#84ad5c'],flat:[1,1],bits:['#84ad5c','#f1efd2'],shape:null},{rod:['#df7a2f'],flat:[1,1],bits:['#df7a2f','#ee9544'],shape:null}],vessel:'pot',soup:['#cfc6a0','#f0dfae'],add:[['#fbf6e6','blob'],['#df7a2f','dice'],['#f3dcc0','blob']],chunk:[['#f3dcc0','blob'],['#df7a2f','dice']]}});setDish('0');
-fetch('/api/meta').then(r=>r.json()).then(m=>m.dishes.forEach(d=>DISH[String(d.id)]=face(d))).catch(()=>{});
+// who writes the keeper's lines and where the guest's words go, told before the first word
+const ABOUT={here:'주인장의 말은 AI가 씁니다. 적으신 말은 이 컴퓨터 밖으로 나가지 않습니다.',google:'주인장의 말은 AI가 씁니다. 적으신 말은 Google에 보내 답을 받으니 이름이나 연락처는 적지 마세요. 만 18세부터 이용할 수 있습니다.',outside:'주인장의 말은 AI가 씁니다. 적으신 말은 바깥 서버에 보내 답을 받으니 이름이나 연락처는 적지 마세요.'};
+fetch('/api/meta').then(r=>r.json()).then(m=>{m.dishes.forEach(d=>DISH[String(d.id)]=face(d));$('#about').textContent=ABOUT[m.where]||''}).catch(()=>{});
 fit(); go('title'); vT=-99; window.__ok=true; requestAnimationFrame(loop);
 </script>
 </body>

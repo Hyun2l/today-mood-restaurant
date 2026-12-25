@@ -31,6 +31,13 @@ class Settings:
         return bool(self.base_url and self.model)
 
     @property
+    def where(self) -> str:
+        """손님 말이 가는 곳. 첫 화면에서 손님에게 미리 알린다."""
+        if not self.has_llm:
+            return ""
+        return "here" if "127.0.0.1" in self.base_url or "localhost" in self.base_url else "google" if "googleapis.com" in self.base_url else "outside"
+
+    @property
     def timeout(self) -> float:
         """AI 한 번을 기다리는 한도(초). 이 컴퓨터에서 도는 모델은 느리므로 더 기다린다.
 

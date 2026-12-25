@@ -2,6 +2,7 @@
 
     python cafe/server.py       http://127.0.0.1:8765
                                 http://127.0.0.1:8765/?guest=demo   2주 동안 드나든 단골로 들어가기(발표용)
+                                http://127.0.0.1:8765/notes          손님들이 남긴 쪽지를 읽고 벽에 붙이는 곳(가게용)
 """
 
 from __future__ import annotations
@@ -24,6 +25,7 @@ from keeper import Keeper, Visit
 from kitchen import Kitchen
 from llm import LLM
 from memory import Memory
+from notes import Notes
 from store import Store
 
 STATIC = Path(__file__).resolve().parent / "static"
@@ -41,10 +43,11 @@ class Restaurant:
             embedder._load()        # 맥에서는 벡터DB를 연 뒤에 모델을 올리면 죽는다. 모델이 먼저다
         store = Store(settings.store)
         self.memory = Memory(store, embedder)
+        self.notes = Notes(store, embedder)
         self.kitchen = Kitchen(store, embedder, self.menu)
         if llm is None and settings.has_llm:
             llm = LLM(settings.base_url, settings.model, settings.api_key, settings.effort, settings.timeout)
-        self.keeper = Keeper(llm, self.kitchen, self.memory)
+        self.keeper = Keeper(llm, self.kitchen, self.memory, self.notes)
         self.store = store
         self._seats: dict[str, Visit] = {}
         self._lock = Lock()
@@ -111,14 +114,33 @@ class Restaurant:
         if body.get("all") is True:
             with self._demo_lock:       # 단골의 기록을 만드는 도중에 지우면 일부만 남는다
                 self.memory.forget_all(guest)
+                self.notes.forget(guest)
         else:
+            self.notes.forget(guest, str(int(body["id"])))
             self.memory.forget(guest, str(int(body["id"])))
         return {"receipts": self.memory.visits(guest)}
+
+    def wall(self, guest: str, body: dict) -> dict:
+        return self.keeper.wall(self.find_seat(guest, str(body.get("visit", ""))))
+
+    def leave(self, guest: str, body: dict) -> dict:
+        return self.keeper.leave_note(self.find_seat(guest, str(body.get("visit", ""))), str(body.get("text", "")), self.now(body))
+
+    def notes_desk(self, guest: str, body: dict) -> dict:
+        """가게 사람이 쪽지를 읽고 붙이거나 버린다. 이 컴퓨터에서만 열린다."""
+        left = []
+        if body.get("up"):
+            self.notes.approve(str(body["up"]))
+        elif body.get("remove"):
+            self.notes.remove(str(body["remove"]))
+        elif body.get("lines"):
+            left = self.notes.put_up(str(body["lines"]), {dish.name for dish in self.menu.values()}, datetime.now().date())
+        return {"wait": self.notes.all("wait"), "up": self.notes.all("up"), "left": left}
 
 
 def make_handler(place: Restaurant):
     actions = {"/api/enter": place.enter, "/api/order": place.order, "/api/remark": place.remark, "/api/keep": place.keep,
-               "/api/progress": place.progress, "/api/forget": place.forget}
+               "/api/progress": place.progress, "/api/forget": place.forget, "/api/wall": place.wall, "/api/leave": place.leave, "/api/notes": place.notes_desk}
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, fmt: str, *args) -> None:
@@ -147,10 +169,12 @@ def make_handler(place: Restaurant):
             try:
                 if url.path in ("/", "/index.html"):
                     self.send(200, (STATIC / "index.html").read_bytes(), "text/html; charset=utf-8")
+                elif url.path == "/notes":
+                    self.send(200, (STATIC / "notes.html").read_bytes(), "text/html; charset=utf-8")
                 elif re.fullmatch(r"/vendor/[\w.-]+", url.path) and Path(url.path).suffix in VENDOR and (STATIC / url.path[1:]).is_file():
                     self.send(200, (STATIC / url.path[1:]).read_bytes(), VENDOR[Path(url.path).suffix], "max-age=86400")
                 elif url.path == "/api/meta":
-                    self.reply({"ai": place.settings.model if place.keeper.llm else "", "dishes": [d.public() for d in place.menu.values()]})
+                    self.reply({"ai": place.settings.model if place.keeper.llm else "", "where": place.settings.where, "dishes": [d.public() for d in place.menu.values()]})
                 elif url.path == "/api/receipts":
                     self.reply(place.receipts(self.guest_name(parse_qs(url.query).get("guest", [""])[0])))
                 else:

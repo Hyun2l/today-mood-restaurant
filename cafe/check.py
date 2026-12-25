@@ -53,6 +53,8 @@ AHEAD = re.compile(rf"(?<!{ending(20, '있겠')})(?:[라다]고? (?:말?하|그�
 # 그날에는 아직 앞에 있던 일. "면접을 하루 앞둔 날", "내일 면접이라 떨린다"의 "면접"
 COMING = re.compile(r"([가-힣A-Za-z0-9]{2,}?)(?:[을를]?\s(?:(?:하루|이틀|사흘|며칠)\s)?앞둔|\s전날)|(?:내일|모레)\s([가-힣A-Za-z0-9]{2,}?)(?=이?라|인데|이?다(?:[\s,]|$)|이에요|예요|입니다)")
 TAIL = "고다서며면던이가은는을를도에로시신셨"          # 한 글자 말에 붙은 토씨나 끝. "맞고", "목이"는 첫 글자만으로 견줄 수 없어 넘어간다
+# 덧붙여도 새로 한 말이 없는 것. echoes가 지우고 본다
+PLAIN = re.compile(r"(?<![가-힣])(?:오늘[은도]?|하루|종일|온종일|드디어|정말|참|많이|크리스마스[에]?|저녁[에은]?|이\s밤[에]?|생각[이을]?|고생|수고|(?:많으|하|되|나|드|그러|이)(?:셨|시)[가-힣]*|했[가-힣]*|말씀[가-힣]*)(?![가-힣])")
 COMMON = set("때문 많이 너무 정말 진짜 다시 아직 계속 먼저 처음 하루 종일 오래 같이 혼자 조금 사람 이야 얘기 생각 긴장 걱정".split())          # 오늘 말과 겹쳐도 무슨 일인지 알려 주지 않는 낱말
 ALIAS = {"회사": "출근", "아르바이트": "알바", "핸드폰": "폰", "휴대폰": "폰", "남자친구": "남친", "여자친구": "여친", "어머니": "엄마", "어머님": "엄마", "아버지": "아빠", "아버님": "아빠"}
 
@@ -180,6 +182,13 @@ def missed(line: str, what: str, when: str, near=None) -> str:
     if not right and not any(name in part for part in about) and not linked(line, {"what": name}, near):
         return f"손님이 있다고 했던 일({what})을 꺼내지 않았다"
     return ""
+
+
+def echoes(line: str, said: str) -> bool:
+    """손님 말을 끝만 바꿔 되돌려 준 말인가. "머리가 아파"에 "…머리가 아프시군요."는 듣기만 한 말이다."""
+    words, single = re.findall(r"[가-힣]{2,}", PLAIN.sub(" ", line)), set(re.findall(r"(?<![가-힣])[가-힣](?![가-힣])", said))
+    known = stems(said)
+    return bool(said) and not any(not stems(word) & known and not (len(word) == 2 and word[0] in single) for word in words)
 
 
 def problem(line: str, memory: dict | None = None, said: str = "", near=None) -> str:
