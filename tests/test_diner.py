@@ -1,4 +1,5 @@
 import json
+import re
 import threading
 import urllib.error
 import urllib.request
@@ -443,7 +444,14 @@ def test_server_speaks_json(make):
     assert "https://cdn" not in page                                                # 인터넷이 없어도 화면이 뜬다
     for name in ("three.module.min.js", "Galmuri11.woff2"):
         assert name in page and len(urllib.request.urlopen(root + "/vendor/" + name).read()) > 100_000
-    for bad in ("/vendor/../server.py", "/vendor/three-LICENSE.txt", "/vendor/%2e%2e/index.html"):
+    for name in ("GLTFLoader.js", "BufferGeometryUtils.js"):                         # 블렌더 모델을 읽는 것
+        assert urllib.request.urlopen(root + "/vendor/" + name).headers["Content-Type"].startswith("text/javascript")
+    models = re.findall(r"await (?:glb\(|loose\(\w+,)'(\w+)'", page)
+    assert models and "glb(LOOK," in page
+    for name in models + [f"guest_{n}" for n in range(1, 9)]:                 # 화면이 부르는 모델은 모두 있어야 한다
+        with urllib.request.urlopen(f"{root}/models/{name}.glb") as answer:
+            assert answer.headers["Content-Type"] == "model/gltf-binary" and answer.read(4) == b"glTF"
+    for bad in ("/vendor/../server.py", "/vendor/three-LICENSE.txt", "/vendor/%2e%2e/index.html", "/models/../server.py", "/models/none.glb"):
         with pytest.raises(urllib.error.HTTPError):
             urllib.request.urlopen(root + bad)
     seat = post("/api/enter")[1]["visit"]

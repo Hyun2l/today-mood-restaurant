@@ -27,7 +27,8 @@ from memory import Memory
 from store import Store
 
 STATIC = Path(__file__).resolve().parent / "static"
-VENDOR = {".js": "text/javascript; charset=utf-8", ".woff2": "font/woff2"}      # 인터넷이 없어도 화면이 뜨도록 같이 넣어 둔 것
+FILES = {"vendor": {".js": "text/javascript; charset=utf-8", ".woff2": "font/woff2"},      # 인터넷이 없어도 화면이 뜨도록 같이 넣어 둔 것
+         "models": {".glb": "model/gltf-binary"}}                                         # 블렌더로 만든 모델(design/blender)
 HOST, PORT = "127.0.0.1", 8765
 SEAT_SECONDS = 60 * 60          # 한 시간 동안 조용한 자리는 치운다
 
@@ -144,8 +145,9 @@ def make_handler(place: Restaurant):
             try:
                 if url.path in ("/", "/index.html"):
                     self.send(200, (STATIC / "index.html").read_bytes(), "text/html; charset=utf-8")
-                elif re.fullmatch(r"/vendor/[\w.-]+", url.path) and Path(url.path).suffix in VENDOR and (STATIC / url.path[1:]).is_file():
-                    self.send(200, (STATIC / url.path[1:]).read_bytes(), VENDOR[Path(url.path).suffix], "max-age=86400")
+                elif (found := re.fullmatch(r"/(vendor|models)/[\w-][\w.-]*(\.\w+)", url.path)) and found[2] in FILES[found[1]] and (STATIC / url.path[1:]).is_file():
+                    cache = "max-age=86400" if found[1] == "vendor" else "no-store"      # 모델은 고치면 바로 보여야 한다
+                    self.send(200, (STATIC / url.path[1:]).read_bytes(), FILES[found[1]][found[2]], cache)
                 elif url.path == "/api/meta":
                     self.reply({"ai": place.settings.model if place.keeper.llm else "", "dishes": [d.public() for d in place.menu.values()]})
                 elif url.path == "/api/receipts":

@@ -141,6 +141,7 @@
 <script>window.addEventListener('error',e=>{if(!window.__ok)document.getElementById('err').style.display='grid'},true)</script>
 <script type="module">
 import * as THREE from 'three';
+import {GLTFLoader} from './vendor/GLTFLoader.js';
 const $=s=>document.querySelector(s), V=(x,y,z)=>new THREE.Vector3(x,y,z);
 const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x)), ease=x=>{x=clamp(x);return x*x*(3-2*x)};
 const span=(t,a,b)=>ease((t-a)/(b-a));
@@ -163,69 +164,28 @@ const box=(w,h,d,c,x,y,z,p)=>add(new THREE.BoxGeometry(w,h,d),c,x,y,z,p);
 const cyl=(a,b,h,c,x,y,z,p,n=14)=>add(new THREE.CylinderGeometry(a,b,h,n),c,x,y,z,p);
 const ball=(r,c,x,y,z,p,sx=1,sy=1,sz=1)=>{const m=add(new THREE.SphereGeometry(r,20,14),c,x,y,z,p);m.scale.set(sx,sy,sz);return m};
 const group=(p=scene)=>{const g=new THREE.Group();p.add(g);return g};
+// made in Blender (design/blender), repainted with the same flat materials as everything else
+THREE.Cache.enabled=true; const loader=new GLTFLoader(); // the same file can be opened again for free
+async function glb(name,p=scene){const g=(await loader.loadAsync(`./models/${name}.glb`)).scene;
+  g.traverse(o=>{if(o.isMesh){o.material=M('#'+o.material.color.getHexString());o.castShadow=o.receiveShadow=true;if(o.isSkinnedMesh)o.frustumCulled=false}}); p.add(g); return g}
+const part=(g,n)=>g.getObjectByName(n);
 let seed=7; const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
-const pick=a=>a[Math.floor(rnd()*a.length)];
 
 /* ---------- room ---------- */
-const WZ=-2.5, KZ=-5, wallC='#52684f', panel=['#70422a','#7a482d'], trim='#8d5734';
-for(let i=0;i<22;i++) box(.29,.1,8.4,pick(['#6b3d27','#744329','#613622']),-3.15+i*.3,-.05,-.8);
-box(6.75,.34,8.65,'#3b2119',0,-.28,-.78);
-// left wall with the snowy window
-box(.12,3.6,4.1,wallC,-3.25,1.8,-2.95); box(.12,3.6,2.7,wallC,-3.25,1.8,2.05); box(.12,1.25,1.6,wallC,-3.25,.62,-.1); box(.12,.75,1.6,wallC,-3.25,3.22,-.1);
-for(let i=0;i<14;i++) box(.08,1.05,.41,panel[i%2],-3.17,.52,-2.3+i*.425);
-box(.18,.09,5.85,trim,-3.16,1.08,.45);
+// made in Blender (design/blender/hall.py). only what glows stays here: the night outside, the glass in the door, the bulbs
+const hall=await glb('hall'), take=n=>{const o=part(hall,n);o.removeFromParent();return o};
 const night=add(new THREE.PlaneGeometry(1.9,1.9),glow('#2c437a',1),-3.55,2.05,-.1,scene,false); night.rotation.y=Math.PI/2;
-for(const [y,h] of[[1.27,.08],[2.06,.05],[2.84,.08]]) box(.2,h,1.66,trim,-3.2,y,-.1); for(const z of[-.9,-.1,.7]) box(.16,1.6,z===-.1?.05:.08,trim,-3.2,2.05,z);
 for(const [z,h] of[[-.6,.7],[.4,.5]]) {const m=add(new THREE.ConeGeometry(.2,h,7),glow('#16233c'),-3.47,1.2+h/2,z,scene,false);m.scale.x=.1}
-// the wall between dining room and kitchen: curtain door and serving hatch
-const DH=2.82; box(1.7,DH,.14,wallC,-2.35,DH/2,WZ); box(.5,DH,.14,wallC,.02,DH/2,WZ); box(.42,DH,.14,wallC,3.0,DH/2,WZ);
-box(1.3,.55,.14,wallC,-.87,DH-.27,WZ); box(2.54,1.28,.14,wallC,1.52,.64,WZ);
-for(const [a,n] of[[-3.0,4],[.02,1],[.5,6]]) for(let i=0;i<n;i++) box(.4,1.05,.08,panel[i%2],a+i*.42,.52,WZ+.1);
-box(1.7,.09,.18,trim,-2.35,1.08,WZ+.1); box(6.6,.1,.3,trim,0,DH+.04,WZ);
-box(2.75,.09,.5,trim,1.52,1.31,WZ+.04); for(const x of[.2,2.84]) box(.09,1.55,.24,trim,x,2.05,WZ);
-for(const x of[-1.5,-.24]) box(.09,2.3,.24,trim,x,1.15,WZ); box(1.36,.09,.24,trim,-.87,2.3,WZ);
-const noren=[-1.2,-.54].map((x,i)=>{const g=group();g.position.set(x,2.26,WZ+.1);box(.63,.92,.03,'#2f4a7c',0,-.46,0,g);box(.63,.05,.034,'#dfe6f4',0,-.8,0,g);ball(.11,'#dfe6f4',0,-.4,.01,g,1,1,.15);return g});
-cyl(.02,.02,1.4,'#d9a25a',-.87,2.27,WZ+.13).rotation.z=Math.PI/2;
-// menu slips and a shelf on the dining side
-for(let i=0;i<4;i++){const x=-2.95+i*.24; box(.16,.55,.03,['#ecd9ac','#e2c995'][i%2],x,2.42-(i%2)*.05,WZ+.1); for(let j=0;j<3;j++) box(.07,.05,.01,'#5f3524',x,2.58-j*.13-(i%2)*.05,WZ+.12)}
-const jar=['#b4553b','#d9a25a','#8fa078','#e9d8b0','#7d4a2c','#c98a4b','#5f7a80'];
-function shelf(x0,x1,y,z){box(x1-x0+.15,.06,.32,trim,(x0+x1)/2,y,z);let x=x0+.08;while(x<x1){const k=rnd(),c=pick(jar);
-  if(k<.4){const h=.2+rnd()*.12;cyl(.085,.085,h,c,x,y+.03+h/2,z);cyl(.09,.09,.05,'#5f3524',x,y+.05+h,z);x+=.24}
-  else if(k<.65){cyl(.07,.075,.26,c,x,y+.16,z);cyl(.028,.04,.14,c,x,y+.35,z);x+=.2}
-  else{for(let j=0;j<3;j++)cyl(.09,.06,.07,'#f0e2c0',x,y+.07+j*.065,z);x+=.25}}}
-shelf(-3.0,-1.75,1.55,WZ+.24);
-for(let i=0;i<3;i++) cyl(.09,.06,.08,['#f0e2c0','#b4553b','#f0e2c0'][i],.5+i*.22,1.4,WZ+.16); cyl(.07,.07,.2,'#8fa078',2.55,1.46,WZ+.14); ball(.12,'#6c8561',2.55,1.62,WZ+.14);
-// kitchen: tiled back wall, hood, hanging pans, worktop under the hatch
-box(6.6,3.6,.12,'#d9c9a0',0,1.8,KZ); for(let i=0;i<22;i++) for(let j=0;j<4;j++) box(.27,.27,.05,(i+j)%2?'#7fa3a0':'#9cbcb4',-3.1+i*.295,1.15+j*.295,KZ+.08);
-box(6.4,.95,.66,'#59636b',0,.48,KZ+.42); box(6.4,.06,.7,'#aab4ba',0,.98,KZ+.42);
-box(1.5,.55,.8,'#6b757d',1.55,3.0,KZ+.46); box(.6,.7,.5,'#59636b',1.55,3.55,KZ+.35); cyl(.28,.25,.3,'#b4553b',1.25,1.17,KZ+.42,scene,18); cyl(.22,.2,.22,'#3f6f68',1.9,1.13,KZ+.42,scene,18);
-cyl(.015,.015,2.3,'#43261f',-.95,2.95,KZ+.25).rotation.z=Math.PI/2; [['#2f363c',.2],['#b87a43',.16],['#2f363c',.14],['#aab4ba',.17],['#b87a43',.13]].forEach(([c,q],i)=>{const x=-1.85+i*.44;const m=cyl(q,q*.9,.06,c,x,2.45-q,KZ+.25);m.rotation.x=Math.PI/2;box(.03,.35,.03,c,x,2.72,KZ+.25)});
-box(.85,1.9,.7,'#c9b594',-2.7,.95,KZ+.5); box(.05,.4,.05,'#59636b',-2.36,1.3,KZ+.88);
-box(2.9,.95,.62,'#7a482d',1.45,.47,WZ-.42); box(2.95,.07,.68,'#c99a5e',1.45,.97,WZ-.42);
-// snow on the roof edges
-box(6.8,.1,.34,trim,-.02,3.64,KZ); box(.34,.1,8.6,trim,-3.25,3.64,-.82);
-for(let i=0;i<17;i++) ball(.24,'#e6eefa',-3.2+i*.4,3.69,KZ,scene,1.15,.38+rnd()*.28,.75); for(let i=0;i<21;i++) ball(.24,'#e6eefa',-3.25,3.69,-4.7+i*.4,scene,.75,.38+rnd()*.28,1.15);
-// counter
-box(5.2,.1,1.15,'#a3693c',.35,.95,.12); box(5.2,.03,.06,'#c98a4b',.35,1.0,.69);
-for(let i=0;i<13;i++) box(.39,.9,.08,pick(['#6b3d27','#744329']),-2.05+i*.4,.45,.5); box(5.2,.1,.14,'#4a2a1e',.35,.06,.53);
-const props=group();
-cyl(.12,.1,.05,'#e9d8b0',1.55,1.03,.25,props); for(const [a,b] of[[0,0],[.06,.04],[-.05,.04]]) ball(.055,'#b87a43',1.55+a,1.09,.25+b,props);
-cyl(.085,.085,.24,'#8fa078',1.95,1.12,-.1,props); for(let i=0;i<5;i++) cyl(.008,.008,.24,'#e9d8b0',1.91+i*.02,1.32,-.12+(i%2)*.05,props,5).rotation.z=(i-2)*.1;
-box(.5,.03,.34,'#5f3524',-1.35,1.02,.2,props); for(let i=0;i<3;i++) cyl(.1,.07,.1,['#f0e2c0','#b4553b','#f0e2c0'][i],-1.5+i*.15,1.09,.18+(i%2)*.08,props);
-const stools=group();
-for(const x of[-1.45,-.45,.55,1.55]){cyl(.25,.25,.1,'#8c3b2e',x,.64,1.25,stools);cyl(.035,.035,.6,'#3b2119',x,.3,1.25,stools);cyl(.2,.22,.04,'#3b2119',x,.03,1.25,stools);}
-cyl(.2,.15,.34,'#a65a3a',-2.75,.17,1.75); for(let i=0;i<9;i++){const a=i*2.4,q=.1+i*.02;ball(.17,i%2?'#6c8561':'#52704d',-2.75+Math.cos(a)*q,.55+i*.085,1.75+Math.sin(a)*q,scene,1,.65,1)}
-const rug=cyl(.95,.95,.03,'#7a3a36',-1.6,.02,2.35,scene,28); rug.scale.z=.62; const rg=cyl(.74,.74,.035,'#d9b98a',-1.6,.025,2.35,scene,28); rg.scale.z=.6; const rh=cyl(.6,.6,.04,'#7a3a36',-1.6,.03,2.35,scene,28); rh.scale.z=.58;
-box(.1,2.3,1.06,'#4a2a1e',-3.16,1.15,2.5); box(.12,2.16,.9,'#7d4a2c',-3.14,1.1,2.5); add(new THREE.BoxGeometry(.13,.75,.6),glow('#2f4a7c',1),-3.13,1.6,2.5);
-box(.15,.75,.04,'#4a2a1e',-3.12,1.6,2.5); box(.15,.04,.6,'#4a2a1e',-3.12,1.6,2.5); ball(.045,'#d9a25a',-3.04,1.02,2.16); ball(.075,'#d9a25a',-3.0,2.45,2.5);
-box(.42,.26,.2,'#8c5a34',2.45,1.13,.1); cyl(.085,.085,.02,'#e2c995',2.35,1.13,.21).rotation.x=Math.PI/2; box(.1,.05,.02,'#ffd98a',2.55,1.18,.2);
-const ck=cyl(.22,.22,.06,trim,-3.15,2.75,-1.6,scene,18); ck.rotation.z=Math.PI/2; const cf=cyl(.17,.17,.07,'#f0e2c0',-3.145,2.75,-1.6,scene,18); cf.rotation.z=Math.PI/2; box(.02,.12,.02,'#2b1a1c',-3.1,2.8,-1.6); box(.02,.02,.09,'#2b1a1c',-3.1,2.75,-1.57);
+const noren=['noren_0','noren_1'].map(n=>part(hall,n));
+await glb('kitchen'); // the kitchen as seen from the hall (design/blender/kitchen.py). cooking close-ups have their own set below
+const stools=group(), stool=take('stool'); for(const x of[-1.45,-.45,.55,1.55]){const s=stool.clone();s.position.set(x,0,.985);stools.add(s)}
+add(new THREE.BoxGeometry(.13,.75,.6),glow('#2f4a7c',1),-3.13,1.6,2.5); // the glass in the door
 
 /* ---------- lamps ---------- */
-const shafts=[], lampMat=new THREE.MeshLambertMaterial({color:'#d08a3c',emissive:'#8a4a14',side:THREE.DoubleSide});
+const shafts=[], shade=take('lamp'), lampMat=new THREE.MeshLambertMaterial({color:'#d08a3c',emissive:'#8a4a14',side:THREE.DoubleSide});
 function lamp(x,z,y=2.85){
   cyl(.012,.012,1.2,'#2b1a1c',x,y+.7,z).castShadow=false;
-  const s=add(new THREE.CylinderGeometry(.07,.3,.24,18,1,true),lampMat,x,y,z,scene,false);
+  const s=shade.clone(); s.position.set(x,y,z); s.traverse(o=>{if(o.isMesh){o.castShadow=false;if(o.material.color.getHexString()==='d08a3c')o.material=lampMat}}); scene.add(s);
   add(new THREE.SphereGeometry(.09,12,8),glow('#fff0bd',2.4),x,y-.06,z,scene,false);
   const c=new THREE.Mesh(new THREE.CylinderGeometry(.27,1.0,1.75,24,1,true),
     new THREE.MeshBasicMaterial({color:'#ffc56b',transparent:true,opacity:.016,depthWrite:false,side:THREE.DoubleSide,blending:THREE.AdditiveBlending}));
@@ -238,33 +198,36 @@ const hemi=new THREE.HemisphereLight('#7f8fb5','#5a3220',.95); scene.add(hemi);
 const moon=new THREE.PointLight('#7fa4e0',3,4,1.6); moon.position.set(-2.7,2.1,-.1); scene.add(moon);
 const kl=new THREE.PointLight('#ffe2b0',7,5,1.5); kl.position.set(1.1,2.75,-3.7); scene.add(kl); const kl2=new THREE.PointLight('#ffd9a0',4,4,1.5); kl2.position.set(-1.6,2.7,-3.8); scene.add(kl2);
 
-/* ---------- the keeper: an old bear ---------- */
-const bear=group(); bear.position.set(0,0,-.95);
-const fur='#7c5a45', furD='#664838', cream='#dcc19a';
-const body=ball(.62,'#4d5f55',0,1.0,0,bear,1,1.2,.8);
-ball(.5,'#e8d5ab',0,.95,.17,bear,.86,1.18,.72);              // apron
-box(.05,.45,.03,'#e8d5ab',-.2,1.5,.4,bear).rotation.set(-.5,0,.16); box(.05,.45,.03,'#e8d5ab',.2,1.5,.4,bear).rotation.set(-.5,0,-.16);
-const scarf=add(new THREE.TorusGeometry(.27,.085,8,18),'#b4553b',0,1.67,.02,bear); scarf.rotation.x=Math.PI/2;
-const head=group(bear); head.position.set(0,2.02,.03);
-ball(.43,fur,0,0,0,head,1.06,.93,.95);
-for(const s of[-1,1]){ball(.14,furD,s*.33,.33,-.03,head,1,1,.6);ball(.08,cream,s*.33,.33,.04,head,1,1,.5);
-  ball(.1,cream,s*.17,.13,.345,head,1.1,.38,.45).rotation.z=-s*.3;}
-ball(.2,cream,0,-.12,.33,head,1.12,.78,.75); ball(.062,'#2b1a1c',0,-.045,.485,head,1.25,.8,.8);
-const mouth=box(.09,.014,.02,'#43261f',0,-.165,.475,head);
-const eyes=[-1,1].map(s=>{const o=ball(.04,'#1b1012',s*.17,.015,.388,head);return o});
-// arms
-const armGeo=new THREE.CapsuleGeometry(.125,1,5,10);
-const arm=()=>({m:add(armGeo,'#4d5f55'),p:ball(.14,fur,0,0,0,scene,1,.9,1)});
-const R=arm(), L=arm(), up=V(0,1,0);
-function setArm(a,s,h){a.p.position.copy(h);const d=h.clone().sub(s),l=d.length();
-  a.m.position.copy(s).addScaledVector(d,.5);a.m.quaternion.setFromUnitVectors(up,d.normalize());a.m.scale.set(1,Math.max(.2,l/1.25),1)}
+/* ---------- arms: one sleeve over a small skeleton. the shoulder turns, the elbow bends in an arc, nothing stretches ---------- */
+const up=V(0,1,0), DOWN=V(0,-1,0), Q=()=>new THREE.Quaternion();
+const limb=(g,s,k=1)=>{const [c,h,a,e,f]=['clav_','sh_','arm_','elbow_','fore_'].map(n=>part(g,n+s));return {c,h,a,e,f,k,q:s==='R'?-1:1,A:-f.position.y,B:-part(g,'hand_'+s).position.y}};
+// arms without their owner, for the shots seen through their own eyes
+async function loose(owner,name,k,p){const g=await glb(name,p);g.scale.setScalar(k);g.traverse(o=>{if(o.isMesh)o.material=part(owner,o.name).material});return ['R','L'].map(s=>limb(g,s,k))} // dressed like the owner
+const show=(m,s,v)=>['sleeve_','cuff_','hand_'].forEach(n=>part(m,n+s).visible=v);
+// how far an arm that leaves p towards d runs before it is out of the picture
+const FR=new THREE.Frustum(), edge=(p,d)=>{place();FR.setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(persp.projectionMatrix,persp.matrixWorldInverse));
+  return Math.min(...FR.planes.slice(0,3).map(n=>{const v=n.normal.dot(d);return v<0?-n.distanceToPoint(p)/v:9}))};
+// put the hand on a point. out: which way the elbow points. from: the side an ownerless arm comes in from
+function grab(m,to,out,from){const L=m.A+m.B-.004;
+  if(from){const d=from.clone().sub(to).normalize(), n=edge(to,d)+.04; m.a.position.copy(m.a.parent.worldToLocal(to.clone().addScaledVector(d,clamp(n,L*m.k*.93,L*m.k)))); m.c.position.copy(m.a.position); m.h.position.copy(m.a.position)}
+  const v=m.a.parent.worldToLocal(to.clone()).sub(m.a.position), d=clamp(v.length(),.08,L); v.normalize();
+  const x=(m.A*m.A-m.B*m.B+d*d)/(2*d), y=Math.sqrt(Math.max(0,m.A*m.A-x*x)), o=out.clone().normalize();
+  const elbow=o.addScaledVector(v,-o.dot(v)).normalize().multiplyScalar(y).addScaledVector(v,x), w=v.multiplyScalar(d).sub(elbow).normalize(), a=m.a.quaternion;
+  a.setFromUnitVectors(DOWN,elbow.normalize()); m.f.quaternion.setFromUnitVectors(DOWN,w.applyQuaternion(a.clone().invert())); /* bends from the upper arm, so the sleeve never wrings */ m.e.quaternion.identity().slerp(m.f.quaternion,.5);
+  if(from)m.c.quaternion.copy(a);
+  else {const twist=Q().set(a.x,0,0,a.w).normalize(); m.c.quaternion.identity().slerp(a.clone().multiply(twist.clone().invert()),.75).multiply(Q().slerp(twist,.6))} // the shoulder lifts and rolls along
+  m.h.quaternion.copy(m.c.quaternion).slerp(a,.5)}
 
-/* ---------- guest (only in B) ---------- */
-const guest=group(); guest.position.set(.55,0,1.25);
-ball(.3,'#7d93a3',0,.98,0,guest,1,1.15,.9); ball(.27,'#e9c59b',0,1.5,0,guest);
-ball(.295,'#e0b04c',0,1.57,.03,guest,1,.85,1); ball(.07,'#fff0cf',0,1.85,.03,guest);
-const gs=add(new THREE.TorusGeometry(.19,.06,8,16),'#f0e2c0',0,1.29,0,guest); gs.rotation.x=Math.PI/2;
-for(const s of[-1,1]) ball(.1,'#43261f',s*.14,.6,-.22,guest,1,.8,1.4);
+/* ---------- the keeper: an old bear ---------- */
+const bear=await glb('bear'); bear.position.set(0,0,-.95);
+const body=part(bear,'body'), head=part(bear,'head'), mouth=part(bear,'mouth'), eyes=['R','L'].map(s=>part(bear,'eye_'+s)), feet=['R','L'].map(s=>part(bear,'leg_'+s)), NECK=head.position.y;
+const R=limb(bear,'R'), L=limb(bear,'L'), OUTR=V(-1,-.5,-.35), OUTL=V(1,-.5,-.35);
+
+/* ---------- guest: one of eight, and always the same one in the same browser. hair, clothes and shoes are separate parts, to be changed later ---------- */
+const GUEST=(()=>{const q=new URLSearchParams(location.search).get('guest');if(q)return q;try{return localStorage.guest||(localStorage.guest='g'+Math.random().toString(36).slice(2,12))}catch{return 'g'+Math.random().toString(36).slice(2,12)}})();
+const LOOK='guest_'+(/[?&]look=([1-8])\b/.exec(location.search)?.[1]??1+([...GUEST].reduce((h,c)=>Math.imul(h^c.charCodeAt(0),16777619),2166136261)>>>16)%8); // ?look=1…8 shows a chosen one
+const guest=group(); guest.position.set(.55,.07,.93); const sitter=await glb(LOOK,guest); sitter.rotation.y=Math.PI;
+const sit=g=>{for(const [s,q] of[['R',-1],['L',1]])grab(limb(g,s),g.localToWorld(V(q*.112,.986,.318)),V(q,-.6,-.1))}; sit(sitter); // both hands on the counter
 
 /* ---------- food ---------- */
 const dbl=c=>new THREE.MeshLambertMaterial({color:c,side:THREE.DoubleSide});
@@ -285,12 +248,11 @@ const cutb=group(); cutb.position.set(1.14,0,-2.78); box(.62,.04,.4,'#c99a5e',-.
 for(let i=0;i<6;i++) cyl(.034,.034,.02,i%2?'#d9762f':'#a9c47a',.13+(i%3)*.05,1.06,-.2+i*.03,cutb,8);
 const knife=group(); box(.012,.11,.3,'#c3ccd4',0,.05,0,knife); box(.03,.05,.16,'#43261f',0,.09,-.22,knife);
 const bowl=group(), bowlShell=bowlMesh(.17,.13,'#f6ead0',bowl,'#b4553b'); const bowlIn=cyl(.15,.12,.02,'#f0dfae',0,.1,0,bowl,18); const boxTop=topping(bowl,.112,.62), boxRice=riceBowl(bowl,.112,.47); bowl.scale.setScalar(1.3);
-const spoon=group(); cyl(.011,.011,.24,'#d9a25a',0,.12,0,spoon,6); ball(.035,'#d9a25a',0,0,0,spoon,1,.5,1.3);
-const mf=ball(.034,'#f0dfae',0,.012,0,spoon,1,.6,1.2), mh=ball(.085,'#e9c59b',0,0,0), ma=add(new THREE.CapsuleGeometry(.085,1,5,10),'#7d93a3');
-const kettle=group(); kettle.position.set(-.98,1.14,-.22);
-cyl(.12,.18,.24,'#3f6f68',0,0,0,kettle,18); cyl(.06,.12,.05,'#5a8f86',0,.14,0,kettle); ball(.03,'#43261f',0,.19,0,kettle);
-add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([V(.13,-.07,0),V(.23,-.04,0),V(.28,.06,0),V(.33,.13,0),V(.41,.14,0)]),18,.022,6),'#3f6f68',0,0,0,kettle);
-add(new THREE.TorusGeometry(.12,.02,6,14,Math.PI),'#43261f',-.15,0,0,kettle).rotation.z=Math.PI/2;
+const spoon=await glb('spoon'), mf=ball(.034,'#f0dfae',0,.014,-.285,spoon,1,.6,1.2), [mine]=await loose(sitter,'guest_arms',1.2,scene), myArm=mine.a.parent; show(myArm,'L',false); // the spoon is held at its origin
+function setSpoon(tip,back,k){const z=back.clone().normalize(),x=up.clone().cross(z).normalize();spoon.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x,z.clone().cross(x),z));spoon.scale.setScalar(k);spoon.position.copy(tip).addScaledVector(z,.285*k)}
+// where a round hand of radius r goes when it holds a handle at p that runs along z. never around it: the handle is half pressed into the side that we look at from above
+function laid(p,z,r){place(); const n=persp.position.clone().sub(p).normalize().add(up); return p.clone().addScaledVector(n.addScaledVector(z,-n.dot(z)).normalize(),-r)}
+const kettle=await glb('kettle'); kettle.position.set(-.98,1,-.22);
 
 /* ---------- the keeper's own view ---------- */
 const KS=new THREE.Scene(); KS.background=new THREE.Color('#120c14');
@@ -307,12 +269,8 @@ for(let i=0;i<26;i++) box(.42,1.5,.1,i%2?'#70422a':'#7a482d',-5.3+i*.43,.4,-5.6,
 box(6.2,.1,.7,'#a3693c',0,.82,-2.25,KS); box(6.2,.7,.08,'#6b3d27',0,.42,-1.95,KS);
 for(const x of[-1.9,-.95,.95,1.9]) cyl(.25,.25,.1,'#8c3b2e',x,.5,-3.0,KS);
 // the guest, waiting across the counter
-const G2=group(KS); G2.position.set(0,-.3,-2.78);
-ball(.36,'#7d93a3',0,.98,0,G2,1,1.15,.9); const gh=group(G2); gh.position.set(0,1.56,0);
-ball(.31,'#e9c59b',0,0,0,gh); const hat=ball(.325,'#e0b04c',0,.17,-.07,gh,1,.66,.95); ball(.075,'#fff0cf',0,.41,-.07,gh);
-const ge=[-1,1].map(q=>ball(.032,'#2b1a1c',q*.11,-.06,.285,gh,1,1.25,.6)); for(const q of[-1,1]) ball(.045,'#e09a7c',q*.185,-.125,.235,gh,1,.6,.4); box(.06,.012,.02,'#8a4a3a',0,-.15,.275,gh);
-const gs2=add(new THREE.TorusGeometry(.22,.07,8,16),'#f0e2c0',0,1.29,0,G2); gs2.rotation.x=Math.PI/2;
-for(const q of[-1,1]) ball(.1,'#e9c59b',q*.2,1.06,.56,G2,1.1,.8,1);
+const G2=await glb(LOOK,KS); G2.scale.setScalar(1.14); G2.position.set(0,-.19,-2.84); sit(G2);
+const gh=part(G2,'head'), ge=['R','L'].map(s=>part(G2,'eye_'+s));
 // station 1: board, spring onion, carrot
 const S1=group(KS); S1.position.x=ST[0];
 box(1.25,.06,.74,'#d3a568',0,CT+.03,.02,S1); box(1.25,.062,.03,'#b98648',0,CT+.03,.28,S1);
@@ -321,7 +279,7 @@ const rod=(rad,c,p)=>{const m=cyl(rad,rad,1,c,0,0,0,p,12);m.rotation.z=Math.PI/2
 const on1=rod(.05,'#f1efd2',S1), on2=rod(.052,'#84ad5c',S1), ca1=rod(.085,'#df7a2f',S1), ca0=ball(.05,'#6c8561',0,0,0,S1,1.5,1,1);
 const bits=(n,rad,cs,p)=>Array.from({length:n},(_,i)=>{const m=cyl(rad,rad,.026,cs[i%cs.length],0,0,0,p,9);m.userData={x:.12+((i*37)%10)/10*.36,z:-.14+((i*53)%10)/10*.36,a:i*1.7};return m});
 const onB=bits(14,.048,['#84ad5c','#b9cf86','#84ad5c','#f1efd2'],S1), caB=bits(12,.078,['#df7a2f','#ee9544'],S1);
-const kn=group(KS); box(.016,.2,.52,'#cfd8df',0,.1,-.1,kn); box(.018,.03,.52,'#f4f8fa',0,.012,-.1,kn); box(.05,.07,.26,'#43261f',0,.17,.28,kn);
+const kn=group(KS); box(.016,.2,.52,'#cfd8df',0,.1,-.1,kn); box(.018,.03,.52,'#f4f8fa',0,.012,-.1,kn); box(.05,.07,.4,'#43261f',0,.17,.33,kn);
 // station 2: burner and pot
 const S2=group(KS); S2.position.x=ST[1];
 box(.98,.09,.86,'#59636b',0,CT+.045,-.06,S2); cyl(.36,.36,.03,'#2f363c',0,CT+.1,-.06,S2,20); box(.2,.05,.03,'#c3ccd4',0,CT+.05,.38,S2);
@@ -344,12 +302,11 @@ box(1.05,.03,.74,'#5f3524',0,CT+.015,.0,S3); box(.98,.032,.67,'#7a4a30',0,CT+.01
 const big=bowlMesh(.36,.25,'#f6ead0',S3,'#b4553b'), bigShell=[...big.children]; big.position.set(0,CT+.03,0);
 const bigIn=cyl(.33,.26,.02,'#f0dfae',0,.1,0,big,24), top=topping(big,.215,1.35), bigRice=riceBowl(big,.215,1);
 const spn=group(S3); box(.035,.015,.42,'#d9a25a',0,0,0,spn); ball(.055,'#d9a25a',0,0,-.24,spn,1,.35,1.3); spn.position.set(.44,CT+.04,.03);
-const ladle=group(KS); const lh=cyl(.018,.018,.75,'#c3ccd4',.2,.36,.12,ladle,8); lh.rotation.set(.3,0,-.5); add(new THREE.SphereGeometry(.13,16,8,0,6.3,1.57,1.57),dbl('#c3ccd4'),0,.06,0,ladle); const lf=cyl(.12,.12,.015,'#f0dfae',0,.055,0,ladle,16);
+const ladle=group(KS); const GRIP=V(-.04,.42,.42), lh=cyl(.018,.018,.82,'#c3ccd4',0,0,0,ladle,8); lh.position.copy(GRIP).multiplyScalar(.69); lh.quaternion.setFromUnitVectors(up,GRIP.clone().normalize()); add(new THREE.SphereGeometry(.13,16,8,0,6.3,1.57,1.57),dbl('#c3ccd4'),0,.06,0,ladle); const lf=cyl(.12,.12,.015,'#f0dfae',0,.055,0,ladle,16);
+const PAW=.142, onLadle=()=>{const p=ladle.localToWorld(GRIP.clone());return laid(p,GRIP.clone().transformDirection(ladle.matrixWorld),PAW)}; // the keeper's paw, and where it holds the ladle
 const pourS=cyl(.035,.025,1,'#f0dfae',0,0,0,KS,8);
 // paws in view
-const karm=()=>({m:add(new THREE.CapsuleGeometry(.092,1,5,12),'#5a6f80',0,0,0,KS),p:ball(.118,fur,0,0,0,KS,1.05,.85,1.1),c:ball(.112,'#e8d5ab',0,0,0,KS,1,.55,1)});
-const kR=karm(), kL=karm();
-function setK(a,s,h){setArm(a,s,h);const d=s.clone().sub(h).normalize();a.c.position.copy(h).addScaledVector(d,.1);a.c.quaternion.setFromUnitVectors(up,d)}
+const [kR,kL]=await loose(bear,'bear_arms',.78,KS), setK=(a,s,h)=>{const q=a===kR?1:-1; const o=q*(h.x-camX); s.x+=q*(Math.min(0,o)*.9+Math.max(0,o-.5)*2); grab(a,h,V(q,-.5,.3),s)}; // the shoulder follows a hand that crosses over or goes far out
 // light
 const kh2=new THREE.HemisphereLight('#8e9cc4','#6a3c26',1.55); KS.add(kh2);
 const kk=new THREE.SpotLight('#ffcf8a',20,9,.9,.8,1.6); kk.castShadow=true; kk.shadow.mapSize.set(1024,1024); kk.shadow.bias=-.002; kk.shadow.normalBias=.02; KS.add(kk,kk.target);
@@ -410,7 +367,15 @@ const post=new THREE.ShaderMaterial({depthTest:false,depthWrite:false,uniforms:{
 const quad=new THREE.Mesh(new THREE.PlaneGeometry(2,2),post); quad.frustumCulled=false;
 const qs=new THREE.Scene(); qs.add(quad); const qc=new THREE.Camera();
 const normMat=new THREE.ShaderMaterial({side:THREE.DoubleSide,
-  vertexShader:`varying vec3 n;varying float d;void main(){vec4 p=modelViewMatrix*vec4(position,1.);n=normalMatrix*normal;d=-p.z;gl_Position=projectionMatrix*p;}`,
+  vertexShader:`varying vec3 n;varying float d;
+#include <skinning_pars_vertex>
+void main(){
+#include <beginnormal_vertex>
+#include <skinbase_vertex>
+#include <skinnormal_vertex>
+#include <begin_vertex>
+#include <skinning_vertex>
+vec4 p=modelViewMatrix*vec4(transformed,1.);n=normalMatrix*objectNormal;d=-p.z;gl_Position=projectionMatrix*p;}`,
   fragmentShader:`varying vec3 n;varying float d;void main(){gl_FragColor=vec4(normalize(n)*.5+.5,d);}`});
 
 /* ---------- shots ---------- */
@@ -420,7 +385,7 @@ function place(){
   const as=innerWidth/innerHeight;
   if(inK){cam=persp;persp.aspect=as;persp.fov=Math.min(82,Math.max(50,2*Math.atan(Math.tan(.40)/as)*57.3));
     persp.position.set(camX,2.42,1.42);persp.lookAt(camX*.97,1.16,-.5);persp.updateProjectionMatrix();persp.updateMatrixWorld();return}
-  if(phase==='eat'){cam=persp;persp.aspect=as;persp.fov=as<1?74:60;persp.position.set(.6,1.84,2.02);persp.lookAt(.3,1.1,-.6);persp.updateProjectionMatrix();persp.updateMatrixWorld();return}
+  if(phase==='eat'){cam=persp;persp.aspect=as;persp.fov=as<1?74:63;persp.position.set(.6,1.78,1.62);persp.lookAt(.32,1.17,-.6);persp.updateProjectionMatrix();persp.updateMatrixWorld();return}
   cam=ortho;const k=ease((clock-vT)/vD); vNow=[0,1,2,3,4].map(n=>vA[n]+(vB[n]-vA[n])*k);
   const [X,Y,Z,zl,zp]=vNow, z=Math.max(zl,zp/as); ortho.left=-z*as;ortho.right=z*as;ortho.top=z;ortho.bottom=-z;
   ortho.position.set(X+9,Y+6.35,Z+11.07);ortho.lookAt(X,Y,Z);
@@ -558,7 +523,6 @@ function go(p){camFrom=camX;phase=p;t0=clock; $('#backdoor').style.display=p==='
   else if(p==='eat'){layer('');recall(evening.remembered)} else if(p==='receipt'){vNow=VIEW.counter;look('room',4);recall(null);print()}}
 
 /* ---------- talking with the keeper (cafe/server.py) ---------- */
-const GUEST=(()=>{const q=new URLSearchParams(location.search).get('guest');if(q)return q;try{return localStorage.guest||(localStorage.guest='g'+Math.random().toString(36).slice(2,12))}catch{return 'g'+Math.random().toString(36).slice(2,12)}})();
 let later=0; const today=()=>new Date(Date.now()+later*864e5); // later: days skipped with the knob behind the kitchen, for showing the memory at work
 async function api(name,body){const r=await fetch('/api/'+name,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({guest:GUEST,later,...body})});const d=await r.json();if(!r.ok)throw Object.assign(new Error(d.error||'서버'),{status:r.status});return d}
 const NEW=()=>({visit:'',hello:'',helloMemory:null,said:'',title:'',line:'',remembered:null,ready:false}); let evening=NEW(), receipts=[];
@@ -655,8 +619,9 @@ function kitchen(t,e){
   pile(onB,u1,go1,0); pile(caB,u2,go2,1);
   if(i===0){const cutting=first?u1>0&&u1<1:u2>0&&u2<1, u=first?u1:u2, n=first?14:12, cx=(first?c1:c2);
     const lift=cutting?chopping(u,n)*.15:.16; kn.position.set(sx+(cutting?cx:(first?.42:.4)),CT+.07+lift,.05); kn.rotation.set(cutting?-lift*.9:-.1,0,0);
-    if(!cutting&&(go1>0&&go1<1||go2>0&&go2<1)){const g=first?go1:go2;kn.position.set(sx+.3-.2*g,CT+.09,.25-.5*Math.sin(g*1.6));kn.rotation.y=.9}else kn.rotation.y=.32;
-    hR.copy(kn.position).add(V(.02,.17,.34).applyAxisAngle(up,kn.rotation.y)); hL.set(sx+Math.min(-.36,cx-.26)-.06,CT+.2,.1); if(caOn&&roll<1)hL.y+=(1-roll)*.5; if(!cutting)hL.lerp(V(sx-.5,CT+.17,.4),.6)}
+    const g=e<5?go1:go2, tc=e<5?3.2:6.9, sweep=span(e,tc,tc+.25)*(1-span(e,tc+.72,tc+1.05)); if(!cutting)kn.position.x=sx+(first?c1:c2+(.4-c2)*span(e,7.2,7.6));
+    kn.position.lerp(V(sx+.3-.2*g,CT+.09,.25-.5*Math.sin(g*1.6)),sweep); kn.rotation.y=.32+.58*sweep; const rest=Math.max(1-span(e,.25,.6),span(e,3.2,3.5)*(1-span(e,3.95,4.3)),span(e,6.9,7.2));
+    hR.copy(kn.position).add(V(.02,.17,.34).applyAxisAngle(up,kn.rotation.y)); hL.set(sx+Math.min(-.36,cx-.26)-.06,CT+.2,.1); hL.y+=.5*span(e,3.4,3.7)*(1-span(e,3.7,4.2)); hL.lerp(V(sx-.5,CT+.17,.4),.6*rest)}
   // 2 — cooking
   const e2=i===1?e:i===2?99:0; const turn=e2>2.4?(Math.min(e2,10.6)-2.4)*2.1:0;
   flames.forEach((f,n)=>{f.scale.y=.8+.5*((Math.floor(t*12)+n*5)%4)/3}); kf.intensity=i===1?.7:0;
@@ -665,34 +630,38 @@ function kitchen(t,e){
   bub.forEach((m,n)=>{const u=(t*.9+n*.37)%1,w=Math.floor(t*.9+n*.37)+n;m.visible=!!cur.soup&&e2>5&&u<.6;m.scale.setScalar(.4+u);m.position.set(Math.cos(w*2.3)*.3,SY,-.06+Math.sin(w*2.3)*.28)});
   if(i===1){const ang=turn*1.5, tip=V(sx+Math.cos(ang)*.2,SY-.02,-.06+Math.sin(ang)*.17), st=span(e,1.8,2.4);
     const hand=V(sx+.4+Math.cos(ang)*.08,CT+.82,.34+Math.sin(ang)*.07); tip.lerp(V(sx+.68,CT+.1,.1),1-st); hand.lerp(V(sx+.66,CT+.34,.5),1-st);
-    aim(spat,tip,hand); const l=tip.distanceTo(hand)+.12; sh.scale.y=l; sh.position.y=l/2; hR.copy(hand)}
+    aim(spat,tip,hand); const l=tip.distanceTo(hand)+.24; sh.scale.y=l; sh.position.y=l/2; hR.copy(laid(hand,hand.clone().sub(tip).normalize(),PAW))}
   IN.forEach((g,n)=>{const d=g.userData,a=.9+n*2,lf2=span(e2,a,a+.6)*(1-span(e2,a+1.5,a+2)),tl=span(e2,a+.6,a+.9)*(1-span(e2,a+1.35,a+1.6));
     g.visible=i===1; g.position.lerpVectors(d.home,V(sx-.4,CT+.82,-.05),lf2); g.rotation.z=-1.5*tl; d.fill.visible=e2<a+1.05;
     d.fall.forEach((m,k)=>{const u=(e2-a-.8-k*.035)/.32;m.visible=i===1&&u>0&&u<1;m.position.set(sx-.2+u*.12+Math.sin(k*9)*.06,CT+.86-u*u*(CT+.86-SY),-.05+Math.cos(k*7)*.08)});
-    if(i===1&&e>a-.35&&e<a+2)hL.lerp(g.position.clone().add(V(-.2,.06,.12)),span(e,a-.35,a)*(1-span(e,a+1.9,a+2)))});
+    if(i===1&&e>a-.45&&e<a+2.4)hL.lerp(g.position.clone().add(V(-.2,.06,.12)),span(e,a-.45,a)*(1-span(e,a+2,a+2.4)))});
   // 3 — plating
-  if(i===2){const pw=k=>e-.9-k*1.6; let lv=0; for(const k of alt?(alt.big.wet?[0,1]:[]):cur.arrange?[0]:[0,1]){const q=pw(k); lv+=span(q,.6,1.2)*.5;
-      if(q>0&&q<1.6){const inn=span(q,0,.6)*(1-span(q,1.2,1.6)); ladle.visible=true; ladle.position.lerpVectors(V(sx-1.05,CT+.6,.0),V(sx-.17,CT+.52,0),inn); ladle.rotation.z=-1.0*span(q,.5,.75)*(1-span(q,1.15,1.35)); lf.visible=q<1; hR.copy(ladle.localToWorld(V(.36,.66,.22))); ladle.updateMatrixWorld();
-        pourS.visible=q>.62&&q<1.2; pourS.scale.y=.36; pourS.position.set(sx-.04,CT+.4,0)}}
-    if(alt){const {bits,wet}=alt.big, a0=wet?4.1:.9, w=(7.6-a0)/bits.length, n=clamp(Math.floor((e-a0)/w),0,bits.length-1), at=bits[n].position; if(wet)level(wet,lv);
+  if(i===2){const pw=k=>e-.9-k*1.6, scoops=alt?(alt.big.wet?[0,1]:[]):cur.arrange?[0]:[0,1]; let lv=0; for(const k of scoops){const q=pw(k); lv+=span(q,.6,1.2)*.5;
+      if(q>=0&&q<1.6){const inn=span(q,0,.6)*(1-span(q,1.2,1.6)); ladle.visible=true; ladle.position.lerpVectors(V(sx-1,CT+.6,0),V(sx+.06,CT+.52,0),inn); ladle.rotation.z=span(q,.5,.75)*(1-span(q,1.15,1.35)); lf.visible=q<1; hL.copy(onLadle());
+        pourS.visible=q>.62&&q<1.2; pourS.scale.y=.36; pourS.position.set(sx-.07,CT+.4,0)}}
+    // the ladle rests in the pot; the paw goes to it, and leaves it there after the last scoop
+    const idle=scoops.length?Math.max(-pw(0),pw(scoops.length-1)-1.6):-1;
+    if(idle>=0){ladle.visible=true;lf.visible=false;ladle.rotation.z=0;ladle.position.lerpVectors(V(sx-1,CT+.6,0),V(sx-1.3,CT+.42,0),span(idle,0,.3));hL.lerp(onLadle(),1-span(idle,.3,.8))}
+    if(alt){const {bits,wet}=alt.big, a0=wet?4.1:.9, w=(7.6-a0)/bits.length, n=clamp(Math.floor((e-a0)/w),0,bits.length-1), at=bits[Math.max(0,n-1)].position.clone().lerp(bits[n].position,span(e-a0-n*w,0,.25)); if(wet)level(wet,lv);
       bits.forEach((m,j)=>{const u=clamp((e-a0-j*w)/.28);m.visible=e>a0+j*w;m.position.y=m.userData.y+(1-u*u)*.4});
-      hR.lerp(V(sx+at.x*.8+.07,CT+.62+Math.abs(Math.sin(e*5))*.05,at.z+.14),span(e,a0-.4,a0)*(1-span(e,7.7,8.1))); bigIn.visible=false; [...top.flat(),...top.chunks,...bigRice.all].forEach(m=>m.visible=false)} else {
+      hR.lerp(V(sx+at.x*.8+.07,CT+.62+Math.abs(Math.sin(e*5))*.05,Math.max(.2,at.z+.2)),span(e,a0-.4,a0)*(1-span(e,7.7,8.1))); bigIn.visible=false; [...top.flat(),...top.chunks,...bigRice.all].forEach(m=>m.visible=false)} else {
     if(cur.arrange)lv*=2; bigIn.visible=lv>.04&&!cur.arrange; const f=.06+.15*lv; bigIn.position.y=f; bigIn.scale.set(.68+.32*lv,1,.68+.32*lv);
-    const [yk,wh]=top[0], y0=.215+.0202; yk.visible=e>4.3&&!yk.userData.off; wh.visible=yk.visible&&wh.userData.on; top.chunks.forEach((m,n)=>m.visible=!m.userData.off&&lv>.55+n*.04); const yc=span(e,4.3,5), yd=clamp((e-5)/.18); yk.position.set((1-yc)*-.6,y0+(1-yd*yd)*.28,(1-yc)*.35); wh.position.copy(yk.position);wh.position.y-=.012;if(wh.userData.on)yk.position.y+=.026; if(cur.egg&&e>4.1&&e<5.5)hL.lerpVectors(V(sx-.5,CT+.3,.45),V(sx-.14,CT+.62,.1),yc*(1-span(e,5.1,5.5)));
+    const [yk,wh]=top[0], y0=.215+.0202; yk.visible=e>4.3&&!yk.userData.off; wh.visible=yk.visible&&wh.userData.on; top.chunks.forEach((m,n)=>m.visible=!m.userData.off&&lv>.55+n*.04); const yc=span(e,4.3,5), yd=clamp((e-5)/.18); yk.position.set((1-yc)*.6,y0+(1-yd*yd)*.28,(1-yc)*.35); wh.position.copy(yk.position);wh.position.y-=.012;if(wh.userData.on)yk.position.y+=.026; if(cur.egg&&e>4.1&&e<5.5)hR.lerpVectors(V(sx+.5,CT+.3,.45),V(sx+.14,CT+.62,.16),yc*(1-span(e,5.1,5.5)));
     const drop=(L,a,w)=>L.forEach((m,k)=>{const u=clamp((e-a-k*w)/.3);m.visible=!m.userData.off&&e>a+k*w;m.userData.y??=m.position.y;m.position.y=m.userData.y+(1-u*u)*.42}); drop(top[1],5.9,.07); drop(top[2],7,.05);
-    if(!cur.arrange&&(!cur.garnish||cur.garnish.length)&&e>4.1){const on=span(e,5.4,5.85)*(1-span(e,7.8,8.2)); hR.lerp(V(sx+.1+Math.sin(Math.floor(e*6)*2)*.05,CT+.78,.12),on)}
+    if(!cur.arrange&&(!cur.garnish||cur.garnish.length)&&e>4.1){const on=span(e,5.4,5.85)*(1-span(e,7.8,8.2)); hR.lerp(V(sx+.1+Math.sin(Math.floor(e*6)*2)*.05,CT+.72,.3),on)}
     if(cur.arrange){const R=bigRice; R.rice.visible=lv>.04; R.rice.scale.set(.5+.5*lv,.3*lv+.01,.5+.5*lv);
       const fall=(L,a,w)=>L.forEach((m,k)=>{const u=clamp((e-a-k*w)/.25);m.visible=e>a+k*w;m.userData.ry??=m.position.y;m.position.y=m.userData.ry+(1-u*u)*.3});
       R.parts.forEach((p,j)=>fall(p,2.7+j*.85,.03)); fall(R.mid,7.0,.04);
-      const j=Math.min(5,Math.floor((e-2.5)/.85)); if(e>2.5&&e<7.9){const a=j/5*6.283+.3,q=j<5?.2:0,to=V(sx+Math.cos(a)*q+.06,CT+.62,Math.sin(a)*q+.1); hR.lerp(to,span(e,2.5,2.8)*(1-span(e,7.5,7.9)))}}}
-    const ps=span(e,8.5,9.5); big.position.z=-.32*ps; if(e>8.1){const g=span(e,8.1,8.5);hR.lerp(V(sx+.4,CT+.2,big.position.z+.12),g);hL.lerp(V(sx-.4,CT+.2,big.position.z+.12),g)}}
+      const j=Math.min(5,Math.floor((e-2.5)/.85)); if(e>2.5&&e<7.9){const a=j/5*6.283+.3,q=j<5?.2:0,to=V(sx+Math.cos(a)*q*.7+.16,CT+.64,Math.sin(a)*q*.5+.33); hR.lerp(to,span(e,2.4,2.8)*(1-span(e,7.5,7.9)))}}}
+    const ps=span(e,8.5,9.5); big.position.z=-.22*ps; if(e>8.1){const g=span(e,8.1,8.5);hR.lerp(V(sx+.4,CT+.2,big.position.z+.12),g);hL.lerp(V(sx-.4,CT+.2,big.position.z+.12),g)}}
   else {bigIn.visible=false;[...top.flat(),...top.chunks,...bigRice.all].forEach(m=>m.visible=false);big.position.z=0}
   setK(kR,sR,hR); setK(kL,sL,hL);
-  gh.rotation.set(-.2,clamp((camX)*.25,-.35,.35),Math.round(Math.sin(t*.5))*.04); const bl=(t%3.7)<.17; ge.forEach(o=>o.scale.y=bl?.2:1.25);
+  gh.rotation.set(-.2,clamp((camX)*.25,-.35,.35),Math.round(Math.sin(t*.5))*.04); const bl=(t%3.7)<.17; ge.forEach(o=>o.scale.y=bl?.24:1);
   // captions and progress
   const beat=cur.cap[i]&&cur.cap[i].filter(q=>e>=q[0]).pop(); const c=beat?beat[1]:''; if($('#cap').textContent!==c)$('#cap').textContent=c;
   document.querySelectorAll('#chips span').forEach((b,n)=>{b.className=n===i?'now':'';b.lastElementChild.style.transform=`scaleX(${n<i?1:n===i?clamp(e/DUR[phase]):0})`})}
 
+const EATZ=.42; // the guest pulls the bowl closer
 const PATH=[[0,0,-.95],[1.1,-.87,-1.45],[2.7,-.87,-3.5],[4.1,1.1,-3.62]];
 function act(t){
   let e=t-t0; const nx=p=>{go(p);e=0};
@@ -707,26 +676,28 @@ function act(t){
   const P1=V(.6,1,.3), sv=phase==='serve'?span(e,.6,2):1; bowl.position.lerpVectors(V(.05,1,-.2),P1,sv);
   // where the keeper stands
   let bx=0,bz=-.95,ry=0,by=0;
-  if(walk){if(e<4.1){const n=e<1.1?0:e<2.7?1:2,a=PATH[n],b=PATH[n+1],u=clamp((e-a[0])/(b[0]-a[0]));bx=a[1]+(b[1]-a[1])*u;bz=a[2]+(b[2]-a[2])*u;ry=Math.atan2(b[1]-a[1],b[2]-a[2]);
-      if(n===0)ry*=span(e,0,.4); by=Math.abs(Math.sin(e*7))*.06} else {bx=1.1;bz=-3.62;ry=1.5*(1-span(e,4.1,4.5))}
+  if(walk){if(e<4.1){const n=e<1.1?0:e<2.7?1:2,a=PATH[n],b=PATH[n+1],u=clamp((e-a[0])/(b[0]-a[0]));bx=a[1]+(b[1]-a[1])*u;bz=a[2]+(b[2]-a[2])*u;by=Math.abs(Math.sin(e*7))*.06} else {bx=1.1;bz=-3.62}
+    ry=-(2.09*span(e,0,.5)+1.05*span(e,.9,1.35)+1.51*span(e,2.45,2.95)+1.63*span(e,4,4.5)); // turns a little before each corner
     if(e>3.4&&vB!==VIEW.hatch)look('hatch',2.6)}
   const pass=walk?Math.max(0,1-Math.abs(e-2.05)/.75):0; noren.forEach((g,i)=>{g.rotation.x=-1.1*pass;g.rotation.z=(i?1:-1)*.25*pass});
-  const reach=phase==='serve'?span(e,.2,.6)*(1-span(e,2,2.5)):0; bear.position.set(bx,by,bz+reach*.1); bear.rotation.y=ry; bear.updateMatrixWorld();
-  const at=(x,y,z)=>bear.localToWorld(V(x,y,z)), swing=walk&&e<4.1?Math.sin(e*7)*.16:0;
+  const reach=phase==='serve'?span(e,.2,.6)*(1-span(e,2,2.5)):0; bear.position.set(bx,by,bz+reach*.06); bear.rotation.set(.19*reach,ry,0); bear.updateMatrixWorld();
+  const at=(x,y,z)=>bear.localToWorld(V(x,y,z)), step=walk&&e<4.1?Math.sin(e*7):0, swing=step*.26; feet.forEach((f,i)=>f.rotation.x=(i?-1:1)*step*.45);
   const chop=prep?Math.abs(Math.sin(t*7)):0; knife.position.set(1.2-((t*.06)%.14),1.05+chop*.09,-2.8);
-  let hR=walk&&!prep?at(-.6,.95,.15+swing):prep?V(1.18,1.16+chop*.09,-3.05):at(-.45,1.12,.6), hL=walk&&!prep?at(.6,.95,.15-swing):prep?V(1.42,1.12,-2.95):at(.42,1.12,.65);
+  let hR=walk&&!prep?at(-.69,.72,.07+swing):prep?V(1.18,1.16+chop*.09,-3.05):V(bx-.46,1.17,bz+.67), hL=walk&&!prep?at(.69,.72,.07-swing):prep?V(1.42,1.12,-2.95):V(bx+.45,1.17,bz+.70);
   if(served)hL.lerp(bowl.position.clone().add(V(.18,.12,-.18)),reach);
-  body.scale.y=1.2+br; setArm(R,at(-.46,1.42,.1),hR); setArm(L,at(.46,1.42,.1),hL);
-  // the guest's own spoon, seen from the seat
-  const bite=eat?Math.max(span(e,.4,1.2)*(1-span(e,1.7,2.4)),span(e,10.4,11.2)*(1-span(e,11.6,12.4))):0;
-  const s0=P1.clone().add(V(.13,.17,.06)); spoon.position.copy(s0).lerp(V(.66,1.36,1.12),bite); spoon.rotation.set(.75+.5*bite,0,-.5*(1-bite)); spoon.scale.setScalar(eat?1.5:1.1); mf.visible=eat&&bite>.15;
-  mh.visible=ma.visible=eat; if(eat){const h=spoon.localToWorld(V(0,.24,0).clone()); spoon.updateMatrixWorld(); mh.position.copy(spoon.localToWorld(V(0,.24,0))); const sh0=V(1.15,1.1,1.75),d=mh.position.clone().sub(sh0);ma.position.copy(sh0).addScaledVector(d,.5);ma.scale.y=d.length()/1.2;ma.quaternion.setFromUnitVectors(up,d.normalize())}
+  body.scale.y=1+br; grab(R,hR,OUTR); grab(L,hL,OUTL);
+  // the guest's own spoon, seen from the seat: take it, scoop, bring it to the mouth, leave it in the bowl and let go
+  const bites=eat?[e,e-10]:[], most=f=>Math.max(0,...bites.map(f)), on=most(q=>span(q,.1,.5)*(1-span(q,2.6,3.05))), dip=most(q=>span(q,.5,.75)*(1-span(q,.95,1.2))), lift=most(q=>span(q,1,1.6)*(1-span(q,1.95,2.5)));
+  if(eat)bowl.position.z=EATZ; const inBowl=bowl.position.clone().add(V(.05,.145-.035*dip,.04));
+  const tail=V(.9,.28,.3).lerp(V(.74,.5,.4),on).lerp(V(.93,-.12,.12),lift); if(eat&&innerWidth<innerHeight){tail.x*=.42;tail.z+=.5} // on a phone the hand comes from below, or it would be cut off
+  setSpoon(inBowl.lerp(V(.50,1.48,innerWidth<innerHeight?.84:1.02),lift),tail,eat?1.15:1); mf.visible=bites.some(q=>q>.9&&q<1.9);
+  myArm.visible=eat&&on>0; if(myArm.visible)grab(mine,V(1.0,.8,1.35).lerp(laid(spoon.position,V(0,0,1).applyQuaternion(spoon.quaternion),.085),on),V(1,-.7,0),V(.98,1.0,1.4));
   const left=eat?1-.3*span(e,1,2)-.4*span(e,10.8,11.8):1; const lv=eat?.06*(1-left):0; bowlIn.position.y=.1-lv; [...boxTop.flat(),...boxTop.chunks].forEach((m,i)=>{m.userData.h??=m.position.y;m.position.y=m.userData.h-lv;if(m!==boxTop[0][1])m.visible=!m.userData.off&&(i%10)/10<left+.02}); bowlIn.visible=!alt&&!cur.arrange; if(alt){const {bits,wet}=alt.small;bits.forEach((m,i)=>m.visible=i/bits.length<left+.02);if(wet)level(wet,Math.max(.3,left))} boxRice.all.forEach((m,i)=>{m.userData.h??=m.position.y;m.position.y=m.userData.h-lv;m.visible=!m.userData.off&&(m===boxRice.rice||(i%10)/10<left+.02)});
-  guest.rotation.x=0;
+  part(sitter,'top').scale.y=1+br; part(sitter,'head').rotation.set(-.12,0,Math.round(Math.sin(t*.5))*.03);
   // face: down at work, up for the greeting and the one remark
   const talkB=phase==='hello'||phase==='order'||phase==='ok'?1:eat?span(e,5.3,5.8)*(1-span(e,11.4,12)):0;
-  head.rotation.set(.3-.32*talkB,.3*talkB,-.03+.06*talkB); head.position.y=2.02+br;
-  const blink=(t%4.3)<.17; eyes.forEach(o=>o.scale.set(1.1,blink?.12:(.3+.7*talkB),.6));
+  head.rotation.set(.3-.32*talkB-.34*reach,.3*talkB,-.03+.06*talkB); head.position.y=NECK+br;
+  const blink=(t%4.3)<.17; eyes.forEach(o=>o.scale.y=blink?.12:.3+.7*talkB);
   let moving=false;
   if(phase==='hello'){if(e<1.8||!evening.hello){spoke=clock;if(e>1.8)say('주인장','……',1)}else moving=say('주인장',evening.hello,clock-spoke)}
   if(phase==='ok')moving=say('주인장','…잠시만요.',e);
