@@ -119,7 +119,8 @@ class Memory:
     def cannot_eat(self, guest: str) -> set[str]:
         """못 먹는 재료. AI가 적어 둔 것에, 간직한 손님 말을 코드가 다시 읽은 것을 더한다. AI가 빼먹어도 잊지 않는다."""
         noted = {name for note in self.notes(guest, "taste") for name in note.get("avoid", [])}
-        return noted | {name for visit in self.visits(guest) for name in never_eats(f"{visit['said']}. {visit['diary']}")}
+        # 식후 한 줄은 손님 말에 이어서 읽는다. 손님 말은 따로도 읽어야, "우유를 못 마셔요"가 한 줄에 적은 감기 이야기 때문에 그날 일로 바뀌지 않는다
+        return noted | {name for visit in self.visits(guest) for text in (visit["said"], f"{visit['said']}. {visit['diary']}") for name in never_eats(text)}
 
     def forget(self, guest: str, number: str) -> None:
         """기억 하나를 지운다. 영수증을 지우면 그날 적어 둔 입맛과 앞으로 있을 일도 같이 지운다."""

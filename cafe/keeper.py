@@ -134,7 +134,7 @@ class Visit:
     kept: list[str] = field(default_factory=list)        # 간직한 기억의 번호. 한 줄을 고쳐 다시 적으면 맨 뒤가 지금 것이다
     diary: str = ""                         # 그때 적은 오늘의 한 줄
     avoid: set[str] = field(default_factory=set)         # 이 자리에서 들은 못 먹는 재료. "우유 알레르기 있는데 메뉴 추천해 주세요"처럼 하루 이야기로 남지 않는 말에서도 듣는다
-    never: set[str] = field(default_factory=set)         # 그 가운데 다음에 와도 뺄 것
+    heard: list[str] = field(default_factory=list)       # 이 자리에서 한 말. 간직하지 않는 말에서도 다음에 와도 뺄 재료를 읽는다
     steps: list[dict] = field(default_factory=list)      # 지금 하고 있는 일. 화면이 물어보면 보여 준다
     born: float = field(default_factory=time.monotonic)
 
@@ -233,8 +233,8 @@ class Keeper:
             return {**safety.care(), "trace": [{"name": "위기 말 살피기", "by": "코드", "ms": 0, "out": "AI와 기억에 보내지 않고 109를 안내한다"}]}
         trace = Trace(visit)
         visit.said = said
-        avoid, never = cannot_eat(said)
-        visit.avoid, visit.never = visit.avoid | avoid, visit.never | never
+        visit.avoid |= cannot_eat(said)[0]
+        visit.heard.append(said)
         thought = self._listen(visit, now, trace)
         if thought["kind"] == "care":
             visit.said = visit.asked = ""
@@ -399,11 +399,14 @@ class Keeper:
             plan = thought["plan"]
             if self.memory.add_note(visit.guest, "plan", today, f"{plan['what']} ({plan['on']})", {**plan, "from": number}):
                 saved.append(f"앞으로 있을 일 '{plan['what']}'")
-        unsaid = visit.never - cannot_eat(visit.said)[1]          # 간직하는 말에는 없어서 따로 적어야 하는 것
-        taste = " / ".join(filter(None, [thought.get("taste_note", "")[:100], ", ".join(sorted(unsaid)) + " 못 먹음" if unsaid else ""]))
+        _today, never, passed = cannot_eat(visit.said)
+        unsaid = {name for said in visit.heard for name in cannot_eat(said)[1] if said not in visit.said or name not in passed} - never          # 간직하는 말만 읽어서는 모르는 것. 되물음에 답하며 지나갈 까닭을 댄 재료는 뺀다
+        liking = thought.get("taste_note", "")
+        avoid = unsaid | allergens_noted(liking, visit.said)[1]
+        passed -= avoid                      # AI가 알레르기라고 적었으면 그날만 못 먹는 것이 아니다
+        taste = " / ".join(filter(None, [liking[:100], ", ".join(sorted(passed)) + " 그날만 못 먹음" if liking and passed else "", ", ".join(sorted(unsaid)) + " 못 먹음" if unsaid else ""]))
         if taste:
-            avoid = sorted(unsaid | allergens_noted(thought.get("taste_note", ""), visit.said)[1])
-            if self.memory.add_note(visit.guest, "taste", today, taste, {"avoid": avoid, "from": number}):
+            if self.memory.add_note(visit.guest, "taste", today, taste, {"avoid": sorted(avoid), "from": number}):
                 saved.append("입맛")
         while len(visit.kept) > 1:              # 하루는 한 번만 남긴다. 다 적은 다음에 지워야, 적다가 넘어져도 하루가 사라지지 않는다
             self.memory.forget(visit.guest, visit.kept[0])
