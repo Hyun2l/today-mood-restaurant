@@ -10,6 +10,9 @@ import numpy as np
 from embed import DIM
 
 
+TIDY = 200          # 새로 넣은 줄이 이만큼 쌓이면 정리한다
+
+
 class Store:
     """Milvus Lite는 파일 하나를 한 프로세스만 연다. 서버를 켠 채 시험을 돌릴 때는 다른 폴더를 쓴다."""
 
@@ -19,6 +22,7 @@ class Store:
         folder.mkdir(parents=True, exist_ok=True)
         self.folder = folder
         self.lock = RLock()
+        self._loose: dict[str, int] = {}
         # 기본값은 10초마다 확인 신호를 보내는데, Milvus Lite가 그걸 너무 잦다고 보고 연결을 끊는다. 5분으로 늘린다.
         calm = {"grpc.keepalive_time_ms": 300_000, "grpc.keepalive_permit_without_calls": False}
         self.client = MilvusClient(uri=str(folder / "diner.db"), grpc_options=calm)
@@ -29,6 +33,7 @@ class Store:
 
         with self.lock:
             if self.client.has_collection(name):
+                self.client.flush(name)
                 self.client.load_collection(name)
                 return
             schema = self.client.create_schema(auto_id=False, enable_dynamic_field=False)
@@ -53,6 +58,11 @@ class Store:
         with self.lock:
             for start in range(0, len(rows), 200):
                 self.client.insert(name, rows[start:start + 200])
+            # 새로 넣은 줄은 정리하기 전까지 하나씩 훑어서 느리다. 10,000줄에서 찾기가 886ms, 정리한 뒤에는 9ms였다(실험.md 6번)
+            self._loose[name] = self._loose.get(name, 0) + len(rows)
+            if self._loose[name] >= TIDY:
+                self.client.flush(name)
+                self._loose[name] = 0
 
     def search(self, name: str, vector: np.ndarray, where: str, limit: int, output: list[str]) -> list[dict]:
         with self.lock:
