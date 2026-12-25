@@ -103,6 +103,13 @@ ALLERGENS = {
 }
 
 
+# 먹기 전에 눈에 보이는 것. 맛 설명에서 먼저 걸리는 말로 앞을 짓고, 김이 안 나는 요리는 그릇마다 다른 말로 끝낸다
+SEEN = [("뜨겁", "뜨거워"), ("뜨거", "뜨거워"), ("따뜻", "따뜻해"), ("차갑", "시원해"), ("바삭", "바삭해"), ("폭신", "폭신해"), ("촉촉", "촉촉해"), ("말랑", "말랑해"),
+        ("쫀득", "쫀득해"), ("쫄깃", "쫄깃해"), ("부드럽", "부드러워"), ("맵", "매워"), ("매콤", "매콤해"), ("든든", "든든해"), ("달", "달콤해")]
+SPOTTED = {"glass": "잔에 물방울이 맺혔다", "ice": "얼음이 소복하다", "leaf": "잎이 파릇하다", "roll": "한 입에 쏙 들어가겠다", "bread": "속이 꽉 찼다", "cookie": "아직 온기가 있다",
+           "ball": "동글동글하다", "cake": "한 조각이 큼직하다", "tart": "색이 곱다", "cup": "숟가락이 폭 들어가겠다"}
+
+
 @dataclass
 class Dish:
     id: int
@@ -124,7 +131,15 @@ class Dish:
 
     def public(self) -> dict:
         return {"id": self.id, "name": self.name, "kind": self.kind, "scenes": self.scenes, "look": self.look,
-                "path": self.path, "taste": self.taste.split(".")[0], "bite": self.taste.replace(". ", ".. ") + ".."}
+                "path": self.path, "taste": self.taste.split(".")[0], "bite": self.taste.replace(". ", ".. ") + "..",
+                "sight": self.sight}
+
+    @property
+    def sight(self) -> str:
+        """첫술을 뜨기 전에 손님이 하는 생각. '따뜻해 보이는 호박죽이다.. 김이 난다..'"""
+        looks = next((seen for word, seen in SEEN if word in self.taste), "맛있어")
+        rest = "김이 난다" if self.fire else SPOTTED.get(self.kind, "보기만 해도 산뜻하다" if "차갑" in self.taste else "양이 넉넉하다")
+        return f"{looks} 보이는 {josa(self.name, '이다/다')}.. {rest}.."
 
     @property
     def path(self) -> list[str]:

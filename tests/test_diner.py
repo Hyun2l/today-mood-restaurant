@@ -12,14 +12,15 @@ import config
 import demo
 import store as store_module
 import think as think_module
-from check import problem, tidy
+from check import heard_problem, politely, problem, tidy
 from dishes import allergens_said, load_menu, never_eats
 from embed import Embedder
 from fakes import FakeEmbedder, FakeLLM
-from keeper import ASK_LINE, Visit
+from keeper import ASK_LINE, PLAIN_LINES, SERVES, Visit
 from llm import LLM, LLMError, fit, pick_json
 from server import Restaurant, make_handler
-from words import ago, josa
+from think import name_day
+from words import ago, day_of, honored, josa, past_stem
 
 NOW = datetime(2026, 12, 22, 19, 30)
 
@@ -256,19 +257,20 @@ def test_whole_evening(make):
 
     def remark(user):
         number = json.loads(user)["지난날"][0]["번호"]
-        return {"drafts": [{"line": "…뜨겁습니다. 천천히 드세요.", "memory": ""}, {"line": "…힘내세요.", "memory": ""}, {"line": "…지난주에도 우산이 없으셨지요.", "memory": number}], "best": 3, "why": "알아봐 준다"}
+        return {"drafts": [{"line": "…뜨겁습니다. 천천히 드세요.", "memory": ""}, {"line": "…힘내세요.", "memory": ""}, {"line": "…지난주에도 우산이 없으셨지요.", "memory": number}], "best": 3, "why": "알아봐 준다", "mood": "지친 날"}
 
     place = make(greet=[{"line": "…면접이 오늘이라 하셨지요. 앉으세요."}], listen=[thought()], choose=[choose], remark=[remark])
     demo.seed(place.memory, place.menu, NOW.date())
     visit = Visit("demo")
     hello = place.keeper.greet(visit, NOW)
-    assert "면접" in hello["line"]
+    assert hello["welcome"] == "…또 오셨네요. 앉으세요."
+    assert hello["line"] == "…면접이 오늘이라 하셨지요. 지금은 기분이 어떠신가요."       # 앉으라는 말은 맞이할 때 이미 했다
     assert place.memory.due_plan("demo", NOW.date()) is None       # 같은 일을 두 번 꺼내지 않는다
     menu = place.keeper.order(visit, "또 비 맞았어", NOW)
     assert menu["kind"] == "menu" and menu["pick"] == 2991 and len(menu["dishes"]) == 3
     assert [s["name"] for s in menu["trace"]] == ["속뜻 풀기", "지난날 떠올리기", "요리 찾기", "주인장이 정하기"]
     said = place.keeper.remark(visit, 2991, NOW)
-    assert said["line"] == "…지난주에도 우산이 없으셨지요." and said["title"] == "또 비 맞은 날의 닭곰탕" and said["memory"]["ago"] == "지난주"
+    assert said["line"].startswith("…지난주에도 우산이 없으셨지요. ") and said["title"] == "또 비 맞은 날의 닭곰탕" and said["memory"]["ago"] == "지난주"
     kept = place.keeper.keep(visit, "양말은 괜찮았다", NOW)
     assert kept["id"] and place.memory.visits("demo")[0]["diary"] == "양말은 괜찮았다"
     assert place.keeper.keep(visit, "두 번", NOW)["id"] is None
@@ -281,12 +283,40 @@ def test_next_day_the_keeper_brings_it_up(make):
     tomorrow = (date.today() + timedelta(days=1)).isoformat()
     place = make(listen=[thought(said="내일 발표라 떨린다", event="발표를 앞둔 날", plan_what="발표", plan_date=tomorrow)])
     seat = place.enter("a", {})
-    assert seat["line"] == "…어서 오세요."
+    assert seat["line"] == "…어서 오세요." and seat["welcome"] == ""      # 처음 온 손님에게는 이 한마디뿐이다
     menu = place.order("a", {"visit": seat["visit"], "text": "내일 발표라 떨린다"})
     place.remark("a", {"visit": seat["visit"], "dish": menu["pick"]})
     place.keep("a", {"visit": seat["visit"], "diary": ""})
-    assert place.enter("a", {"later": 1})["line"] == "…발표, 오늘이라 하셨지요. 앉으세요."
-    assert "발표" not in place.enter("a", {"later": 1})["line"]          # 한 번만 꺼낸다
+    again = place.enter("a", {"later": 1})
+    assert again["welcome"] == "…또 오셨네요. 앉으세요." and again["line"] == "…발표, 오늘이라 하셨지요. 지금은 기분이 어떠신가요."
+    assert place.enter("a", {"later": 1})["line"] == "…어제는 발표를 앞둔 날이라 하셨지요. 오늘은 기분이 어떠신가요."     # 발표가 오늘이라는 말은 한 번만 꺼낸다
+
+
+def test_greeting_remembers_then_asks(make):
+    """맞이하는 말 다음에 지난 일을 꺼내고 오늘 기분을 묻는다. 지난 일을 빠뜨린 말은 다시 쓰게 한다."""
+    place = make(listen=[thought(said="시험을 망쳤다", event="시험 망친 날")], greet=[{"line": "…또 오셨군요. 앉으세요."}, {"line": "…어제는 시험을 망치셨다 하셨지요. 편히 앉으세요."},
+                                                                              {"line": "…시험 망친 날이라 하셨지요."}, {"line": "…시험을 망치셨지요."}])
+    seat = place.enter("a", {})
+    menu = place.order("a", {"visit": seat["visit"], "text": "시험을 망쳤다"})
+    place.remark("a", {"visit": seat["visit"], "dish": menu["pick"]})
+    place.keep("a", {"visit": seat["visit"], "diary": ""})
+    again = place.enter("a", {"later": 1})
+    assert again["line"] == "…어제는 시험을 망치셨다 하셨지요. 오늘은 기분이 어떠신가요." and again["memory"]["ago"] == "어제"
+    assert [s["check"] for s in again["trace"] if s["name"] == "먼저 말 걸기"] == ["지난 일을 꺼내지 않았다", "통과"]
+    late = place.enter("a", {"later": 20})                                # AI가 두 번 다 언제 일인지 빠뜨리면 적어 둔 일로 만든다
+    assert late["welcome"] == "…오랜만에 오셨네요. 앉으세요." and late["line"] == "…2주 전에는 시험을 망친 날이라 하셨지요. 오늘은 기분이 어떠신가요."
+
+
+def test_every_dish_has_a_thought_before_the_first_bite():
+    """먹기 전에 손님이 요리를 보고 하는 생각. 화면에 김이 오르는 요리에만 김이 난다고 한다."""
+    menu = {d.name: d.public() for d in load_menu().values()}
+    assert menu["호박죽"]["sight"] == "따뜻해 보이는 호박죽이다.. 김이 난다.."
+    assert menu["고구마라떼"]["sight"].startswith("따뜻해 보이는 고구마라떼다..")
+    for dish in menu.values():
+        sight = dish["sight"]
+        assert dish["name"] in sight and sight.endswith("..") and len(sight) <= 40, sight
+        assert ("김이 난다" in sight) == ("k2" in dish["path"]), sight
+        assert not ("차갑" in dish["bite"] and ("따뜻" in sight or "뜨거" in sight)), sight
 
 
 def test_agent_can_use_more_tools(make):
@@ -466,3 +496,72 @@ def test_server_speaks_json(make):
     assert post("/api/enter", kind="text/plain")[0] == 400
     assert post("/api/enter", guest='x" or 1==1')[0] == 400
     server.shutdown()
+
+
+# ---------- 손님 말 그대로 ----------
+def test_words_are_bent_the_right_way():
+    pairs = {"떨어졌": ("떨어진", "떨어지셨"), "받았": ("받은", "받으셨"), "했": ("한", "하셨"), "만들었": ("만든", "만드셨"), "싸웠": ("싸운", "싸우셨"), "썼": ("쓴", "쓰셨"), "만났": ("만난", "만나셨"),
+             "보냈": ("보낸", "보내셨"), "건넜": ("건넌", "건너셨"), "차였": ("차인", "차이셨"), "봤": ("본", "보셨"), "아팠": ("아픈", "아프셨"), "몰랐": ("모른", "모르셨"), "없었": ("없던", "없으셨"), "망쳤": ("망친", "망치셨")}
+    assert {word: (day_of(past_stem(word)), honored(past_stem(word))) for word in pairs} == pairs
+    assert past_stem("들었") == ""                                    # 듣다와 들다를 가릴 수 없으면 손대지 않는다
+
+
+@pytest.mark.parametrize("said, event, name", [
+    ("시험을 망친 것 같아서 하루 종일 기운이 없었다", "시험 놓친 날", "하루 종일 기운이 없던 날"),      # 비슷한 다른 말로 바꾸면 쓰지 않는다
+    ("시험을 망쳤다", "시험 놓친 날", "시험을 망친 날"),
+    ("교수님한테 혼났다", "교수님 혼난 날", "교수님한테 혼난 날"),                                 # 조사가 빠지면 혼난 사람이 바뀐다
+    ("강아지가 무지개다리를 건넜다", "애완동물 잃음 날", "강아지가 무지개다리를 건넌 날"),
+    ("강아지가 무지개다리를 건넜다", "무지개다리를 건넌 날", "강아지가 무지개다리를 건넌 날"),
+    ("할머니가 입원하셨다", "할머니 입원을 앞둔 날", "할머니가 입원하신 날"),
+    ("오늘 아무것도 안 하고 누워만 있었다", "누워 지내는 날", "누워만 있던 날"),
+    ("내일 발표라 떨린다", "발표를 앞둔 날", "발표를 앞둔 날"),
+    ("친구가 생일 선물을 줬다", "선물 받은 날", "선물을 받은 날"),
+])
+def test_day_is_named_in_the_guests_own_words(said, event, name):
+    assert name_day(FakeLLM(), event, said) == name
+
+
+def test_name_is_asked_again_only_when_it_cannot_be_made():
+    llm = FakeLLM(name=[{"event": "비를 맞은 날"}])
+    assert name_day(llm, "우산 없는 날", "비 맞음") == "비를 맞은 날" and "우산" in llm.calls[0][1]
+    assert name_day(FakeLLM(), "호칭을 들은 날", "딸이 처음으로 엄마라고 불렀다") == ""             # "부른 날"로 토막 내지 않는다
+    assert name_day(FakeLLM(name=[{"event": "울적한 날"}]), "우산 없는 날", "비 맞음") == ""
+
+
+@pytest.mark.parametrize("line, said, good", [
+    ("…시험을 망치셨군요.", "시험을 망친 것 같아서 기운이 없었다", True),
+    ("…시험은 다시 보는 일이지요.", "시험을 망쳤다", False),
+    ("…가족과 크리스마스를 보내셨군요.", "즐거운 크리스마스를 보냈다", False),                      # 듣지 않은 사정
+    ("…시험을 망친 것 같군요.", "시험을 망친 것 같다", False),                                 # 넘겨짚는 말
+    ("…친구가 선물을 주셨군요.", "친구가 생일 선물을 줬다", False),                              # 손님이 아닌 이를 높인 말
+    ("…친구가 선물을 줬군요.", "친구가 생일 선물을 줬다", True),
+    ("…아무것도 안 하셨군요.", "아무것도 안 하고 누워만 있었다", False),                          # 나무라는 말
+    ("…보일러가 고장 났군요.", "자취방 보일러가 고장 났다", True),
+    ("…호박죽은 따뜻합니다.", "시험을 망쳤다", False),
+    ("…무지개다리를 건너셨군요.", "강아지가 무지개다리를 건넜다", False),                        # 누구의 일인지 빠지면 뜻이 뒤집힌다
+    ("…강아지가 무지개다리를 건넜군요.", "강아지가 무지개다리를 건넜다", True),
+    ("…입원하셨군요.", "할머니가 입원하셨다", False),
+    ("…선물을 받으셨군요.", "친구가 생일 선물을 줬다", True),
+    ("…경기에서 이기셨군요.", "내가 경기에서 이겼다", True),
+])
+def test_bear_says_back_only_what_it_heard(line, said, good):
+    assert (heard_problem(line, None, said) == "") is good
+
+
+def test_common_slips_in_politeness_are_mended():
+    for line, said, mended in [("…눈사람 만들셨군요.", "눈사람 만들었다", "…눈사람 만드셨군요."), ("…면접에서 떨어졌군요.", "면접에서 떨어졌다", "…면접에서 떨어지셨군요."),
+                               ("…내일 발표라 떨리셨군요.", "내일 발표라 떨린다", "…내일 발표라 떨리시는군요."), ("…내일 발표라 떨리는군요.", "내일 발표라 떨린다", "…내일 발표라 떨리시는군요."),
+                               ("…감기 걸리셨군요.", "감기 걸려서 목이 아프다", "…감기 걸리셨군요."), ("…보일러 고장 났군요.", "자취방 보일러가 고장 났다", "…보일러 고장 났군요."),
+                               ("…모레 동생이 군대에 가는군요.", "모레 동생 군대 간다", "…모레 동생이 군대에 가는군요.")]:
+        assert politely(line, said) == mended and heard_problem(mended, None, said) == ""
+
+
+def test_what_the_bear_serves_fits_the_day(make):
+    for mood, said, heard in [("기쁜 날", "첫 월급 받았다", "…첫 월급을 받으셨군요."), ("슬픈 날", "면접에서 떨어졌다", "…면접에서 떨어지셨군요.")]:
+        place = make(remark=[{"drafts": [{"line": heard, "memory": ""}], "best": 1, "why": "", "mood": mood}])
+        visit = Visit("a", said=said, thought=thought(event=""), related=[])
+        line = place.keeper.remark(visit, 2991, NOW)["line"]
+        assert line.startswith(heard + " ") and problem(line) == ""
+        serve = line.removeprefix(heard + " ")
+        assert serve in SERVES[mood] or mood == "기쁜 날" and "…" + serve in PLAIN_LINES["bowl"]
+    assert all(len("…" + line) <= 20 and problem("…" + line) == "" for lines in SERVES.values() for line in lines)

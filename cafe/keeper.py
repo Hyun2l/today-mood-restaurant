@@ -12,19 +12,20 @@ from __future__ import annotations
 
 import json
 import random
+import re
 import time
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime
 
 import safety
-from check import linked, problem, tidy
+from check import heard_problem, linked, politely, problem, tidy
 from dishes import Dish, allergens_noted, allergens_said
 from kitchen import Kitchen
 from llm import LLM, LLMError
 from memory import Memory
 from think import clock_words, plain, think
-from words import ago, season
+from words import ago, josa, season
 
 ORDER = """너는 눈 오는 밤 작은 식당을 혼자 지키는 늙은 곰 주인장이다. 지금 손님에게 낼 요리를 정한다.
 쪽지에는 손님 말을 풀어 적은 것, 이 손님의 지난날, 찾아 둔 요리 후보가 있다.
@@ -48,39 +49,41 @@ ORDER = """너는 눈 오는 밤 작은 식당을 혼자 지키는 늙은 곰 �
 - 조금이라도 망설여지면 비운다. 엉뚱한 날을 꺼내는 것이 안 꺼내는 것보다 나쁘다."""
 
 REMARK = """너는 눈 오는 밤 작은 식당을 혼자 지키는 늙은 곰 주인장이다. 말수가 적고 무뚝뚝하지만 속은 다정하다.
-손님이 첫술을 뜨는 지금, 고개를 들어 딱 한마디만 한다.
+손님이 첫술을 뜨는 지금, 들은 이야기를 짧게 알아준다.
 
-먼저 서로 다른 한마디를 세 개 쓴다(drafts).
- 첫째는 내준 요리를 두고 하는 말, 둘째는 오늘 일을 알아주는 말, 셋째는 지난날을 떠올리는 말이다. 떠올릴 지난날이 없으면 셋째도 오늘 일로 쓴다.
-그다음 손님이 되어 셋을 다시 읽고, 가장 오래 남을 것의 차례(1, 2, 3)를 best에 적는다. 누구에게나 할 수 있는 말보다 이 손님에게만 할 수 있는 말을 고른다. 쪽지에 지난날이 있으면 알아봐 주는 말이 먼저다. why에 고른 까닭을 한 문장으로 적는다.
+알아주는 말은 손님이 한 말을 존댓말로 되짚는 한 문장이다. 서로 다르게 세 개를 쓴다(drafts).
+- "…"로 시작하고 "~하셨군요"나 "~하셨지요"로 끝난다. 25자 안쪽.
+- 손님이 쓴 낱말만 쓴다. 듣지 않은 사정, 짐작, 까닭, 충고, 위로를 보태지 않는다.
+- 손님이 한 일만 높인다. 친구나 동물, 물건이 한 일은 "동생이 갔군요"처럼 높이지 않고, 누가 한 일인지 꼭 넣는다.
+- 쪽지에 지난날이 있으면 셋 가운데 하나는 그날을 말한다. 쪽지에 적힌 때(지난주, 3일 전)를 그대로 쓰고 그 번호를 memory에 적는다. 지난날이 없으면 memory를 비운다.
+best에는 가장 자연스러운 것의 차례(1, 2, 3)를 적는다. 지난날을 말한 것이 자연스러우면 그것이 먼저다. why에 까닭을 짧게 적는다.
 
-좋은 한마디
-- 존댓말 한 문장, 길어도 짧은 두 문장. 모두 합쳐 30자 안쪽. "…"로 시작한다. 말끝은 "~습니다, ~지요, ~세요, ~군요"다. "~하오, ~시오, ~소"는 쓰지 않는다.
-- 위로하려고 애쓰지 않는다. 보고 들은 것을 덤덤하게 말한다. "힘든 하루", "마음"처럼 뭉뚱그리지 않고, 손님이 말한 일을 그대로 짚는다.
-- 사실로 말해도 되는 것은 said와 지난날에 적힌 일뿐이다. guess는 말투에만 쓰고 입 밖에 내지 않는다.
-- 지난날을 말하면 그 번호를 memory에 적고, 쪽지에 적힌 때(지난주, 3일 전)를 그대로 쓴다. 안 쓰면 memory를 비운다.
-쓰지 않는 말
-- 묻는 말, 가르치는 말, 힘내라거나 잘되길 바란다는 말, 음식이 기분을 낫게 한다는 말, 이모지.
+mood에는 손님에게 오늘이 어떤 날인지 하나를 고른다. 기쁜 날(좋은 일, 해낸 일), 지친 날(고되거나 화나거나 아픈 일), 슬픈 날(잃거나 떨어지거나 헤어지거나 가족이 아픈 일), 떨리는 날(앞둔 일), 보통 날(그 밖).
 
 본보기(다른 손님의 것이니 말투만 배우고 베끼지 않는다)
-- 손님 말 "버스에서 졸다가 종점까지 감", 황태해장국, 지난날 17번(지난주, 밤늦게 야근한 날)
-{"drafts":[{"line":"…국물부터 뜨시지요. 뜨겁습니다.","memory":""},{"line":"…종점까지 다녀오셨군요. 멀리도 가셨습니다.","memory":""},{"line":"…지난주에도 야근하셨지요. 오늘은 불을 늦게 끄겠습니다.","memory":"17"}],"best":3,"why":"지난주 일을 기억하고 있다는 말이라 이 손님에게만 할 수 있다"}
-- 손님 말 "모레 동생 군대 간다", 갈비찜, 떠올릴 지난날 없음
-{"drafts":[{"line":"…고기는 넉넉히 담았습니다.","memory":""},{"line":"…모레는 문을 일찍 열겠습니다.","memory":""},{"line":"…동생분 몫도 한 그릇 남겨 두었습니다.","memory":""}],"best":3,"why":"동생 이야기를 들었다는 것이 가장 잘 보인다"}
-- 손님 말 "고양이가 처음으로 무릎에 올라왔다", 고구마라떼, 떠올릴 지난날 없음
-{"drafts":[{"line":"…잔이 뜨겁습니다. 두 손으로 드세요.","memory":""},{"line":"…그럼 한참 못 일어나셨겠군요.","memory":""},{"line":"…고양이 이야기는 처음 하시는군요.","memory":""}],"best":2,"why":"그 장면을 같이 본 것 같은 말이다"}"""
+- 손님 말 "버스에서 졸다가 종점까지 감", 지난날 17번(지난주, 밤늦게 야근한 날)
+{"drafts":[{"line":"…종점까지 가셨군요.","memory":""},{"line":"…버스에서 조셨군요.","memory":""},{"line":"…지난주에도 늦게까지 야근하셨지요.","memory":"17"}],"best":3,"why":"지난주 일을 기억하고 있다","mood":"지친 날"}
+- 손님 말 "모레 동생 군대 간다", 떠올릴 지난날 없음
+{"drafts":[{"line":"…모레 동생이 군대에 가는군요.","memory":""},{"line":"…동생이 모레 가는군요.","memory":""},{"line":"…군대 가는 날이 모레군요.","memory":""}],"best":1,"why":"들은 말을 그대로 짚었다","mood":"슬픈 날"}
+- 손님 말 "상사한테 깨지고 울었다", 떠올릴 지난날 없음
+{"drafts":[{"line":"…상사한테 깨지셨군요.","memory":""},{"line":"…오늘 우셨군요.","memory":""},{"line":"…깨지고 우셨군요.","memory":""}],"best":1,"why":"무슨 일인지 알아들었다는 말이다","mood":"슬픈 날"}
+- 손님 말 "오늘 손이 시리다", 떠올릴 지난날 없음
+{"drafts":[{"line":"…손이 시리시군요.","memory":""},{"line":"…오늘 손이 시리시군요.","memory":""},{"line":"…시린 날이군요.","memory":""}],"best":1,"why":"지금 일이라 지금 말로 했다","mood":"지친 날"}"""
 
 GREET = """너는 눈 오는 밤 작은 식당을 혼자 지키는 늙은 곰 주인장이다. 말수가 적고 무뚝뚝하지만 속은 다정하다.
-아는 손님이 문을 열고 들어온다. 주인장이 먼저 한마디를 건넨다.
+아는 손님이 들어와 자리에 앉았다. 맞이하는 말은 방금 했다. 이제 지난 일을 기억하고 있다는 한 문장을 건넨다.
 
-- 존댓말, 30자 안쪽, "…"로 시작한다. 말끝은 "~습니다, ~지요, ~세요, ~군요"다. 묻지 않는다. 캐묻지 않는다.
+- 존댓말 한 문장, 30자 안쪽, "…"로 시작한다. 말끝은 "~하셨지요, ~셨지요, ~군요"다.
 - 쪽지에 '있다고 했던 일'이 있으면 그 일을 기억하고 있다는 것만 알린다. 잘됐는지 어땠는지 넘겨짚지 않는다.
-- 없으면 마지막으로 온 날의 일을 가볍게 꺼내거나, 오랜만이면 오랜만이라고 한다.
+- 없으면 마지막으로 온 날의 일을 때와 함께 가볍게 꺼낸다.
+- 앉으라는 말, 또 오셨다는 말, 묻는 말은 쓰지 않는다. 오늘 기분은 이 문장 바로 뒤에 따로 묻는다.
 - 쪽지에 적힌 일과 때만 말한다. 지어내지 않는다. 힘내라는 말은 하지 않는다.
 
 본보기(다른 손님의 것이니 베끼지 않는다)
-- 오늘 이사한다고 했던 손님 → "…이사가 오늘이라 하셨지요. 앉으세요."
-- 닷새 전 야근하고 온 손님 → "…오늘은 일찍 오셨군요." """
+- 오늘 이사한다고 했던 손님 → "…이사가 오늘이라 하셨지요."
+- 5일 전 야근하고 온 손님 → "…5일 전에는 늦게까지 일하셨다 하셨지요." """
+
+SEATED = re.compile(r"\s*(?:어서|편히|이리|여기|거기)?\s*앉으(?:세요|시지요|십시오)[.\s]*$")     # 맞이할 때 이미 한 말
 
 TEXT = {"type": "string"}
 
@@ -96,11 +99,20 @@ def order_schema(tools: list[str]) -> dict:
     }
 
 
+# 알아주는 말 뒤에 붙는 내주는 말. 모두 손으로 썼다. AI는 오늘이 어떤 날인지만 가린다
+SERVES = {
+    "기쁜 날": ["넉넉히 담았습니다.", "제일 좋은 걸로 냈습니다.", "모자라면 더 드리겠습니다."],
+    "지친 날": ["천천히 드세요.", "편히 드시다 가세요.", "넉넉히 담았습니다."],
+    "슬픈 날": ["오늘은 조용히 계셔도 됩니다.", "불은 늦게까지 켜 두겠습니다.", "천천히 드세요."],
+    "떨리는 날": ["든든히 드세요.", "천천히 드세요.", "편히 드시다 가세요."],
+    "보통 날": ["천천히 드세요.", "넉넉히 담았습니다.", "편히 드시다 가세요."],
+}
+
 REMARK_SCHEMA = {
     "type": "object",
     "properties": {"drafts": {"type": "array", "minItems": 3, "maxItems": 3, "items": {"type": "object", "properties": {"line": TEXT, "memory": TEXT}, "required": ["line"]}},
-                   "best": {"type": "integer"}, "why": TEXT},
-    "required": ["drafts", "best"],
+                   "best": {"type": "integer"}, "why": TEXT, "mood": {"type": "string", "enum": list(SERVES)}},
+    "required": ["drafts", "best", "mood"],
 }
 GREET_SCHEMA = {"type": "object", "properties": {"line": TEXT}, "required": ["line"]}
 
@@ -179,11 +191,11 @@ class Keeper:
         last = visits[0] if visits else None
         trace.add("지난 기록 펴 보기", "벡터DB", out=f"다녀간 날 {len(visits)}번" + (f", 있다고 했던 일 '{plan['what']}'" if plan else ""))
         if not last and not plan:
-            return {"line": "…어서 오세요.", "memory": None, "visits": 0, "trace": trace.steps}
+            return {"welcome": "", "line": "…어서 오세요.", "memory": None, "visits": 0, "trace": trace.steps}
         then = datetime.fromisoformat(last["at"]).date() if last else today
         known = {"ago": ago(then, today), "event": (last or {}).get("event", ""), "said": (last or {}).get("said", ""),
                  "dish": ((last or {}).get("dish") or {}).get("name", ""), "diary": (last or {}).get("diary", ""), "what": (plan or {}).get("what", "")}
-        line = ""
+        welcome, line = self._welcome((today - then).days), ""
         if self.llm:
             known["when"] = "어제" if plan and (today - datetime.fromisoformat(plan["on"]).date()).days == 1 else ""
             when = {0: "오늘", 1: "어제"}.get((today - datetime.fromisoformat(plan["on"]).date()).days, "며칠 전") if plan else ""
@@ -191,22 +203,25 @@ class Keeper:
                             마지막으로_온_날={"때": known["ago"], "일": known["event"] or known["said"], "먹은 요리": known["dish"]} if last else "")
             line = self._one_line(GREET, asked, known, trace)
         if not line:
-            line = self._plain_greeting(plan, then, today)
+            line = self._plain_greeting(plan, known, today)
             trace.add("정해 둔 인사", "코드", out=line)
+        line = f"{line} {'지금은' if '오늘' in line or known['ago'] == '오늘' else '오늘은'} 기분이 어떠신가요."
         if plan:
             self.memory.mark_asked(visit.guest, plan, today)
         shown = {"ago": known["ago"], "event": known["event"], "dish": (last or {}).get("dish"), "id": last["id"]} if last else None
-        return {"line": line, "memory": shown, "visits": len(visits), "trace": trace.steps}
+        return {"welcome": welcome, "line": line, "memory": shown, "visits": len(visits), "trace": trace.steps}
 
     def _one_line(self, system: str, asked: str, known: dict, trace: Trace) -> str:
         hint = ""
         for _ in range(2):
             try:
                 line = tidy(self.llm.ask(system, asked + hint, GREET_SCHEMA, "greet", temperature=0.6, max_tokens=160)["line"])
+                line = SEATED.sub("", line) or line
             except LLMError as error:
                 trace.add("먼저 말 걸기", "AI", out=f"실패: {error}")
                 return ""
-            wrong = problem(line, known, near=self._near)
+            wrong = problem(line, known, near=self._near) or ("" if linked(line, known, near=self._near) else "지난 일을 꺼내지 않았다") \
+                or ("" if known["what"] or known["ago"] == "오늘" or known["ago"] in line else f"언제 일인지 빠졌다. '{known['ago']}'를 넣는다")
             trace.add("먼저 말 걸기", "AI", out=line, check=wrong or "통과")
             if not wrong:
                 return line
@@ -214,12 +229,17 @@ class Keeper:
         return ""
 
     @staticmethod
-    def _plain_greeting(plan: dict | None, then, today) -> str:
+    def _welcome(days: int) -> str:
+        """문을 열자마자 하는 말. 지난 일은 이 다음에 꺼낸다."""
+        return "…또 오셨네요. 앉으세요." if days <= 2 else "…오랜만에 오셨네요. 앉으세요." if days >= 14 else "…어서 오세요. 자리 비워 두었습니다."
+
+    @staticmethod
+    def _plain_greeting(plan: dict | None, known: dict, today) -> str:
         if plan:
             day = {0: "오늘이라", 1: "어제라"}.get((today - datetime.fromisoformat(plan["on"]).date()).days, "며칠 전이라")
-            return f"…{plan['what']}, {day} 하셨지요. 앉으세요."
-        days = (today - then).days
-        return "…또 오셨군요. 앉으세요." if days <= 2 else "…오랜만에 오셨군요." if days >= 14 else "…어서 오세요. 자리 비워 두었습니다."
+            return f"…{plan['what']}, {day} 하셨지요."
+        when = {"오늘": "아까는", "어제": "어제는", "그저께": "그저께는", "작년": "작년에는", "오래전": "오래전에는"}.get(known["ago"], f"{known['ago']}에는")
+        return f"…{when} {known['event']}이라 하셨지요." if known["event"] else f"…{when} {josa(known['dish'], '을/를')} 드셨지요."
 
     # ---------- 한 줄을 적으면 ----------
     def order(self, visit: Visit, text: str, now: datetime) -> dict:
@@ -349,12 +369,12 @@ class Keeper:
 
     def _write(self, visit: Visit, dish: Dish, now: datetime, trace: Trace) -> tuple[str, dict | None]:
         thought = visit.thought
-        asked = as_note(지금=f"{clock_words(now)}, {season(now.date())}", 손님_말=visit.said, 풀어_적은_것={k: thought.get(k, "") for k in ("said", "guess", "need", "feeling")},
-                        내준_요리={"이름": dish.name, "맛": dish.taste}, 지난날=[note(visit.memories[n]) for n in visit.related or []] or "떠올릴 지난날이 없다")
+        asked = as_note(손님_말=visit.said, 기분=thought.get("feeling", ""), 내준_요리=dish.name,
+                        지난날=[note(visit.memories[n]) for n in visit.related or []] or "떠올릴 지난날이 없다")
         hint = ""
         for _ in range(2):
             try:
-                answer = self.llm.ask(REMARK, asked + hint, REMARK_SCHEMA, "remark", temperature=0.8, max_tokens=500)
+                answer = self.llm.ask(REMARK, asked + hint, REMARK_SCHEMA, "remark", temperature=0.4, max_tokens=400)
             except LLMError as error:
                 trace.add("한마디 쓰기", "AI", out=f"실패: {error}")
                 return "", None
@@ -362,16 +382,26 @@ class Keeper:
             for raw in answer["drafts"][:4]:
                 raw = raw if isinstance(raw, dict) else {"line": str(raw)}
                 line, memory = tidy(str(raw.get("line", ""))), visit.memories.get(str(raw.get("memory", "")).strip())
-                drafts.append({"line": line, "memory": memory, "wrong": problem(line, memory, visit.said, self._near)})
+                line = line if memory else politely(line, visit.said)
+                drafts.append({"line": line, "memory": memory, "wrong": heard_problem(line, memory, visit.said, self._near)})
             best = answer["best"] - 1
-            order = ([best] if 0 <= best < len(drafts) else []) + [i for i in range(len(drafts) - 1, -1, -1) if i != best]
+            order = ([best] if 0 <= best < len(drafts) else []) + [i for i in range(len(drafts)) if i != best]
             chosen = next((drafts[i] for i in order if not drafts[i]["wrong"]), None)
-            trace.add("한마디 세 개 써 보고 고르기", "AI", drafts=[[d["line"], d["wrong"] or ("고름" if d is chosen else "통과")] for d in drafts], reason=answer["why"])
+            trace.add("알아주는 말 세 개 써 보고 고르기", "AI", drafts=[[d["line"], d["wrong"] or ("고름" if d is chosen else "통과")] for d in drafts], reason=answer.get("why", ""))
             if chosen:
+                serve = self._serve(visit, dish, answer["mood"], chosen["line"])
+                trace.add("내주는 말 고르기", "코드", out=f"{answer['mood']}: {serve}")
                 memory = chosen["memory"]
-                return chosen["line"], memory if memory and linked(chosen["line"], memory, near=self._near) else None      # 말에 안 나온 기억은 꺼내 보이지 않는다
+                return f"{chosen['line'].rstrip('.')}. {serve}", memory if memory and linked(chosen["line"], memory, near=self._near) else None      # 말에 안 나온 기억은 꺼내 보이지 않는다
             hint = "\n\n앞에 쓴 것은 모두 쓸 수 없다: " + "; ".join(f"\"{d['line']}\" {d['wrong']}" for d in drafts) + ". 다시 세 개를 쓴다."
         return "", None
+
+    def _serve(self, visit: Visit, dish: Dish, mood: str, heard: str) -> str:
+        """그날에 맞는 묶음에서 하나. 요 며칠 한 말과 방금 쓴 낱말은 되풀이하지 않는다."""
+        lines = SERVES[mood] + ([] if mood == "슬픈 날" else [line.lstrip("…") for line in dish.lines or PLAIN_LINES.get(dish.kind, [])])
+        lately = " ".join(str(v.get("line") or "") for v in self.memory.visits(visit.guest)[:3])
+        fresh = [line for line in lines if line not in lately and not ("오늘" in line and "오늘" in heard)]
+        return random.choice(fresh or lines)
 
     # ---------- 영수증을 간직하면 ----------
     def keep(self, visit: Visit, diary: str, now: datetime) -> dict:
