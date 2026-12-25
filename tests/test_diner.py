@@ -10,6 +10,8 @@ import pytest
 
 import config
 import demo
+import dishes
+import looks
 import store as store_module
 import think as think_module
 from check import heard_problem, politely, problem, tidy
@@ -52,8 +54,33 @@ def test_menu_is_complete():
     assert len(menu) >= 50
     for dish in menu.values():
         assert len(dish.scenes) == 3 and dish.when and dish.path[0] == "k1"
-        assert len(dish.look["add"]) == 3 and len(dish.look["cut"]) == 2 and len(dish.look["chunk"]) == 2
-        assert dish.look["soup"] or dish.look["arrange"]
+        assert len(dish.look["add"]) == 3 and len(dish.look["cut"]) == 2 and len(dish.look["pot"]) == 3
+        assert dish.look["soup"] or dish.look["vessel"] == "pan"                    # 냄비에는 늘 국물이 있다
+
+
+def food_pieces() -> set[str]:
+    raw = (config.ROOT / "static/models/food.glb").read_bytes()
+    return {node["name"] for node in json.loads(raw[20:20 + int.from_bytes(raw[12:16], "little")])["nodes"]}
+
+
+def test_every_piece_of_food_has_a_model():
+    pieces = food_pieces()
+    shown = {dish.name: dish.look for dish in load_menu().values()}
+    for kind in dishes.KINDS.values():                                              # 표에 한 줄만 적은 새 요리도 그릴 수 있어야 한다
+        for fire in dishes.FIRES.values():
+            for tint in dishes.TINTS:
+                shown[f"새 요리 {kind} {fire} {tint}"] = dishes.make_look("새 요리", kind, fire, tint, dishes.find_parts("소고기, 당근, 양파"))
+    for name, look in shown.items():
+        wanted = look["add"] + look["pot"] + [row[0] for row in look["lay"] + (look["pan"] or [])] + list(look["skin"] or [])[:1]
+        missing = {n for n in wanted if n and n[0] != "#" and f"{n}_0" not in pieces}
+        missing |= {n for n in look["cut"] if f"{n.removesuffix('_s')}_w" not in pieces}      # 도마에는 통째로 올라간다
+        assert not missing, (name, missing)
+        assert look["lay"] and all(len(row) == 10 for row in look["lay"]), name
+
+
+def test_looks_name_real_dishes():
+    names = {dish.name for dish in load_menu().values()}
+    assert set(looks.LOOKS) | set(looks.PANS) <= names                              # 요리 이름을 바꾸면 담는 법도 함께 고친다
 
 
 def test_answer_sheet_names_real_dishes():
@@ -476,8 +503,8 @@ def test_server_speaks_json(make):
         assert name in page and len(urllib.request.urlopen(root + "/vendor/" + name).read()) > 100_000
     for name in ("GLTFLoader.js", "BufferGeometryUtils.js"):                         # 블렌더 모델을 읽는 것
         assert urllib.request.urlopen(root + "/vendor/" + name).headers["Content-Type"].startswith("text/javascript")
-    models = re.findall(r"await (?:glb\(|loose\(\w+,)'(\w+)'", page)
-    assert models and "glb(LOOK," in page
+    models = re.findall(r"await (?:glb\(|loose\(\w+,)'(\w+)'", page) + re.findall(r"models/(\w+)\.glb", page)
+    assert "food" in models and "glb(LOOK," in page
     for name in models + [f"guest_{n}" for n in range(1, 9)]:                 # 화면이 부르는 모델은 모두 있어야 한다
         with urllib.request.urlopen(f"{root}/models/{name}.glb") as answer:
             assert answer.headers["Content-Type"] == "model/gltf-binary" and answer.read(4) == b"glTF"

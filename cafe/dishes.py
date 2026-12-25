@@ -1,6 +1,7 @@
 """요리 자료. data/menu.txt(사람이 고치는 표)와 식약처 레시피를 합친다.
 
 재료 글자에서 알레르기와 화면에 그릴 모양을 저절로 만든다. 그래서 요리를 더하려면 표에 한 줄만 적으면 된다.
+요리마다 흔히 아는 모습으로 담는 법은 looks.py에 있고, 거기 없는 요리는 재료로 만든다.
 더 다듬고 싶은 요리는 cards/에 카드를 쓴다. 카드에 적은 손님 말, 장면, 모양, 이름, 한마디가 먼저다.
 """
 
@@ -10,8 +11,10 @@ import json
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import NamedTuple
 
 from config import DATA, ROOT
+from looks import lay_out
 from words import josa
 
 # 요리표의 그릇 이름 -> 화면이 쓰는 이름
@@ -31,57 +34,65 @@ TINTS = {
     "없음": ("#e9d8b0", "#f6ead0"),
 }
 
-# 재료 글자 -> 화면 모양. 위에 있을수록 먼저 고른다. (찾는 말, 부르는 말, 색 둘, 모양, 도마에 올리나)
-PARTS = [
-    (r"황태|북어", "황태", "#ecbc6c", "#dca878", "strip", True),
-    (r"낙지|쭈꾸미|주꾸미|문어|오징어", "낙지", "#d98a7a", "#f0c4b4", "strip", True),
-    (r"전복", "전복", "#f0e2cf", "#d9b8a8", "slab", True),
-    (r"연어", "연어", "#f29a76", "#f7b89a", "slab", True),
-    (r"고등어", "고등어", "#6f8a90", "#a9bcc0", "slab", True),
-    (r"대구살|민어", "생선살", "#f6efe0", "#e6dac4", "cube", True),
-    (r"새우", "새우", "#f0a58a", "#f7c9b0", "blob", False),
-    (r"홍합|바지락|조개|굴 ", "조개", "#d8c4a4", "#b9a184", "blob", False),
-    (r"닭", "닭고기", "#f3dcc0", "#e7c49a", "blob", True),
-    (r"L\.*A갈비|소고기|쇠고기|소불고기|안심|양지|등심얇게", "소고기", "#8a4b2a", "#6b3a28", "slab", True),
-    (r"돼지|돈육|베이컨", "돼지고기", "#e0a08a", "#c97a62", "slab", True),
-    (r"떡볶이떡|조랭이떡", "떡", "#fbf3e2", "#f1e6cc", "tteok", False),
-    (r"찹쌀", "찹쌀떡", "#fbf6e6", "#f1e6cc", "tteok", True),
-    (r"어묵", "어묵", "#d8a766", "#c98f4c", "slab", True),
-    (r"순두부|두부", "두부", "#fbf3e2", "#f1e6cc", "cube", True),
-    (r"김치", "김치", "#c4472e", "#e0785a", "slab", True),
-    (r"톳", "톳", "#22382a", "#3a5240", "strip", True),
-    (r"미역|매생이", "미역", "#2f4a35", "#47604c", "flake", True),
-    (r"자색고구마", "자색고구마", "#7a4a8a", "#a07ab0", "cube", True),
-    (r"단호박", "단호박", "#e8943a", "#f6c56a", "cube", True),
-    (r"(?<!자색)고구마", "고구마", "#d98a3a", "#f0c27a", "cube", True),
-    (r"감자(?!전분)", "감자", "#f0dca0", "#e2c987", "cube", True),
-    (r"고사리", "고사리", "#7a5a3a", "#9a7a54", "strip", True),
-    (r"콩나물|숙주", "숙주", "#f4ecc4", "#e2cf7a", "strip", False),
-    (r"토마토", "토마토", "#d2452b", "#ee7a5a", "dice", True),
-    (r"당근", "당근", "#df7a2f", "#ee9544", "dice", True),
-    (r"애호박", "애호박", "#9cc25a", "#c5d98c", "coin", True),
-    (r"오이", "오이", "#7faf62", "#b7d49a", "coin", True),
-    (r"무\(|무 \d", "무", "#f4f1e4", "#e2decb", "slab", True),
-    (r"버섯|양송이", "버섯", "#b08a5c", "#8a6a44", "blob", True),
-    (r"파프리카|피망", "파프리카", "#e0502e", "#f2b13c", "strip", True),
-    (r"가지\(|가지 \d", "가지", "#5a3a6a", "#8a6a9a", "coin", True),
-    (r"브로[콜컬]리", "브로콜리", "#5f8f4a", "#7faf62", "blob", True),
-    (r"시금치|미나리|쑥갓|나물|상추|양상추|새싹|청경채|아스파라거스|바질", "푸른 채소", "#5f8f4a", "#8ab86a", "flake", True),
-    (r"수박", "수박", "#e23b4a", "#f27a84", "cube", True),
-    (r"복숭아", "복숭아", "#f0a878", "#f7c9a4", "slab", True),
-    (r"키위|블루베리|체리", "과일", "#7faf62", "#4a5a9a", "dice", True),
-    (r"크랜베리", "크랜베리", "#b8304a", "#d9607a", "dice", False),
-    (r"바나나", "바나나", "#f6e2a0", "#e9c96a", "coin", True),
-    (r"팥", "팥", "#6b2a34", "#8d3a44", "dice", False),
-    (r"유부", "유부", "#d9a250", "#c08a3a", "slab", False),
-    (r"크림치즈|치즈", "치즈", "#f6d36a", "#fff1b0", "dice", True),
-    (r"호두|아몬드|땅콩", "견과", "#c99a5e", "#a87a44", "dice", True),
-    (r"양파", "양파", "#f6f0dc", "#e2d8b4", "ring", True),
-    (r"대파|쪽파|파\(|파 \d", "대파", "#84ad5c", "#b9cf86", "ring", True),
-    (r"생강", "생강", "#e2c078", "#f0d9a0", "coin", True),
-    (r"당면|스파게티|푸실리|펜네|파스타|라면|국수|생면|메밀면|실곤약", "면", "#f3e2b8", "#e2c987", "strip", False),
-    (r"달걀|계란", "달걀", "#f2b13c", "#fff1c0", "dice", False),
-]
+class Part(NamedTuple):
+    find: str                                                # 재료 글자에서 찾는 말
+    name: str                                                # 부르는 말
+    called: str                                              # 요리 이름에 나오는 말. 이름에 나온 재료를 먼저 보여 준다
+    model: str                                               # 모형 이름 (design/blender/food/ingredients.py)
+    board: bool                                              # 도마에 올려 써나
+
+
+# 재료 글자 -> 화면 모형. 위에 있을수록 먼저 고른다.
+PARTS = [Part(*row) for row in (
+    (r"황태|북어", "황태", "황태", "hwangtae", True),
+    (r"낙지|쭈꾸미|주꾸미|문어|오징어", "낙지", "낙지|해물", "nakji", True),
+    (r"전복", "전복", "전복", "jeonbok", True),
+    (r"연어", "연어", "연어", "salmon", True),
+    (r"고등어", "고등어", "고등어", "mackerel", True),
+    (r"대구살|민어", "생선살", "대구|매운탕", "whitefish", True),
+    (r"새우", "새우", "새우|해물", "shrimp", False),
+    (r"홍합|바지락|조개|굴 ", "조개", "조개|해물", "clam", False),
+    (r"닭", "닭고기", "닭|치킨", "chicken", True),
+    (r"L\.*A갈비|소고기|쇠고기|소불고기|안심|양지|등심얇게", "소고기", "소고기|불고기|갈비탕|안심|LA", "beef", True),
+    (r"돼지|돈육|베이컨", "돼지고기", "돼지|제육|수육|갈비찜|돈가스", "pork", True),
+    (r"떡볶이떡|조랭이떡", "떡", "떡", "tteok", False),
+    (r"찹쌀", "찹쌀떡", "떡|경단", "chapssal", True),
+    (r"어묵", "어묵", "어묵", "eomuk", True),
+    (r"순두부|두부", "두부", "두부", "tofu", True),
+    (r"김치", "김치", "김치", "kimchi", True),
+    (r"톳", "톳", "톳", "tot", True),
+    (r"미역|매생이", "미역", "미역", "miyeok", True),
+    (r"자색고구마", "자색고구마", "자색고구마", "purple", True),
+    (r"단호박", "단호박", "호박", "squash", True),
+    (r"(?<!자색)고구마", "고구마", "고구마", "goguma", True),
+    (r"감자(?!전분)", "감자", "감자", "potato", True),
+    (r"고사리", "고사리", "고사리", "gosari", True),
+    (r"콩나물|숙주", "숙주", "숙주", "sprout", False),
+    (r"토마토", "토마토", "토마토", "tomato", True),
+    (r"당근", "당근", "당근", "carrot", True),
+    (r"애호박", "애호박", "애호박", "zucchini", True),
+    (r"오이", "오이", "냉면", "cucumber", True),
+    (r"무\(|무 \d", "무", "무", "radish", True),
+    (r"버섯|양송이", "버섯", "버섯", "mushroom", True),
+    (r"파프리카|피망", "파프리카", "파프리카", "paprika", True),
+    (r"가지\(|가지 \d", "가지", "가지", "eggplant", True),
+    (r"브로[콜컬]리", "브로콜리", "브로콜리", "broccoli", True),
+    (r"시금치|미나리|쑥갓|나물|상추|양상추|새싹|청경채|아스파라거스|바질", "푸른 채소", "샐러드|그린", "greens", True),
+    (r"수박", "수박", "수박", "watermelon", True),
+    (r"복숭아", "복숭아", "복숭아", "peach", True),
+    (r"키위|블루베리|체리", "과일", "과일", "fruit", True),
+    (r"크랜베리", "크랜베리", "크랜베리", "cranberry", False),
+    (r"바나나", "바나나", "바나나", "banana", True),
+    (r"팥", "팥", "팥", "redbean", False),
+    (r"유부", "유부", "유부", "yubu", False),
+    (r"크림치즈|치즈", "치즈", "치즈", "cheese", True),
+    (r"호두|아몬드|땅콩", "견과", "견과", "nuts", True),
+    (r"양파", "양파", "양파", "onion", True),
+    (r"대파|쪽파|파\(|파 \d", "대파", "대파", "scallion", True),
+    (r"생강", "생강", "생강", "ginger", True),
+    (r"당면|스파게티|푸실리|펜네|파스타|라면|국수|생면|메밀면|실곤약", "면", "국수|라면|냉면", "noodle", False),
+    (r"달걀|계란", "달걀", "계란", "egg", False),
+)]
 
 # 현호 님이 만든 알레르기 표. 재료 글자에서 읽는다. (손님이 하는 말, 재료 글자)
 ALLERGENS = {
@@ -178,39 +189,28 @@ def never_eats(text: str) -> set[str]:
             if re.search(rf"(?:{said}){LINK}(?:{ALLERGY}|(?:못|안)\s*먹(?!었|은|을|고|어\s*[봤본]|는(?:대|다고|다는)))", text)}
 
 
-def find_parts(ingredients: str) -> list[tuple]:
-    return [part for part in PARTS if re.search(part[0], ingredients)]
+def find_parts(ingredients: str) -> list[Part]:
+    return [part for part in PARTS if re.search(part.find, ingredients)]
 
 
-def make_look(kind: str, fire: str, tint: str, parts: list[tuple]) -> dict:
-    """재료에서 화면 모양을 만든다. 도마에 올릴 것 둘, 냄비에 넣을 것 셋."""
-    cut = [p for p in parts if p[5]][:2] or [("", "대파", "#84ad5c", "#b9cf86", "ring", True) if tint in ("맑은", "된장", "빨강", "간장", "노릇") else ("", "떡", "#fbf6e6", "#f1e6cc", "tteok", True)]
-    if len(cut) == 1:
-        cut = cut * 2
-    add = (parts + cut)[:3]
-    while len(add) < 3:
-        add.append(add[-1])
-    look = {
-        "cut": [{"rod": [p[2], p[3]], "flat": [1, 1], "bits": [p[2], p[3]], "shape": None if p[4] in ("ring", "blob") else p[4]} for p in cut],
-        "vessel": fire or "pot",
-        "soup": list(TINTS[tint]),
-        "add": [[p[2], p[4]] for p in add],
-        "chunk": [[add[0][2], add[0][4]], [add[1][2], add[1][4]]],
-        "garnish": ["scallion"] if kind == "bowl" and tint in ("맑은", "된장", "빨강") else [],
-        "tint": tint,
-        "noodle": any(p[1] == "면" for p in parts),
-    }
-    if kind == "rice":
-        colors = [p[2] for p in (parts + cut)][:5]
-        while len(colors) < 5:
-            colors += [p[3] for p in (parts + cut)]
-        look["arrange"] = {"rice": "#fff6dc", "parts": colors[:5], "mid": [add[0][2], add[0][3]]}
-        look["soup"] = None
-    return look
+def make_look(name: str, kind: str, fire: str, tint: str, parts: list[Part]) -> dict:
+    """재료에서 화면 모양을 만든다. 도마에 올릴 것 둘(cut), 냄비에 넣을 것 셋(add), 그리고 담는 법(looks.py)."""
+    cut = [p.model for p in parts if p.board][:2] or ["scallion" if tint in ("맑은", "된장", "빨강", "간장", "노릇") else "chapssal"]
+    cut = (cut * 2)[:2]
+    noodle = any(p.name == "면" for p in parts) or bool(re.search("국수|라면|냉면", name))
+    melted = {"면"} if noodle and kind == "plate" else set()   # 접시 면 요리는 면을 따로 담는다
+    if len(parts) > 1 and (kind in ("tart", "cake", "cup", "cookie", "ball") or "찜" in name):
+        melted.add("달걀")                                   # 반죽이나 달걀물로 들어가서 눈에 안 보인다
+    seen = sorted((p for p in parts if p.name not in melted), key=lambda p: not re.search(p.called, name))
+    add = ([p.model for p in seen] + cut)[:3]
+    add += [add[-1]] * (3 - len(add))
+    if tint in ("호박", "팥"):
+        add[2] = add[0]                                      # 죽에는 이름난 재료만 보이게 한다
+    return {"cut": cut, "add": add, "vessel": fire or "pot"} | lay_out(name, kind, fire, tint, TINTS[tint], add, noodle)
 
 
-def make_scenes(kind: str, fire: str, tint: str, method: str, parts: list[tuple]) -> list[str]:
-    names = list(dict.fromkeys(p[1] for p in parts if p[5]))[:2] or ["재료"]
+def make_scenes(kind: str, fire: str, tint: str, method: str, parts: list[Part]) -> list[str]:
+    names = list(dict.fromkeys(p.name for p in parts if p.board))[:2] or ["재료"]
     first = josa(josa(names[0], "과/와") + " " + names[1] if len(names) == 2 else names[0], "을/를") + " 썬다"
     if not fire:
         middle = "차갑게 둔 것을 꺼낸다"
@@ -279,8 +279,7 @@ def load_menu(table: Path = DATA / "menu.txt", recipes: Path = DATA / "recipes.j
         dish = Dish(int(seq), name, kind, FIRES[fire], tint, taste, [w.strip() for w in when.split(",") if w.strip()],
                     doc["dish_name"], doc["method"], doc["ingredients"])
         dish.allergens = sorted(set(allergens_in(doc["ingredients"])) | set((card or {}).get("allergens", [])))
-        dish.look = dict(card["look"]) if card else make_look(kind, dish.fire, tint, parts)
-        dish.look["chunk"] = dish.look["chunk"] or dish.look["add"][:2]
+        dish.look = make_look(name, kind, dish.fire, tint, parts) | (card or {}).get("look", {})
         dish.scenes = card["scenes"] if card else make_scenes(kind, dish.fire, tint, doc["method"], parts)
         if card:
             dish.days, dish.title, dish.lines = list(card.get("days", [])), card.get("title", ""), list(card.get("keeper", []))

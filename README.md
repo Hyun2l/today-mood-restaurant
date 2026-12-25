@@ -81,8 +81,10 @@ flowchart LR
 | `cafe/kitchen.py` | 요리 찾기 |
 | `cafe/check.py`, `cafe/safety.py` | 주인장 말 검사, 위기 말 막기 |
 | `cafe/dishes.py` | 요리표 읽기, 재료에서 그림과 알레르기 만들기 |
+| `cafe/looks.py` | 요리마다 흔히 아는 모습으로 담는 법 |
 | `cafe/llm.py`, `cafe/embed.py`, `cafe/store.py` | 언어 모델, 임베딩, Milvus Lite |
 | `cafe/server.py`, `cafe/static/index.html` | 서버와 화면 |
+| `design/blender/` | 화면에 나오는 3D 모형의 블렌더 원본과 만드는 코드. 음식은 `food/build.sh`로 다시 만듭니다 |
 | `cafe/evaluate.py`, `cafe/data/test_sentences.json` | 추론 전과 뒤를 같은 문장으로 견주기 |
 | `tests/` | 자동 검사 (`python -m pytest tests`) |
 
