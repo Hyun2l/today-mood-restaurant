@@ -852,6 +852,16 @@ def test_everyday_words_are_not_crisis(text):
     assert not safety.is_crisis(text)
 
 
+@pytest.mark.parametrize("read, text", [
+    (safety.is_crisis, "ㅠ" * 26 + " 시험 망했어요"), (safety.is_crisis, "하" * 26), (think_module.plain, "음" * 25 + " 배고파"), (never_eats, "학교때" * 100 + "라 우유를 못 마셔요"),
+])
+def test_long_runs_do_not_freeze_the_shop(read, text):
+    """같은 글자를 길게 누른 말에도 바로 답한다. 규칙에 되풀이가 겹쳐 있으면 한 글자 늘 때마다 두 배로 느려지고, 그동안 서버가 다른 손님에게도 답하지 못한다."""
+    began = time.perf_counter()
+    read(text)
+    assert time.perf_counter() - began < 1
+
+
 def test_allergy_is_remembered(make):
     place = make(listen=[thought(said="우유를 못 먹는다", taste_note="우유 알레르기"), thought()], choose=[])
     first = Visit("a")
