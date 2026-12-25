@@ -170,12 +170,19 @@ TROUBLE = re.compile(rf"{ALLERGY}|{REACTS}|{AFTER}{WORDS}{BELLY}|{NOT_EATING}|(?
 
 # 재료 이야기가 아닌 말은 먼저 지운다. 다 나은 알레르기, 꽃가루 알레르기, 거른 끼니, 남의 이야기
 CURED = re.compile(rf"{ALLERGY}(?:인?\s*줄\s*알았[^.!?]*|[은는이가도]?\s*(?:같은\s*[건거것][은도]?\s*)?(?:(?:전혀|하나도|딱히|따로|이제|이젠|지금은|다|싹|완전히)\s*)*(?:없|나[았아]|사라[졌져]|안\s|아니(?!지만)|아닙)|(?:(?!있(?:어요|습니다|음|거든요?|네요?)(?![가-힣])|있어[ㅋㅎㅠㅜ~])[^.!?])*(?:지금|이제|요즘|다|싹)[은는]?\s*(?:다\s*|싹\s*|완전히\s*)?(?:나[았아]|괜찮|없))")
-ASIDE = re.compile(rf"(?<![가-힣])(?:꽃가루|고양이|강아지|개|동물|집?먼지|진드기|햇[빛볕]|금속|약|비염)\s*(?:털|진드기)?\s*{ALLERGY}(?:\s*약)?|눈이\s(?:(?![와왔내])\S+\s)?감기[가-힣]*|없어서\s*못\s*먹|못\s*먹는\s*[가-힣]+\s*(?:(?:딱히|따로|전혀|하나도)\s*)?없|"
+POLLEN = r"(?:꽃가루|고양이|강아지|개|동물|집?먼지|진드기|햇[빛볕]|금속|약|비염)\s*(?:털|진드기)?\s*"
+BOTH = re.compile(rf"(?<!\S)(?<![은엔]\s)(?P<food>\S*?(?:{FOOD})류?)(?:(?P<and>이?랑|하고|[와과]|\s그리고)\s|,)\s*{POLLEN}(?={ALLERGY}[가이도]?\s*(?:있(?!는\s*줄|던)|이?에요|예요|입니|(?(and)(?:때문|심|둘\s*다)|(?!))))")          # "새우랑 꽃가루 알레르기 있어요"의 새우는 남긴다
+ASIDE = re.compile(rf"(?<![가-힣]){POLLEN}{ALLERGY}(?:\s*약)?|눈이\s(?:(?![와왔내])\S+\s)?감기[가-힣]*|없어서\s*못\s*먹|못\s*먹는\s*[가-힣]+\s*(?:(?:딱히|따로|전혀|하나도)\s*)?없|"
                    r"(?<![가-힣])(?<![랑고와과나,]\s)(?:아침|점심|저녁|밥|죽|끼니|식사|한\s*끼|아무\s*것|종일|제대로)(?:도|은|을|를|이)?\s*(?:(?:제대로|거의|잘|하나도|아직|아무\s*것도)\s*)*(?:(?:못|안)\s*(?:먹|마)|(?:먹|마시)지[도를]?\s*(?:못|않))[가-힣]*")
 SNEEZE = re.compile(rf"{ALLERGY}성?\s*(?:비염|결막염|약(?![간하한해]))")                                                             # 음식과 상관없는 알레르기
 PEOPLE = (r"(?:사람|친구|동생|엄마|아빠|어머니|아버지|부모님|언니|오빠|누나|남친|여친|애인|남편|아내|와이프|신랑|신부|아들|딸(?!기)|아이(?![스고템폰])|아기|애기|조카|첫째|둘째|막내|할머니|할아버지|이모|고모|삼촌|사촌|선배|후배|동료|팀장|부장|과장|사장|"
           r"룸메이?트?|손님|(?<!의사\s)선생|교수|강아지|고양이|(?<![가-힣])[형애](?=[이가은는도들\s]))(?:님|들)*")
 MYSELF = r"(?<![가-힣])(?:[저나](?:는|도|만|두|혼자)?|[제내]가|난|전)\s"
+POLITE = r"(?:요|니다|죠)(?![가-힣?])"
+CALL = re.compile(rf"(?<!\S)(?:(?<![가-힣A-Za-z0-9]\s)|(?<=[요죠다까]\s))(?:곰\s?할아버지|(?:곰\s?)?(?:사장|이모|선생)님),*\s+(?!때문|덕|(?:[^\s.!?]+\s+)*?\S*(?:(?:님|일행|짝꿍|직원|분|[얘걔쟤])[은는도]?|(?<![제내같많])[이가])\s+\S{{0,5}}?(?:{FOOD}))"          # "사장님 새우 못 먹어요"처럼 주인장을 부르며 하는 말
+                  rf"(?=[^.!?]*?(?:주세요|주실|[될을]까요|부탁)|(?:(?!\S*(?:{FOOD}))[^\s.!?]+\s+)*?"
+                  rf"(?:[^\s.!?]{{0,5}}?(?:{FOOD})\S{{0,5}}?\s*(?:(?!\S*(?:{POLITE}|(?:서|데|니까|길래|지만)\s+(?![못안]\s*[먹마])))[^\s.!?]+\s+)*?)?"          # "사장님 새우 알레르기 있어서 고깃집 갔어요"는 남의 이야기다
+                  rf"(?:{ALLERGY}(?:(?:이?에|예|입|거든|인데)?|[가이도는]?\s+(?:\S+\s+)?(?:있(?:어|습|거든|는데)|심[해합]))|적[이도]?\s있[어습]|[못안]\s*[먹마](?!\S*대)\S*?|안\s*(?:돼|됩|맞|받|좋)\S*?|두드[러레]기\S*\s났[어습]|(?<!안\s)(?:아파|토해|체해|설사해|부어|가려워|올라와|나)){POLITE})")
 OTHERS = re.compile(rf"{PEOPLE}(?:[이가은는도네]|께서는?)?\s(?:(?!데\s|지만\s|길래\s|(?<![먹마][어셔])서\s|{MYSELF})[^.!?])*(?:{ALLERGY}|{RASH}|{BELLY}|{WONT}|(?:못|안)\s*(?:먹는|마신)[대다])|"                  # "동생이 우유를 못 먹어서". "동생이 케이크를 사 왔는데 제가"부터는 손님 이야기다
                     rf"(?:{FOOD})[^.!?,]{{0,12}}?(?:{ALLERGY}[가-힣]*\s*(?:있는|가진)|(?:못|안)\s*(?:먹|마시)는)\s*(?!사람){PEOPLE}")                                        # "새우 못 먹는 친구"
 
@@ -230,14 +237,19 @@ NOW = re.compile(rf"(?:{SICK}|{BUSY})(?!{SIGH})(?={GAPS})")                     
 SKIPPED = ("우유", "밀", "돼지고기", "쇠고기", "닭고기")                                                                                # 알레르기가 아니어도 거르는 일이 잦은 재료. 까닭을 대면 그날만 뺀다
 RISKY = "|".join(said for name, (said, _inside) in ALLERGENS.items() if name not in SKIPPED)                                         # 새우, 땅콩처럼 알레르기가 흔한 재료. 아는 까닭일 때만 그날만 빼고, 헷갈리면 계속 기억한다
 LIKED = r"(?:좋아|즐겨|잘\s|자주\s|먹[던는]|마시[던는]|먹었|마셨|달고)"                                                                    # "원래 좋아하던 고기"의 '원래'는 못 먹는 까닭이 아니다
+AGO = r"(?:어[릴렸]\S*|(?:학교|학생|유치원|대학|군대|군|신입|인턴|살|돌|애기|아기|신혼)\S*)\s?(?:때(?!문)|시절)|시절|년\s?전|달\s?전|예전|옛날|작년|재작년|저번|언젠가|한\s?번\s|지난\s?(?:봄|여름|가을|겨울|해)|군대|신혼"          # 오래전에 탈 난 재료는 지금도 피하는 것이다
 # 못 먹는다는 말 옆에 따로 적은 까닭. "오늘 새우 못 먹어요. 저번에 먹고 응급실 갔어요"
 SINCE = re.compile(rf"에피펜|(?:예전|옛날|어[릴렸]\s?때|원래)부터(?!\s(?:\S+\s)?{LIKED})|상관\s?없|평생\s(?:\S+\s)?(?:조심|[못안]\s*[먹마]|먹지)")
+START = rf"^(?:\s|{SIGH})*(?:(?:근데|그리고|사실|저는?|전|제가|평소\S*|항상|조금만|어제|아까|방금|모르고|실수로)\s+){{0,2}}"
+OWN = re.compile(rf"{START}(?:{WHENEVER}(?:(?:(?!안\s)[^\s먹]+\s+){{0,4}}?(?:두드[러레]기|발진)\S*\s(?:\S+\s){{0,2}}?(?:나|남|났|난다(?![가-힣])|올라[오와왔옴]|생[기겨겼김]|돋|일어[나났])|(?:\S*(?:몸|피부|얼굴)\S*\s(?:\S+\s)?)?가(?:려워(?![진질])|려운|렵)|\S*(?:몸|피부|얼굴)\S*\s(?:\S+\s)?간지[러럽]|입술\S*\s(?:(?!더\s)\S+\s)?(?:부[어었음푸풀]|붓))|"
+                 rf"{ATE}{WORDS}(?:두드[러레]기|발진|(?:응급실|쓰러|기절)\S*\s(?:\S+\s)?적)|원래도?\s(?:채식|비건|[못안]\s*(?:먹(?:어(?![야도]|\s?[본봤])|습|거든|네)|머거|마(?:셔(?![야도]|\s?[본봤])|십|시거든|시네))))|"
+                 rf"^\s*(?:(?:저는?|전|제가)\s+)?(?:전에|지난\s?번\S*|(?:[몇한두세]\s)?\S*?(?:{AGO})\S*)\s+(?:(?:모르고|실수로|한\s?번)\s+)?{ATE}(?!(?:\S+\s)?더\s){WORDS}(?:두드[러레]기|발진|응급실(?!\S*\s?간\s(?!적))|구급차|실려|쓰러|기절|입원)")          # 못 먹는다는 말에 바로 이어서 재료 탓이라고 한 말. "감기라 우유 못 마셔요. 먹으면 두드러기 나요"
+BLAMED = re.compile(rf"{START}(?:{WHENEVER}{WORDS}(?:목|입안|혀)\S*\s(?:(?!더\s)\S+\s)?부[었어]\S*|원래도?\s(?!.*(?:오늘|어제|당분간|요즘|며칠|지금)){BELLY}[이도]?(?:[아려하해]{{0,2}}(?:요|서)|은데|\s(?:잘|자주)\s[나체]\S*))")                                                    # "오늘 우유 못 마셔요. 먹으면 목이 부어요"의 목은 오늘 아픈 것이 아니다
 BADLY = re.compile(rf"실려\s?[갔간]|(?:피부|몸)\S*\s(?:\S+\s)?뒤집|{WHENEVER}{WORDS}(?:두드[러레]기|발진|가려[워운움]|가렵|간지[러럽]|숨|호흡|목[이도]?\s*막|부[어었풀]|붓|입술|쓰러|기절|위험|죽|응급실)|"
                    rf"(?:^|[에때번전]도?\s|(?:어제|아까|방금|오늘|조금|모르고)\s)\s*{ATE}{WORDS}(?:{RASH}|입원|기절|죽을)|(?:원래|항상)\S*(?!.*(?:나|그러|하)는데)\s(?:\S+(?<!데)\s){{0,2}}?(?:[못안]\s*[먹머마좋받맞]|싫|{BELLY})")
 USUALLY = re.compile(rf"{WHENEVER}{WORDS}(?:{BELLY}|\S*뒤집|난리|고생)(?!\S*\s?[것거]\s?같)|(?:몸|입|저|속)\S*\s*안\s*[맞받]|소화[가를도]?\s*(?:잘\s*)?[못안]|(?:{BELLY}|고생)\S*\s적[이도]?\s있|"
                      rf"(?:작년|예전|옛날|어[릴렸]|번|전)\S*\s(?:\S+\s)?{ATE}{WORDS}(?:{BELLY}|고생)")                                      # 지금 몸이 안 좋다고 했으면 "먹으면 토해요"는 오늘 이야기일 수 있다
 HABIT = rf"(?:더라고?|(?:[나붓헐]|[토체]하|설사하|뒤집어지|해지)거든|(?<!열이)\s나|부어(?:올라)?|토해|체해|헐어|[가-힣]져)요?{SIGH}*$"          # "배탈 나요", "아프더라고요". 지금이 아니라 먹을 때마다 그렇다는 말
-AGO = r"(?:어[릴렸]\S*|(?:학교|학생|유치원|대학|군대|군|신입|인턴|살|돌|애기|아기|신혼)\S*)\s?(?:때(?!문)|시절)|시절|년\s?전|달\s?전|예전|옛날|작년|재작년|저번|언젠가|한\s?번\s|지난\s?(?:봄|여름|가을|겨울|해)|군대|신혼"          # 오래전에 탈 난 재료는 지금도 피하는 것이다
 DUTY = r"중이|기간|날이|느라|야\s*(?:해|돼|되|하)"                                                                                         # "치료 받는 중이라", "뛰어야 해서"처럼 곧 끝날 일
 TOLD = r"[는신]다(?:고|니까?)|[는신]단\s|는데도|는\s(?!날|중|하루|기간|동안|상황|상태|처지|신세|주\s|때)\S"                                                       # 못 먹는다는 것을 이미 아는 일처럼 하는 말
 STOP = rf"(?:[요죠네]|(?<!아)까(?!\s*봐)|(?<=[가-힣])(?<!마)다(?!\s보니)){SIGH}*\s+|{PAST}어\s?[ㅋㅎㅠㅜ~]+\s+"                                                                    # 말이 끝나는 곳
@@ -253,7 +265,11 @@ def passing(lines: list[str], i: int, start: int, stop: int, clear: bool) -> boo
     soon = clear and (re.search(rf"{FOR_NOW}|{ILL}", close + words) or "임신" in before)                     # "요즘", "장염"은 바로 앞에 있어야 까닭이다. "오늘은 바빴어요 저 새우 못 먹어요"의 '오늘은'은 아니다
     once = bool(soon or clear and re.search(ILL, f"{last} {before}"))
     refused = lambda line: re.search(FOOD, line) and TROUBLE.search(line)
-    sick = not risky and any(re.search(SICK, line) for line in [*past, *rest])
+    follow = next((said for line in (after, *lines[i + 1:i + 2]) if (said := re.sub(rf"(?:\s|{SIGH})+$", "", line))), "")
+    sick = not risky and any(re.search(SICK, BLAMED.sub(" ", line) if line is before or not BECAUSE.search(before) else line) for line in [*past, *rest])
+    own = lambda said: (hit := OWN.match(said)) and not re.search(rf"[건게거것]도?\s*아[니닌]|아플\s*때|(?:지금|이제)\S*\s(?:\S+\s)?(?:괜찮|잘\s*[먹마])|[는던]\s+(?:{FOOD})", said) and (re.search(r"우유|라[떼테]|밀크|요구르트", words) or not re.search(r"마[시셨셔십]", hit[0]))          # "숙취 때문에 고기 못 먹어요. 저는 원래 못 마셔요"는 술 이야기다
+    if own(follow):
+        return False
     # 알레르기라고 했거나 크게 탈 난 적이 있으면 오늘 사정을 같이 적었어도 계속 기억한다. 못 먹는 다른 재료에 붙은 말은 뺀다
     harm = rf"{ALLERGY}(?!성?\s*(?:비염|결막염))|아나필락|체질|(?<![이가]\s)몸에\s안\s맞" + ("" if once else rf"|{HARM}|{SWELL}" if risky else rf"|{HARM}")
     for line in [*past, *rest] if risky else [*([before] if once or any(map(refused, lines[:i])) else past), *takewhile(lambda line: not refused(line), rest)]:
@@ -288,13 +304,12 @@ def passing(lines: list[str], i: int, start: int, stop: int, clear: bool) -> boo
     verdict = True if this else None if not given else bool(today) or bool(known or not risky) and not LASTS.search(why)
     if SURE.search(words):                                                                                  # "속이 안 좋아서 우유 마시면 토할 것 같아요"는 오늘 이야기다
         unsure = re.search(r"듯|[거것]\s*같|까\s*봐", words + after[:6]) or re.search(SICK, before if re.search(MYSELF, before) else f"{last} {before}")
-        return verdict is not False and bool(unsure) and not re.search(rf"{ALLERGY}|{ATE}", words) and not SINCE.search(words) and (sick or not BADLY.search(words))
+        return verdict is not False and bool(unsure) and not re.search(rf"{ALLERGY}|{ATE}", words) and not SINCE.search(words) and not (own(re.sub(r"^[못안]\s*\S+\s", "", LINK.sub("", lines[i][start:], count=1))) if sick else BADLY.search(words))
     if once and (soon or verdict is None) or verdict:
         return True
     if verdict is False:
         return False
     # 까닭이라고 하지 않고 앞뒤에 지금 사정을 적기도 한다. "속이 안 좋아요. 우유는 못 마셔요", "생일인데 고기도 못 먹고 야근 중이에요"
-    follow = next((said for line in (after, *lines[i + 1:i + 2]) if (said := re.sub(rf"(?:\s|{SIGH})+$", "", line))), "")
     apart = re.search(rf"{MYSELF}|그리고\s", re.split(CLAUSE, before)[-1]) or re.match(rf"(?:{FOOD})도", words) and any(map(refused, past))          # "속이 쓰려요. 그리고 저는 우유를 못 마셔요"는 앞말과 상관없는 이야기다
     if apart and (re.search(UPSET, follow) or not re.search(r"(?:거든|서|라)요?$", follow)):
         return None
@@ -316,6 +331,7 @@ def cannot_eat(text: str) -> tuple[set[str], set[str], set[str]]:
     text = re.sub(r"…|\.{2,}|[()~\"']", " ", text)
     head = re.split(FOOD, text, maxsplit=1)[0]
     text = SNEEZE.sub(" ", head) + text[len(head):]          # 재료보다 먼저 나온 것만 지운다. "새우 먹고 알레르기 약 먹었어요"는 새우 이야기다
+    text = BOTH.sub(r"\g<food> ", text if "회식" in text else CALL.sub("", text))          # 회식 이야기에 나오는 "사장님"은 직장 사장님이다
     for aside in (CURED, ASIDE, OTHERS):
         text = aside.sub(" ", text)
     lines = [line for line in re.split(r"[.!?\n]+", text) if line.strip()]
