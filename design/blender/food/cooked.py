@@ -13,7 +13,7 @@ from tools import CREAM, DIM, GREEN, LEAF, LIME, ROUGH, TAU, bake, ball, blob, b
 
 start()
 SOFT = dict(dish_saealsim=.001, dish_joraengi=.001, dish_tteokred=.001, dish_ganache=.001, dish_pool=.001, dish_mussel=.001, dish_eggroll=.0015, dish_gimbab=.001, dish_club=.0015, dish_tira=.0015, dish_melonball=.001, dish_sundubu=.006, dish_souffle=.007,
-            dish_stewbeef=.007, dish_rib=.006, dish_ribglaze=.006, dish_drum=.004, dish_hamburg=.005, dish_katsu=.006, dish_gamjajeon=.005, dish_gosarijeon=.006, dish_pizzabase=.004, dish_spicychicken=.008, dish_tteokstick=.001, dish_strawberry=.001)
+            dish_stewbeef=.007, dish_rib=.006, dish_ribglaze=.006, dish_drum=.004, dish_hamburg=.005, dish_katsu=.006, dish_gamjajeon=.005, dish_gosarijeon=.006, dish_pizzabase=.004, dish_spicychicken=.008, dish_flourchicken=.006, dish_friedchicken=.010, dish_tteokstick=.001, dish_strawberry=.001)
 ROUGH.update(SOFT)
 DIM.update({f"dish_{n}": .55 for n in ("juk", "saealsim", "joraengi", "sundubu", "sujebi", "souffle", "gimbab", "club", "cabbage", "tira", "friedrice", "friedegg", "kal", "ramen", "eggroll", "shred", "foam", "pool", "breast")})
 
@@ -75,6 +75,17 @@ def meats():
             r = sqrt(1 - y * y)
             c = [CREAM, "#fff6dc", "#e8b878"][i % 3]
             pip(p, c, .08 * r * cos(i * 2.4 + k), .061 * y, .068 * r * sin(i * 2.4 + k), .0115 if i % 3 < 2 else .013, .0055 if i % 3 < 2 else .009, (0, 50 * i, 0))
+    # 닭강정이 되기 전: 가루를 묻힌 것과 튀긴 것. 셋이 같은 덩어리라서 조리하는 동안 빛깔만 바뀐다
+    for k in (0, 1):
+        lump = lambda t, w, k=k: 1 + .09 * sin(w * TAU * 3 + t * 7 + k) + .06 * sin(w * TAU * 5 - t * 11)  # noqa: E731
+        bump = lambda t, w, n, k=k: grain(cos(w * TAU) * n, t * n * 1.6, sin(w * TAU) * n + k * 4)  # noqa: E731
+        blob(f"dish_flourchicken_{k}", .076, .056, .064, lambda t, w: mix(mix("#fffaf0", "#f2dcc0", .2 + 1.1 * bump(t, w, 3)), "#eeb9a0", max(0, 1.6 * bump(t, w, 2) - .55)), wob=lump, seg=26, n=15)
+        p = f"dish_friedchicken_{k}"
+        blob(p, .078, .058, .066, lambda t, w: mix(mix("#f6bc58", "#c8782c", .1 + 1.3 * bump(t, w, 3)), "#8f4c1c", max(0, 1.5 * bump(t, w, 5) - .6)), wob=lump, seg=26, n=15)
+        for i in range(26):                                  # 튀김옷 부스러기
+            y = .95 - .068 * i
+            r = sqrt(max(0, 1 - y * y))
+            ball(p, ["#ffd98a", "#eba845", "#d08a38"][i % 3], .078 * r * cos(i * 2.4 + k), .058 * y, .066 * r * sin(i * 2.4 + k), .013 + .004 * sin(i * 3), .010, .012, seg=6)
     # 삶은 돼지고기 한 장: 껍질, 비계, 살코기 켜
     for k in (0, 1):
         cloth(f"dish_suyuk_{k}", lambda u, v, k=k: ((u - .5) * (.20 - .02 * v), .016 + .004 * sin(u * 7 + k), (v - .5) * .19), lambda u, v, k=k: shade([(0, "#a8663e"), (.05, "#c98a5a"), (.09, "#fff4e0"), (.27, "#fff0d6"), (.33, "#c48c6c"), (.5, "#b0765a"), (.56, "#fbe4c8"), (.64, "#fbe4c8"), (.7, "#bb8062"), (1, "#9c6248")], v + .025 * sin(u * 9 + k * 2) + .05 * grain(u * 6, v * 6, k)), 14, 26, .026)

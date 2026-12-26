@@ -145,6 +145,8 @@ def make_handler(place: Restaurant):
             try:
                 if url.path in ("/", "/index.html"):
                     self.send(200, (STATIC / "index.html").read_bytes(), "text/html; charset=utf-8")
+                elif url.path == "/cooking.js":                                      # 조리 동작
+                    self.send(200, (STATIC / "cooking.js").read_bytes(), FILES["vendor"][".js"])
                 elif (found := re.fullmatch(r"/(vendor|models)/[\w-][\w.-]*(\.\w+)", url.path)) and found[2] in FILES[found[1]] and (STATIC / url.path[1:]).is_file():
                     cache = "max-age=86400" if found[1] == "vendor" else "no-store"      # 모델은 고치면 바로 보여야 한다
                     self.send(200, (STATIC / url.path[1:]).read_bytes(), FILES[found[1]][found[2]], cache)

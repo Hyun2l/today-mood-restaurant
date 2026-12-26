@@ -1,7 +1,7 @@
 """요리 자료. data/menu.txt(사람이 고치는 표)와 식약처 레시피를 합친다.
 
 재료 글자에서 알레르기와 화면에 그릴 모양을 저절로 만든다. 그래서 요리를 더하려면 표에 한 줄만 적으면 된다.
-요리마다 흔히 아는 모습으로 담는 법은 looks.py에 있고, 거기 없는 요리는 재료로 만든다.
+요리마다 흔히 아는 모습으로 담는 법은 looks.py에, 레시피의 조리 순서는 steps.py에 있고, 거기 없는 요리는 재료로 만든다.
 더 다듬고 싶은 요리는 cards/에 카드를 쓴다. 카드에 적은 손님 말, 장면, 모양, 이름, 한마디가 먼저다.
 """
 
@@ -15,6 +15,7 @@ from typing import NamedTuple
 
 from config import DATA, ROOT
 from looks import lay_out
+from steps import steps
 from words import josa
 
 # 요리표의 그릇 이름 -> 화면이 쓰는 이름
@@ -154,8 +155,8 @@ class Dish:
 
     @property
     def path(self) -> list[str]:
-        """어떤 요리 장면을 보여 줄까. 불을 쓰지 않는 요리는 끓이는 장면을 건너뛴다."""
-        return ["k1", "k2", "k3"] if self.fire else ["k1", "k3"]
+        """화면이 차례로 보여 줄 조리 장면. 레시피의 순서대로이고(steps.py) 요리마다 둘에서 넷이다."""
+        return [f"k{i}" for i in range(1, len(self.look["acts"]) + 1)]
 
 
 def allergens_in(ingredients: str) -> list[str]:
@@ -223,27 +224,20 @@ def make_look(name: str, kind: str, fire: str, tint: str, parts: list[Part]) -> 
     return {"cut": cut, "add": add, "vessel": fire or "pot", "tool": eaten_with(name, kind)} | lay_out(name, kind, fire, tint, TINTS[tint], add, noodle)
 
 
-def make_scenes(kind: str, fire: str, tint: str, method: str, parts: list[Part]) -> list[str]:
-    names = list(dict.fromkeys(p.name for p in parts if p.board))[:2] or ["재료"]
-    first = josa(josa(names[0], "과/와") + " " + names[1] if len(names) == 2 else names[0], "을/를") + " 썬다"
-    if not fire:
-        middle = "차갑게 둔 것을 꺼낸다"
-    elif method == "튀기기":
-        middle = "바삭하게 튀겨 낸다"
-    elif method == "굽기":
-        middle = "앞뒤로 노릇하게 굽는다"
-    elif fire == "pan":
-        middle = "센 불에 달달 볶는다"
-    elif tint in ("크림", "호박", "팥"):
-        middle = "약한 불에서 천천히 젓는다"
-    else:
-        middle = "보글보글 끓인다"
-    last = {
-        "rice": "밥 위에 가지런히 올린다", "bowl": "그릇에 넉넉히 담는다", "cup": "컵에 따른다", "glass": "유리잔에 담는다", "fry": "접시에 수북이 담는다",
-        "jeon": "접시에 조심조심 옮긴다", "roll": "나란히 줄을 세운다", "onigiri": "세모나게 뭉친다", "bread": "차곡차곡 쌓는다", "cookie": "접시에 하나씩 놓는다",
-        "ball": "동글동글 빚는다", "cake": "접시에 한 조각 올린다", "tart": "위에 하나씩 올린다", "ice": "소복하게 쌓아 올린다", "leaf": "큰 그릇에 버무린다",
-    }.get(kind, "접시에 담는다")
-    return [first, middle, last]
+PART_NAMES = {part.model: part.name for part in PARTS} | {"zucchini_s": "애호박", "carrot_s": "당근"}
+SERVED = {                                                   # 마지막 장면의 자막. 나머지는 '접시에 담는다'
+    "rice": "밥 위에 가지런히 올린다", "bowl": "그릇에 넉넉히 담는다", "cup": "컵에 따른다", "glass": "유리잔에 담는다", "fry": "접시에 수북이 담는다",
+    "jeon": "접시에 조심조심 옮긴다", "roll": "나란히 줄을 세운다", "onigiri": "나란히 올린다", "bread": "차곡차곡 쌓는다", "cookie": "접시에 하나씩 놓는다",
+    "ball": "접시에 소복하게 쌓는다", "cake": "접시에 한 조각 올린다", "tart": "위에 하나씩 올린다", "ice": "소복하게 쌓아 올린다", "leaf": "큰 그릇에 옮겨 담는다",
+}
+
+
+def make_scenes(kind: str, cut: list[str], acts: list[dict]) -> list[str]:
+    """장면마다 보여 줄 자막. ' / ' 뒤는 장면 중간에 바뀌는 말이다."""
+    names = list(dict.fromkeys(PART_NAMES[model] for model in cut)) or ["재료"]
+    first = josa(josa(names[0], "과/와") + " " + names[1] if len(names) == 2 else names[0], "을/를") + (" 채 썬다" if any(model.endswith("_s") for model in cut) else " 썬다")
+    said = {"cut": lambda a: f"{first} / {a['flour']}" if a.get("flour") else first, "plate": lambda a: a["say"] or SERVED.get(kind, "접시에 담는다")}
+    return [said[a["do"]](a) if a["do"] in said else a["say"] for a in acts]
 
 
 def load_days(numbers: dict[str, int], path: Path = DATA / "days.txt") -> dict[int, list[str]]:
@@ -294,7 +288,13 @@ def load_menu(table: Path = DATA / "menu.txt", recipes: Path = DATA / "recipes.j
                     doc["dish_name"], doc["method"], doc["ingredients"])
         dish.allergens = sorted(set(allergens_in(doc["ingredients"])) | set((card or {}).get("allergens", [])))
         dish.look = make_look(name, kind, dish.fire, tint, parts) | (card or {}).get("look", {})
-        dish.scenes = card["scenes"] if card else make_scenes(kind, dish.fire, tint, doc["method"], parts)
+        cut, acts = steps(name, kind, dish.fire, dish.look)
+        dish.scenes = make_scenes(kind, cut, acts)
+        if card:                                             # 카드에 적은 손질과 담기 글을 먼저 쓴다. 조리 장면이 하나면 가운데 글도
+            first, middle, last = card["scenes"]
+            dish.scenes = [first, *([middle] if len(acts) == 3 else dish.scenes[1:-1]), last]
+        dish.look = {k: v for k, v in dish.look.items() if k not in ("add", "pot", "pan")} | {                 # 셋은 조리 순서를 정할 때만 쓴다
+            "cut": (cut * 2)[:2], "hot": bool(dish.fire), "acts": [{k: v for k, v in a.items() if k != "say"} for a in acts]}
         if card:
             dish.days, dish.title, dish.lines = list(card.get("days", [])), card.get("title", ""), list(card.get("keeper", []))
         menu[dish.id] = dish

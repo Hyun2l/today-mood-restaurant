@@ -12,6 +12,7 @@ import config
 import demo
 import dishes
 import looks
+import steps
 import store as store_module
 import think as think_module
 from check import heard_problem, politely, problem, tidy
@@ -53,9 +54,31 @@ def test_menu_is_complete():
     menu = load_menu()
     assert len(menu) >= 50
     for dish in menu.values():
-        assert len(dish.scenes) == 3 and dish.when and dish.path[0] == "k1"
-        assert len(dish.look["add"]) == 3 and len(dish.look["cut"]) == 2 and len(dish.look["pot"]) == 3
+        acts = dish.look["acts"]
+        assert dish.when and all(dish.scenes) and 2 <= len(acts) <= 4 and len(dish.scenes) == len(acts) == len(dish.path), dish.name
+        assert acts[-1]["do"] == "plate" and {act["do"] for act in acts} <= set(steps.NAMES), dish.name
+        assert (len(dish.look["cut"]) == 2) == (acts[0]["do"] == "cut"), dish.name
         assert dish.look["soup"] or dish.look["vessel"] == "pan"                    # 냄비에는 늘 국물이 있다
+
+
+def test_cooking_follows_the_recipe():
+    menu = {dish.name: [act["do"] for act in dish.look["acts"]] for dish in load_menu().values()}
+    assert set(menu) == set(steps.STEPS)                                            # 요리를 더하면 조리 순서도 적는다
+    assert set(steps.FLOURED) | set(steps.POURED) | set(steps.PLATED) <= set(menu)
+    for name, order in {"닭강정": "cut fry stir plate", "김치찌개": "cut stir boil plate", "제육볶음": "cut mix stir plate", "감자전": "cut blend grill plate", "치즈케이크": "cut mix bake plate",
+                        "참치김밥": "cut stir roll plate", "고구마경단": "cut steam shape plate", "팥죽": "shape boil plate", "복숭아화채": "cut plate"}.items():
+        assert menu[name] == order.split(), name
+    for name, order in menu.items():                                                # 튀긴 것을 옮겨 붓는 장면 앞에는 튀기는 장면이 있다
+        acts = next(dish for dish in load_menu().values() if dish.name == name).look["acts"] if "fry" in order else []
+        for before, act in zip(acts, acts[1:]):
+            assert before["do"] == "fry" or not any(food.startswith("tray") for food in act.get("add", [])), name
+
+
+def cooked_pieces(acts: list[dict]) -> set[str]:
+    """조리 장면에 나오는 모형 이름. 'beef~#aabbcc/.5*1.2>stewbeef@4' -> beef, stewbeef"""
+    said = [food for act in acts for food in [*act.get("add", []), *(act.get("has") or []), act.get("food") or "", *(row[0] for row in act.get("on") or [])]]
+    names = {re.match(r"[a-z_]*", part)[0] for food in said if food[:1] != "#" for part in food.split(">")}
+    return names - {"", "tray"}
 
 
 def food_pieces() -> set[str]:
@@ -65,15 +88,17 @@ def food_pieces() -> set[str]:
 
 def test_every_piece_of_food_has_a_model():
     pieces = food_pieces()
-    shown = {dish.name: dish.look for dish in load_menu().values()}
+    shown = {dish.name: (dish.look, dish.look["cut"], dish.look["acts"]) for dish in load_menu().values()}
     for kind in dishes.KINDS.values():                                              # 표에 한 줄만 적은 새 요리도 그릴 수 있어야 한다
         for fire in dishes.FIRES.values():
             for tint in dishes.TINTS:
-                shown[f"새 요리 {kind} {fire} {tint}"] = dishes.make_look("새 요리", kind, fire, tint, dishes.find_parts("소고기, 당근, 양파"))
-    for name, look in shown.items():
-        wanted = look["add"] + look["pot"] + [row[0] for row in look["lay"] + (look["pan"] or [])] + list(look["skin"] or [])[:1]
+                look = dishes.make_look("새 요리", kind, fire, tint, dishes.find_parts("소고기, 당근, 양파"))
+                shown[f"새 요리 {kind} {fire} {tint}"] = (look, *steps.steps("새 요리", kind, fire, look))
+                assert all(dishes.make_scenes(kind, *shown[f"새 요리 {kind} {fire} {tint}"][1:]))
+    for name, (look, cut, acts) in shown.items():
+        wanted = cooked_pieces(acts) | {row[0] for row in look["lay"]} | set(list(look["skin"] or [])[:1])
         missing = {n for n in wanted if n and n[0] != "#" and f"{n}_0" not in pieces}
-        missing |= {n for n in look["cut"] if f"{n.removesuffix('_s')}_w" not in pieces}      # 도마에는 통째로 올라간다
+        missing |= {n for n in cut if f"{n.removesuffix('_s')}_w" not in pieces}      # 도마에는 통째로 올라간다
         assert not missing, (name, missing)
         assert look["lay"] and all(len(row) == 10 for row in look["lay"]), name
 
@@ -349,7 +374,7 @@ def test_every_dish_has_a_thought_before_the_first_bite():
     for dish in menu.values():
         sight = dish["sight"]
         assert dish["name"] in sight and sight.endswith("..") and len(sight) <= 40, sight
-        assert ("김이 난다" in sight) == ("k2" in dish["path"]), sight
+        assert ("김이 난다" in sight) == dish["look"]["hot"], sight
         assert not ("차갑" in dish["bite"] and ("따뜻" in sight or "뜨거" in sight)), sight
 
 
@@ -508,8 +533,8 @@ def test_server_speaks_json(make):
     assert "https://cdn" not in page                                                # 인터넷이 없어도 화면이 뜬다
     for name in ("three.module.min.js", "Galmuri11.woff2"):
         assert name in page and len(urllib.request.urlopen(root + "/vendor/" + name).read()) > 100_000
-    for name in ("GLTFLoader.js", "BufferGeometryUtils.js"):                         # 블렌더 모델을 읽는 것
-        assert urllib.request.urlopen(root + "/vendor/" + name).headers["Content-Type"].startswith("text/javascript")
+    for name in ("vendor/GLTFLoader.js", "vendor/BufferGeometryUtils.js", "cooking.js"):   # 블렌더 모델을 읽는 것, 조리 동작
+        assert urllib.request.urlopen(root + "/" + name).headers["Content-Type"].startswith("text/javascript")
     models = re.findall(r"await (?:glb\(|loose\(\w+,)'(\w+)'", page) + re.findall(r"models/(\w+)\.glb", page)
     assert "food" in models and "glb(LOOK," in page
     for name in models + [f"guest_{n}" for n in range(1, 9)]:                 # 화면이 부르는 모델은 모두 있어야 한다
