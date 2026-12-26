@@ -83,6 +83,7 @@ flowchart LR
 | `cafe/dishes.py` | 요리표 읽기, 재료에서 그림과 알레르기 만들기 |
 | `cafe/looks.py` | 요리마다 흔히 아는 모습으로 담는 법 |
 | `cafe/steps.py` | 요리마다 레시피의 조리 순서 |
+| `cafe/recipe.py`, `cafe/data/shots.txt` | 영수증 뒷면의 레시피. 재료 글을 나누고, 조리 순서마다 넣을 조리 장면을 고릅니다 |
 | `cafe/llm.py`, `cafe/embed.py`, `cafe/store.py` | 언어 모델, 임베딩, Milvus Lite |
 | `cafe/server.py`, `cafe/static/index.html` | 서버와 화면 |
 | `cafe/static/cooking.js` | 조리 동작 아홉 가지 |

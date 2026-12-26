@@ -21,6 +21,7 @@ from embed import Embedder
 from fakes import FakeEmbedder, FakeLLM
 from keeper import ASK_LINE, PLAIN_LINES, SERVES, Visit
 from llm import LLM, LLMError, fit, pick_json
+from recipe import goods, load_shots
 from server import Restaurant, make_handler
 from think import name_day
 from words import ago, day_of, honored, josa, past_stem
@@ -237,6 +238,15 @@ def test_demo_guest_is_built_once_even_when_asked_twice_at_once(make):
     askers = [threading.Thread(target=place.receipts, args=(demo.GUEST,)) for _ in range(4)]
     [t.start() for t in askers], [t.join() for t in askers]
     assert len(place.memory.visits(demo.GUEST)) == len(demo.VISITS)
+
+
+def test_thrown_away_receipts_of_the_demo_guest_stay_away(make):
+    place = make()
+    for left in range(len(demo.VISITS) - 1, -1, -1):                       # 가장 오래된 것부터 끝까지 지운다
+        place.forget(demo.GUEST, {"id": place.receipts(demo.GUEST)["receipts"][-1]["id"]})
+        assert len(place.receipts(demo.GUEST)["receipts"]) == left
+    place.forget(demo.GUEST, {"all": True})                                # '처음으로'
+    assert len(place.receipts(demo.GUEST)["receipts"]) == len(demo.VISITS)
 
 
 def test_forgetting_removes_the_vector(make):
@@ -543,6 +553,10 @@ def test_server_speaks_json(make):
     for bad in ("/vendor/../server.py", "/vendor/three-LICENSE.txt", "/vendor/%2e%2e/index.html", "/models/../server.py", "/models/none.glb"):
         with pytest.raises(urllib.error.HTTPError):
             urllib.request.urlopen(root + bad)
+    back = json.loads(urllib.request.urlopen(root + "/api/recipe?dish=673").read())
+    assert back["name"] == "닭죽" and back["goods"][0]["items"][0] == ["찬밥", "60g"] and back["steps"][2]["shots"] == [[2, 1]]
+    with pytest.raises(urllib.error.HTTPError):
+        urllib.request.urlopen(root + "/api/recipe?dish=1")
     seat = post("/api/enter")[1]["visit"]
     menu = post("/api/order", visit=seat, text="비를 맞았다")[1]
     assert post("/api/remark", visit=seat, dish=1)[0] == 400                       # 내놓지 않은 요리
@@ -555,6 +569,36 @@ def test_server_speaks_json(make):
     assert post("/api/enter", kind="text/plain")[0] == 400
     assert post("/api/enter", guest='x" or 1==1')[0] == 400
     server.shutdown()
+
+
+# ---------- 영수증 뒷면의 레시피 ----------
+def test_recipe_says_what_the_ministry_wrote():
+    raw = {doc["rcp_seq"]: doc for doc in json.loads((dishes.DATA / "recipes.json").read_text(encoding="utf-8"))}
+    letters = lambda text: re.sub(r"소스소개|재료|[^가-힣0-9]", "", text)          # 구역 이름과 기호만 빼고 견준다
+    for dish in load_menu().values():
+        said = "".join(group["head"] + "".join(map("".join, group["items"])) for group in dish.recipe["goods"])
+        assert sorted(letters(said)) == sorted(letters(raw[dish.id]["ingredients"])), dish.name
+        assert [step["text"] for step in dish.recipe["steps"]] == raw[dish.id]["steps"], dish.name
+
+
+def test_goods_are_cut_into_names_and_amounts():
+    assert goods("재료 닭고기(가슴살, 30g), 물 1컵 양념장 간장(5g)") == [
+        {"head": "", "items": [["닭고기(가슴살)", "30g"], ["물", "1컵"]]}, {"head": "양념장", "items": [["간장", "5g"]]}]
+
+
+def test_stills_point_at_scenes_that_exist():
+    menu, shots = {dish.name: dish for dish in load_menu().values()}, load_shots()
+    assert shots and set(shots) <= set(menu)                             # 적지 않은 요리는 글만 나온다
+    for name, lines in shots.items():
+        acts = menu[name].look["acts"]
+        for line, picks in lines.items():
+            assert 1 <= line <= len(menu[name].recipe["steps"]), name
+            for scene, moment in picks:
+                assert 1 <= scene <= len(acts), name
+                act = acts[scene - 1]
+                most = {"cut": 2, "plate": 2, "grill": 2, "fry": 2, "bake": 3, "steam": 3, "shape": 1, "pin": 2, "roll": 2}.get(
+                    act["do"], bool(act.get("jug")) + len(act.get("add") or []) + 1 + bool(act.get("top")))
+                assert 1 <= moment <= most, f"{name} {line}={scene}-{moment}"
 
 
 # ---------- 손님 말 그대로 ----------

@@ -152,6 +152,9 @@ def make_handler(place: Restaurant):
                     self.send(200, (STATIC / url.path[1:]).read_bytes(), FILES[found[1]][found[2]], cache)
                 elif url.path == "/api/meta":
                     self.reply({"ai": place.settings.model if place.keeper.llm else "", "dishes": [d.public() for d in place.menu.values()]})
+                elif url.path == "/api/recipe":                                      # 영수증 뒷면
+                    dish = place.menu.get(int(parse_qs(url.query).get("dish", ["0"])[0]))
+                    self.reply(dish.recipe if dish else {"error": "없는 요리"}, 200 if dish else 404)
                 elif url.path == "/api/receipts":
                     self.reply(place.receipts(self.guest_name(parse_qs(url.query).get("guest", [""])[0])))
                 else:

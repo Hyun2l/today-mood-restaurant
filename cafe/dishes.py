@@ -2,6 +2,7 @@
 
 재료 글자에서 알레르기와 화면에 그릴 모양을 저절로 만든다. 그래서 요리를 더하려면 표에 한 줄만 적으면 된다.
 요리마다 흔히 아는 모습으로 담는 법은 looks.py에, 레시피의 조리 순서는 steps.py에 있고, 거기 없는 요리는 재료로 만든다.
+영수증 뒷면의 레시피는 recipe.py가 만들고, 거기 넣을 조리 장면은 data/shots.txt에 있다.
 더 다듬고 싶은 요리는 cards/에 카드를 쓴다. 카드에 적은 손님 말, 장면, 모양, 이름, 한마디가 먼저다.
 """
 
@@ -15,6 +16,7 @@ from typing import NamedTuple
 
 from config import DATA, ROOT
 from looks import lay_out
+from recipe import goods, load_shots
 from steps import steps
 from words import josa
 
@@ -140,6 +142,7 @@ class Dish:
     look: dict = field(default_factory=dict)
     title: str = ""                                          # 카드에 적은 이름과 한마디. AI가 없을 때 쓴다
     lines: list[str] = field(default_factory=list)
+    recipe: dict = field(default_factory=dict)               # 영수증 뒷면. 식약처 이름, 재료, 조리 순서와 순서마다 넣을 장면
 
     def public(self) -> dict:
         return {"id": self.id, "name": self.name, "kind": self.kind, "scenes": self.scenes, "look": self.look,
@@ -265,7 +268,7 @@ def load_cards(folder: Path = ROOT / "cards") -> dict[int, dict]:
 
 def load_menu(table: Path = DATA / "menu.txt", recipes: Path = DATA / "recipes.json") -> dict[int, Dish]:
     source = {item["rcp_seq"]: item for item in json.loads(recipes.read_text(encoding="utf-8"))}
-    cards = load_cards()
+    cards, shots = load_cards(), load_shots()
     menu: dict[int, Dish] = {}
     for number, raw in enumerate(table.read_text(encoding="utf-8").splitlines(), 1):
         line = raw.strip()
@@ -297,7 +300,12 @@ def load_menu(table: Path = DATA / "menu.txt", recipes: Path = DATA / "recipes.j
             "cut": (cut * 2)[:2], "hot": bool(dish.fire), "acts": [{k: v for k, v in a.items() if k != "say"} for a in acts]}
         if card:
             dish.days, dish.title, dish.lines = list(card.get("days", [])), card.get("title", ""), list(card.get("keeper", []))
+        picked = shots.pop(name, {})
+        dish.recipe = {"name": name, "source": doc["dish_name"], "goods": goods(doc["ingredients"]),
+                       "steps": [{"text": text, "shots": picked.get(n, [])} for n, text in enumerate(doc["steps"], 1)]}
         menu[dish.id] = dish
+    if shots:
+        raise ValueError(f"shots.txt: 요리표에 없는 이름이다 {', '.join(shots)}")
     for number, lines in load_days({dish.name: dish.id for dish in menu.values()}).items():
         menu[number].days += lines
     return menu

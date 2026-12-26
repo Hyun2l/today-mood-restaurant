@@ -281,5 +281,9 @@ return {
     use.slice().reverse().forEach((u,i,A)=>u.run(u.K,u.acts.map(a=>{const j=acts.indexOf(a);return {a,len:a.len,on:j===c,e:j===c?e:j<c?99:-1}}),t,H,i?A[i-1].K.slots.some(s=>s.tray)?A[i-1].K:null:null))},
   place:a=>kitOf(a)?.[0], hot:a=>a.do==='bake'?'oven':['boil','stir','grill','fry','steam'].includes(a.do),
   steam:(a,e)=>{const K=kitOf(a)?.[0];return !K||!['boil','stir','grill','fry','steam','bake'].includes(a.do)||(a.do==='bake'&&e<5.8)?null:{x:K.x,y:a.do==='steam'?CT+.5:a.do==='bake'?CT+.3:K===FRY?FY+.1:(K.surf||CT+.2)+.06}},
-  jar:BLEND.jar, jug, piece}
+  jar:BLEND.jar, jug, piece,
+  // the seconds of a step worth keeping as a still, in the order they happen. data/shots.txt says which one goes with which line of a recipe
+  moments(a,len){const end=len-(a.top?1.1:0), adds=Array.from({length:(a.jug?1:0)+(a.add||[]).length},(_,k)=>2.5+1.9*k);
+    return {cut:a.flour?[2,3.6]:[.245*len,.70*len], plate:[.21*len,.9*len], blend:[...adds,(a.on+a.off)/2], grill:a.roll?[2.5,5.4]:[a.batter?2.9:2.7,len-.9], fry:[3.7,len-.9], bake:[1.1,4.6,7], steam:[1.6,4,6.9],
+      shape:[.6*len], pin:[.32*len,.8*len], roll:[2.95,.86*len]}[a.do]||[...adds,adds.length?end-.65:len-.1,...(a.top?[len-.6]:[])]}}
 }
