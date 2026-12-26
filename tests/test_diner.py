@@ -78,6 +78,13 @@ def test_every_piece_of_food_has_a_model():
         assert look["lay"] and all(len(row) == 10 for row in look["lay"]), name
 
 
+def test_each_dish_is_eaten_with_the_right_tool():
+    tools = {dish.name: dish.look["tool"] for dish in load_menu().values()}
+    assert set(tools.values()) == {"spoon", "fork", "chopsticks"}
+    for name, tool in {"닭강정": "fork", "크림파스타": "fork", "치즈리조또": "spoon", "김치찌개": "spoon", "해물칼국수": "chopsticks", "참치김밥": "chopsticks", "팥빙수": "spoon"}.items():
+        assert tools[name] == tool, name
+
+
 def test_looks_name_real_dishes():
     names = {dish.name for dish in load_menu().values()}
     assert set(looks.LOOKS) | set(looks.PANS) <= names                              # 요리 이름을 바꾸면 담는 법도 함께 고친다

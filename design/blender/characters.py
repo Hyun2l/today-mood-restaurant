@@ -1,4 +1,4 @@
-"""손님 여덟 명과 곰 주인장, 숟가락을 만드는 코드. 결과는 .blend 하나로 저장된다.
+"""손님 여덟 명과 곰 주인장, 숟가락과 포크와 젓가락을 만드는 코드. 결과는 .blend 하나로 저장된다.
 
 서 있는 손님:  Blender -b --factory-startup --python design/blender/characters.py -- person_4 OUT.blend
 앉은 손님:    SEAT=1 Blender -b --factory-startup --python design/blender/characters.py -- person_4 SEATED.blend
@@ -914,7 +914,14 @@ elif which=="bear":
         n=side(s); part("leg_"+n,path([(s*.23,.44,0),(s*.24,.13,.0)],[.20,.155])+[ell((s*.24,.085,.075),(.150,.085,.205))],fur,(s*.23,.50,0),ROOT,voxel=.014,tris=1500,smooth=9)
     bear_clothes(); bear_arms(); bear_shoulders()
 elif which=="guest": ROOT="guest"; root(ROOT); guest()
+elif which=="fork":   # like the spoon: held at the origin, the end that touches the food towards -z
+    ROOT="fork"; root(ROOT); tine=lambda x: path([(x*.75,-.004,-.212),(x,-.007,-.262),(x*.96,.002,-.325)],[.0078,.0078,.0058])
+    part("fork_body",path([(0,0,.125),(0,0,-.05),(0,.004,-.195)],[.0125,.0100,.0090])+[ell((0,-.002,-.212),(.036,.0085,.026))]+tine(-.029)+tine(0)+tine(.029),"#cfd4d2",(0,0,0),ROOT,voxel=.0034,smooth=2,tris=1400)
+elif which=="chopsticks":
+    ROOT="chopsticks"; root(ROOT)
+    for s in(-1,1): part("stick_"+side(s),path([(s*.031,0,.170),(s*.021,0,-.08),(s*.0095,0,-.335)],[.0112,.0098,.0066]),"#8a4a2c",(0,0,0),ROOT,voxel=.0034,smooth=2,tris=500)
 else:   # spoon: held at the origin, bowl towards -z
-    ROOT="spoon"; root(ROOT); part("spoon_body",path([(0,0,.125),(0,0,-.05),(0,.004,-.235)],[.0105,.0105,.0095])+[ell((0,-.002,-.285),(.038,.014,.052))],"#d9a25a",(0,0,0),ROOT,voxel=.004,smooth=2,tris=900)
+    ROOT="spoon"; root(ROOT); part("spoon_body",path([(0,0,.125),(0,0,-.05),(0,.004,-.235)],[.0105,.0105,.0095])+[ell((0,-.002,-.285),(.038,.014,.052))],"#d9a25a",(0,0,0),ROOT,voxel=.0034,smooth=2,tris=1400,cut=[ell((0,.012,-.287),(.032,.017,.045))])
+    part("spoon_well",[ell((0,-.0052,-.287),(.0275,.0035,.0395))],"#a5673a",(0,0,0),"spoon_body",voxel=.0034,smooth=1,tris=300)
 bpy.context.view_layer.update(); bpy.ops.wm.save_as_mainfile(filepath=out,compress=True)
 print("BUILT",which,"parts",len(bpy.data.objects),"tris",sum(len(p.vertices)-2 for o in bpy.data.objects if o.type=="MESH" for p in o.data.polygons))

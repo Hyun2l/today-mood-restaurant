@@ -193,6 +193,20 @@ def find_parts(ingredients: str) -> list[Part]:
     return [part for part in PARTS if re.search(part.find, ingredients)]
 
 
+# 무엇으로 먹나. 이름에서 먼저 걸리는 것을 쓰고, 없으면 그릇을 보고 고른다.
+EATEN_WITH = (
+    (r"리조또|카레|커리", "spoon"),
+    (r"파스타|스테이크|가스|떡볶이|꼬치|강정", "fork"),
+    (r"국수|라면|냉면|볶음면|잡채|갈비찜", "chopsticks"),
+)
+TOOLS = {"plate": "fork", "steak": "chopsticks", "fry": "chopsticks", "jeon": "chopsticks", "roll": "chopsticks", "onigiri": "chopsticks",
+         "bread": "fork", "cookie": "fork", "ball": "fork", "cake": "fork", "tart": "fork", "leaf": "fork"}      # 나머지는 숟가락
+
+
+def eaten_with(name: str, kind: str) -> str:
+    return next((tool for word, tool in EATEN_WITH if re.search(word, name)), TOOLS.get(kind, "spoon"))
+
+
 def make_look(name: str, kind: str, fire: str, tint: str, parts: list[Part]) -> dict:
     """재료에서 화면 모양을 만든다. 도마에 올릴 것 둘(cut), 냄비에 넣을 것 셋(add), 그리고 담는 법(looks.py)."""
     cut = [p.model for p in parts if p.board][:2] or ["scallion" if tint in ("맑은", "된장", "빨강", "간장", "노릇") else "chapssal"]
@@ -206,7 +220,7 @@ def make_look(name: str, kind: str, fire: str, tint: str, parts: list[Part]) -> 
     add += [add[-1]] * (3 - len(add))
     if tint in ("호박", "팥"):
         add[2] = add[0]                                      # 죽에는 이름난 재료만 보이게 한다
-    return {"cut": cut, "add": add, "vessel": fire or "pot"} | lay_out(name, kind, fire, tint, TINTS[tint], add, noodle)
+    return {"cut": cut, "add": add, "vessel": fire or "pot", "tool": eaten_with(name, kind)} | lay_out(name, kind, fire, tint, TINTS[tint], add, noodle)
 
 
 def make_scenes(kind: str, fire: str, tint: str, method: str, parts: list[Part]) -> list[str]:
