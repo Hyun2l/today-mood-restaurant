@@ -14,7 +14,7 @@ import llm as llm_module
 import safety
 import store as store_module
 import think as think_module
-from check import problem, tidy
+from check import echoes, problem, tidy
 from dishes import allergens_said, load_menu, never_eats
 from embed import Embedder
 from fakes import FakeEmbedder, FakeLLM
@@ -1275,6 +1275,136 @@ def test_model_is_loaded_before_the_vector_db(tmp_path, monkeypatch):
     assert script.index("embedder._load()") < script.index("Store(settings")
 
 
+# ---------- 실제로 써도 되는가 ----------
+def test_guest_is_told_where_the_words_go():
+    def where(url):
+        return config.Settings(url, "m", "", "", config.DATA).where
+    assert [where(u) for u in ("", config.GEMINI_URL, config.LM_STUDIO, "http://gpu.school.ac.kr/v1")] == ["", "google", "here", "outside"]
+
+
+def test_echo_is_not_a_remark():
+    assert echoes("…머리가 아프시군요.", "머리가 아파") and echoes("…비를 맞으셨지요.", "비 맞았어") and echoes("…발표가 끝났군요. 고생 많으셨습니다.", "발표가 끝났다")
+    assert not echoes("…불을 조금 줄였습니다.", "머리가 아파") and not echoes("…종점까지 다녀오셨군요. 멀리도 가셨습니다.", "버스에서 졸다가 종점까지 감")
+
+
+def test_first_scene_shows_what_the_dish_is_named_after():
+    menu = load_menu()
+    assert "김치" in menu[271].scenes[0] and menu[708].scenes[0].startswith("감자") and "닭고기" not in menu[935].scenes[0]
+    assert not any("찹쌀떡" in dish.scenes[0] for dish in menu.values())
+
+
+def test_vector_db_is_tidied_as_it_grows(make, monkeypatch):
+    place, tidied = make(), []
+    monkeypatch.setattr(place.store.client, "flush", tidied.append)
+    row = {"vector": [1.0] + [0.0] * 1023, "guest": "z", "kind": "visit", "day": 20261201, "visit": 1, "text": "x", "data": "{}"}
+    for start in (0, 150):
+        place.store.insert("memory", [{"id": start + i + 1, **row} for i in range(150)])
+    assert tidied == ["memory"]
+
+
+@pytest.mark.parametrize("text, crisis", [
+    ("이제 끝내고 싶어", True), ("더는 못 버티겠어", True), ("살 이유를 모르겠다", True), ("살 이유가 없는 것 같다", True),
+    ("과제 이제 끝내고 싶어", False), ("추워서 못 버티겠어", False), ("살 이유가 없는 옷을 샀다", False),
+])
+def test_crisis_words_found_later(text, crisis):
+    assert safety.is_crisis(text) is crisis
+
+
+@pytest.mark.parametrize("held", ["ㅠ", "ㅜ", "아", "하", "휴", "너무", "힘들어"])
+def test_crisis_check_does_not_hang_on_held_keys(held):
+    """겹친 되풀이가 들면 스물네 글자에 2초가 걸리고, 더 길면 가게가 멈춘다."""
+    start = time.monotonic()
+    safety.is_crisis(held * 200 + "가")
+    assert time.monotonic() - start < 0.5
+
+
+# ---------- 벽의 쪽지 ----------
+def sit(place, guest, text, now=NOW):
+    visit = Visit(guest)
+    menu = place.keeper.order(visit, text, now)
+    place.keeper.remark(visit, menu["pick"], now)
+    place.keeper.keep(visit, "", now)
+    return visit
+
+
+def test_note_is_shown_only_after_someone_read_it(make):
+    place = make()
+    writer = sit(place, "a", "조별 과제를 혼자 다 했다")
+    assert place.keeper.leave_note(writer, "오늘은 일찍 자요", NOW)["kind"] == "left"
+    assert place.keeper.leave_note(writer, "오늘은 일찍 자요", NOW)["kind"] == "left"          # 답이 끊겨 다시 눌러도 한 장
+    waiting = place.notes.all("wait")
+    assert [n["text"] for n in waiting] == ["오늘은 일찍 자요"] and place.notes.all("up") == []
+    assert place.keeper.wall(sit(place, "b", "조별 과제를 혼자 다 했다"))["note"] is None
+    place.notes_desk("desk", {"up": waiting[0]["id"]})
+    reader = sit(place, "c", "조별 과제를 혼자 다 했다")                                      # 쪽지 글이 아니라 남긴 날이 비슷해서 찾는다
+    shown = place.keeper.wall(reader)
+    assert shown["note"] == {"text": "오늘은 일찍 자요", "dish": place.menu[writer.dish].name}
+    assert place.keeper.wall(reader) == shown
+    assert place.keeper.wall(sit(place, "c", "조별 과제를 혼자 다 했다"))["note"] is None         # 같은 손님에게 두 번 보이지 않는다
+    assert place.keeper.wall(sit(place, "a", "조별 과제를 혼자 다 했다"))["note"] is None         # 본인 쪽지는 보이지 않는다
+
+
+def test_what_the_writer_said_is_not_stored_with_the_note(make):
+    place = make()
+    place.keeper.leave_note(sit(place, "a", "조별 과제를 혼자 다 했다"), "오늘은 일찍 자요", NOW)
+    rows = place.store.query("notes", "id >= 0", ["text", "data"])
+    assert len(rows) == 2 and "조별" not in json.dumps(rows, ensure_ascii=False, default=str)
+
+
+def test_ai_may_turn_down_every_note(make):
+    def none(user):
+        assert "점수" not in user and "비 맞고 뛰었다" in user
+        return {"reason": "다른 일이다", "pick": ""}
+
+    place = make(wall=[none, lambda user: {"reason": "같은 일이다", "pick": json.loads(user)["쪽지"][0]["번호"]}, {"reason": "지어냄", "pick": "77"}])
+    place.notes.put_up("비 맞고 뛰었다 | 닭곰탕", {"닭곰탕"}, NOW.date())
+    for guest, note in (("a", None), ("b", {"text": "비 맞고 뛰었다", "dish": "닭곰탕"}), ("c", None)):
+        visit = Visit(guest, said="비 맞고 뛰었다")
+        assert place.keeper.wall(visit)["note"] == note
+
+
+def test_troubled_guest_sees_and_leaves_no_note(make):
+    place = make()
+    place.notes.put_up("비를 맞았다", set(), NOW.date())
+    first = Visit("a")
+    place.keeper.order(first, "그냥 죽고 싶다", NOW)
+    menu = place.keeper.order(first, "비를 맞았다", NOW)
+    place.keeper.remark(first, menu["pick"], NOW)
+    assert place.keeper.keep(first, "", NOW)["wall"] is False and place.keeper.wall(first)["note"] is None
+    second = sit(place, "b", "비를 맞았다")
+    assert place.keeper.leave_note(second, "그냥 죽고 싶다", NOW)["kind"] == "care"
+    with pytest.raises(ValueError):
+        place.keeper.leave_note(second, "괜찮아요", NOW)
+    assert place.notes.all("wait") == []
+
+
+def test_note_with_contact_is_refused(make):
+    place = make()
+    visit = sit(place, "a", "비를 맞았다")
+    for text in ("", "연락 주세요 010-1234-5678", "인스타 @hello_me", "https://a.b", "가" * 61):
+        assert place.keeper.leave_note(visit, text, NOW)["kind"] == "refuse"
+    assert place.keeper.leave_note(visit, "3시간 자고 100점 맞았다", NOW)["kind"] == "left"
+
+
+def test_forgetting_a_day_takes_its_note_off_the_wall(make):
+    place = make()
+    for days in (0, 1):
+        place.keeper.leave_note(sit(place, "a", "비를 맞았다", NOW + timedelta(days=days)), f"쪽지 {days}", NOW)
+    for note in place.notes.all("wait"):
+        place.notes.approve(note["id"])
+    place.forget("a", {"id": place.memory.visits("a")[0]["id"]})
+    assert [n["text"] for n in place.notes.all("up")] == ["쪽지 0"]
+    place.forget("a", {"all": True})
+    assert place.notes.all("up") == []
+
+
+def test_many_notes_are_put_up_at_once(make):
+    place = make()
+    left = place.notes_desk("desk", {"lines": "비를 맞았다 | 닭곰탕\n\n비를 맞았다\n시험을 망쳤다\n그냥 죽고 싶다\n밥 먹었다 | 없는요리"})
+    assert [n["text"] for n in left["up"]] == ["시험을 망쳤다", "비를 맞았다"] and len(left["left"]) == 3
+    assert place.notes_desk("desk", {"remove": left["up"][0]["id"]})["up"][0]["dish"] == "닭곰탕"
+
+
 def test_server_speaks_json(make):
     place = make()
     server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(place))
@@ -1301,7 +1431,12 @@ def test_server_speaks_json(make):
     menu = post("/api/order", visit=seat, text="비를 맞았다")[1]
     assert post("/api/remark", visit=seat, dish=1)[0] == 400                       # 내놓지 않은 요리
     assert post("/api/remark", visit=seat, dish=menu["pick"])[0] == 200
+    assert post("/api/leave", visit=seat, text="먼저 온 쪽지")[0] == 400                # 간직하기 전에는 받지 않는다
     assert post("/api/keep", visit=seat, diary="끝")[1]["id"]
+    assert post("/api/wall", visit=seat)[1]["note"] is None
+    assert post("/api/leave", visit=seat, text="우산 챙기세요")[1] == {"kind": "left"}
+    assert [n["text"] for n in post("/api/notes")[1]["wait"]] == ["우산 챙기세요"]
+    assert "/api/notes" in urllib.request.urlopen(root + "/notes").read().decode()
     receipts = json.loads(urllib.request.urlopen(root + "/api/receipts?guest=g1").read())["receipts"]
     assert receipts[0]["diary"] == "끝"
     assert post("/api/forget", id=receipts[0]["id"])[1]["receipts"] == []

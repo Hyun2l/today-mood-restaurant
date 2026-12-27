@@ -34,7 +34,7 @@ TINTS = {
 
 # 재료 글자 -> 화면 모양. 위에 있을수록 먼저 고른다. (찾는 말, 부르는 말, 색 둘, 모양, 도마에 올리나)
 PARTS = [
-    (r"황태|북어", "황태", "#ecbc6c", "#dca878", "strip", True),
+    (r"(?:황태|북어)(?!머리)", "황태", "#ecbc6c", "#dca878", "strip", True),
     (r"낙지|쭈꾸미|주꾸미|문어|오징어", "낙지", "#d98a7a", "#f0c4b4", "strip", True),
     (r"전복", "전복", "#f0e2cf", "#d9b8a8", "slab", True),
     (r"연어", "연어", "#f29a76", "#f7b89a", "slab", True),
@@ -42,16 +42,17 @@ PARTS = [
     (r"대구살|민어", "생선살", "#f6efe0", "#e6dac4", "cube", True),
     (r"새우", "새우", "#f0a58a", "#f7c9b0", "blob", False),
     (r"홍합|바지락|조개|굴 ", "조개", "#d8c4a4", "#b9a184", "blob", False),
-    (r"닭", "닭고기", "#f3dcc0", "#e7c49a", "blob", True),
-    (r"L\.*A갈비|소고기|쇠고기|소불고기|안심|양지|등심얇게", "소고기", "#8a4b2a", "#6b3a28", "slab", True),
+    (r"닭(?!육수|뼈)", "닭고기", "#f3dcc0", "#e7c49a", "blob", True),
+    (r"L\.*A갈비|소고기|쇠고기|소불고기|(?<!닭)안심|양지|등심얇게", "소고기", "#8a4b2a", "#6b3a28", "slab", True),
     (r"돼지|돈육|베이컨", "돼지고기", "#e0a08a", "#c97a62", "slab", True),
     (r"떡볶이떡|조랭이떡", "떡", "#fbf3e2", "#f1e6cc", "tteok", False),
-    (r"찹쌀", "찹쌀떡", "#fbf6e6", "#f1e6cc", "tteok", True),
+    (r"찹쌀", "찹쌀", "#fbf6e6", "#f1e6cc", "tteok", False),
     (r"어묵", "어묵", "#d8a766", "#c98f4c", "slab", True),
     (r"순두부|두부", "두부", "#fbf3e2", "#f1e6cc", "cube", True),
     (r"김치", "김치", "#c4472e", "#e0785a", "slab", True),
     (r"톳", "톳", "#22382a", "#3a5240", "strip", True),
-    (r"미역|매생이", "미역", "#2f4a35", "#47604c", "flake", True),
+    (r"매생이", "매생이", "#2f4a35", "#47604c", "flake", True),
+    (r"미역", "미역", "#2f4a35", "#47604c", "flake", True),
     (r"자색고구마", "자색고구마", "#7a4a8a", "#a07ab0", "cube", True),
     (r"단호박", "단호박", "#e8943a", "#f6c56a", "cube", True),
     (r"(?<!자색)고구마", "고구마", "#d98a3a", "#f0c27a", "cube", True),
@@ -516,8 +517,9 @@ def allergens_noted(note: str, said: str) -> tuple[set[str], set[str]]:
     return today & named, (always & named) - (once - never - allergic)
 
 
-def find_parts(ingredients: str) -> list[tuple]:
-    return [part for part in PARTS if re.search(part[0], ingredients)]
+def find_parts(ingredients: str, name: str = "") -> list[tuple]:
+    """요리 이름에 든 재료가 먼저다. 김치찌개의 첫 장면에 김치가 빠지면 안 된다."""
+    return sorted((part for part in PARTS if re.search(part[0], ingredients)), key=lambda part: part[1] not in name)
 
 
 def make_look(kind: str, fire: str, tint: str, parts: list[tuple]) -> dict:
@@ -548,8 +550,8 @@ def make_look(kind: str, fire: str, tint: str, parts: list[tuple]) -> dict:
 
 
 def make_scenes(kind: str, fire: str, tint: str, method: str, parts: list[tuple]) -> list[str]:
-    names = list(dict.fromkeys(p[1] for p in parts if p[5]))[:2] or ["재료"]
-    first = josa(josa(names[0], "과/와") + " " + names[1] if len(names) == 2 else names[0], "을/를") + " 썬다"
+    names = list(dict.fromkeys(p[1] for p in parts if p[5]))[:2]
+    first = josa(josa(names[0], "과/와") + " " + names[1] if len(names) == 2 else names[0], "을/를") + " 썬다" if names else "재료를 하나씩 꺼낸다"
     if not fire:
         middle = "차갑게 둔 것을 꺼낸다"
     elif method == "튀기기":
@@ -612,7 +614,7 @@ def load_menu(table: Path = DATA / "menu.txt", recipes: Path = DATA / "recipes.j
             raise ValueError(f"{table.name} {number}번째 줄: 식약처 번호 {seq}가 없다")
         if int(seq) in menu:
             raise ValueError(f"{table.name} {number}번째 줄: {seq}번이 두 번 나온다")
-        parts, card = find_parts(doc["ingredients"]), cards.get(int(seq))
+        parts, card = find_parts(doc["ingredients"], name), cards.get(int(seq))
         kind = KINDS[kind]
         dish = Dish(int(seq), name, kind, FIRES[fire], tint, taste, [w.strip() for w in when.split(",") if w.strip()],
                     doc["dish_name"], doc["method"], doc["ingredients"])

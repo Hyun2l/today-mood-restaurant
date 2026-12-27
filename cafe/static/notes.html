@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>쪽지 관리</title>
+<style>
+  @font-face{font-family:Galmuri11;src:url(vendor/Galmuri11.woff2) format("woff2")}
+  *{box-sizing:border-box}
+  body{margin:0 auto;max-width:760px;padding:28px 18px 60px;background:#241820;color:#fbe9bf;font:17px/1.6 "Galmuri11",monospace;word-break:keep-all}
+  h1{font-size:28px;font-weight:400;margin:0 0 6px}h2{font-size:20px;font-weight:400;margin:34px 0 10px;color:#ffd978}
+  ul{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+  li{background:#ffe9a3;color:#33231e;padding:12px 14px;display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
+  li p{margin:0;flex:1 1 300px;overflow-wrap:anywhere}small{color:#7a4a30;display:block;font-size:14px}
+  button{font:inherit;font-size:16px;border:0;padding:9px 14px;background:#f2bd4b;color:#3a1c12;cursor:pointer}
+  li .drop{background:none;text-decoration:underline}
+  textarea{width:100%;height:130px;font:inherit;padding:10px;border:0;background:#fff8e2;color:#43261f;display:block;margin-bottom:10px}
+  :focus-visible{outline:3px solid #fff6d8;outline-offset:2px}
+  #said{white-space:pre-line;color:#ffd978}
+</style>
+</head>
+<body>
+<h1>쪽지 관리</h1>
+<div>붙인 쪽지만 다른 손님에게 보입니다. 이름, 연락처, 누군가를 헐뜯는 말, 많이 힘들다는 말이 있으면 붙이지 않습니다.</div>
+<h2 id="hw">기다리는 쪽지</h2><ul id="wait"></ul>
+<h2><label for="lines">여러 장 한꺼번에 붙이기</label></h2>
+<textarea id="lines" placeholder="한 줄에 한 장씩, 읽어 본 쪽지만 적습니다.&#10;조별 과제를 혼자 했다. 나오는데 노을이 예뻤다. | 제육볶음"></textarea>
+<button id="add">벽에 붙이기</button>
+<p id="said" role="status"></p>
+<h2 id="hu">붙어 있는 쪽지</h2><ul id="up"></ul>
+<script>
+const $=q=>document.querySelector(q), el=(t,x,c)=>{const n=document.createElement(t);if(x!=null)n.textContent=x;if(c)n.className=c;return n};
+async function call(body){
+  try{const r=await fetch('/api/notes',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({guest:'desk',...body})}),d=await r.json();if(!r.ok)throw 0;draw(d);return d}
+  catch{$('#said').textContent='하지 못했습니다. 서버가 켜져 있는지 보고 다시 눌러 주세요.'}}
+function row(n,waiting){const li=el('li'),p=el('p',n.text);p.append(el('small',[n.day,n.dish].filter(Boolean).join(' · ')));li.append(p);
+  if(waiting){const b=el('button','붙이기');b.onclick=()=>call({up:n.id});li.append(b)}
+  const x=el('button',waiting?'버리기':'떼기','drop');x.onclick=()=>{if(x.dataset.sure)call({remove:n.id});else{x.dataset.sure=1;x.textContent='한 번 더 누르면 지웁니다'}};li.append(x);return li}
+function draw(d){for(const k of ['wait','up'])$('#'+k).replaceChildren(...d[k].map(n=>row(n,k==='wait')));
+  $('#hw').textContent=`기다리는 쪽지 ${d.wait.length}장`;$('#hu').textContent=`붙어 있는 쪽지 ${d.up.length}장`}
+$('#add').onclick=async()=>{const lines=$('#lines').value;if(!lines.trim())return;const total=lines.split('\n').filter(x=>x.trim()).length,d=await call({lines});if(!d)return;
+  $('#lines').value='';$('#said').textContent=`${total-d.left.length}장을 붙였습니다.`+(d.left.length?`\n붙이지 못한 쪽지\n${d.left.join('\n')}`:'')};
+call({});
+</script>
+</body>
+</html>
