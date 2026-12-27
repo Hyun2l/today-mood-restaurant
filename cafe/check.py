@@ -54,6 +54,8 @@ THAT = re.compile(r"^의?\s*그\s[가-힣]+(?!.*(?:[을를도]|까지|마저)\s(
 AHEAD = re.compile(rf"(?<!{ending(20, '있겠')})(?:[라다]고? (?:말?하|그러|들었)|던)|(?<![가-힣])(?<!다고 )들[었은]|말한|앞[두둔]|코앞|전날|(?<=\s)전[이에]|떨(?!어)|걱정|긴장|준비|연습|말씀|이야기|얘기|기억|생각|때문|예약|접수|신청|예매|잡[혔았]")
 # 그날에는 아직 앞에 있던 일. "면접을 하루 앞둔 날", "내일 면접이라 떨린다"의 "면접"
 COMING = re.compile(r"([가-힣A-Za-z0-9]{2,}?)(?:[을를]?\s(?:(?:하루|이틀|사흘|며칠)\s)?앞둔|\s전날)|(?:내일|모레)\s([가-힣A-Za-z0-9]{2,}?)(?=이?라|인데|이?다(?:[\s,]|$)|이에요|예요|입니다)")
+# 날을 대고 말한 앞일. "모레 토익 본다"의 "토익", "다음 주에 이사 간다"의 "이사"
+LATER = re.compile(r"(?:내일|모레|글피|다음\s?(?:주|달)|이번\s?주말)(?:에|엔)?\s([가-힣A-Za-z0-9]{2,}?)(?:[을를이가은는도]|이?라|인데)?(?=[\s,.!~]|$)")
 TAIL = "고다서며면던이가은는을를도에로시신셨"          # 한 글자 말에 붙은 토씨나 끝. "맞고", "목이"는 첫 글자만으로 견줄 수 없어 넘어간다
 COMMON = set("때문 많이 너무 정말 진짜 다시 아직 계속 먼저 처음 하루 종일 오래 같이 혼자 조금 사람 이야 얘기 생각 긴장 걱정".split())          # 오늘 말과 겹쳐도 무슨 일인지 알려 주지 않는 낱말
 ALIAS = {"회사": "출근", "아르바이트": "알바", "핸드폰": "폰", "휴대폰": "폰", "남자친구": "남친", "여자친구": "여친", "어머니": "엄마", "어머님": "엄마", "아버지": "아빠", "아버님": "아빠"}
@@ -191,7 +193,18 @@ def moods(text: str) -> set[str]:
 def done(then: str, name: str, felt: str = "") -> bool:
     """그날 아직 앞에 있던 일을 벌써 치른 것처럼 말했는가. "어제 면접 보셨지요", "어제 면접에서 긴장하셨지요"는 그렇고, "어제 면접 앞두고 떨리셨지요"는 아니다."""
     over = rf"^[이가]\s(?!.*(?:전|앞))|(?<!던 ){re.escape(name)}(?:장?에서|\s?때(?!문)|[은는]\s(?!.*[다고] 하셨))|보(?:[시셨고]|신(?!다))"          # "어제가 면접이라 하셨지요"의 "가"
+    did = rf"{re.escape(name)}(?:[을를이가은는도에]|에서)?\s?(?:[가-힣]+[에을를]\s)?[가-힣]*{ending(20, '있겠')}"          # "그저께 이사 가셨지요", "그저께 동생이 군대에 갔지요"
+    if re.search(rf"{re.escape(name)}[은는이가]?\s?(?:잘\s)?지[나났]", then):          # "며칠 전 면접은 지나갔군요"는 날이 지났다는 말일 뿐이다
+        return False
+    if name in then and re.search(did, then) and not AHEAD.search(then):
+        return True
     return name in then and bool(re.search(over, then) or not (AHEAD.search(then) or THAT.search(then) or moods(then) & moods(felt)))
+
+
+def ahead(memory: dict) -> set[str]:
+    """그날에는 아직 앞에 있던 일들. 손님이 한 말과, AI가 앞일이라고 적어 둔 것에서 읽는다."""
+    told, plan = one_name(" ".join(facts(memory))), [word for word in one_name(str(memory.get("plan") or "")).split() if len(word) > 1]
+    return {name for found in COMING.findall(told) for name in found if name} | set(LATER.findall(one_name(str(memory.get("said") or "")))) | set(plan[-1:])
 
 
 def mixed(line: str, memory: dict, said: str) -> bool:
@@ -205,7 +218,7 @@ def mixed(line: str, memory: dict, said: str) -> bool:
         now = re.search(r"군요$|다니(?=[\s,])", part.strip())                          # 오늘 들은 일을 말하는 끝
         cut = now and (re.search(TURN, then) if also else CLAUSE.search(then) or THAT.search(then))          # "지난주에 다툰 친구분과 화해를 하셨군요."는 '다툰'까지만 그날 일이다
         then = then[:cut.end()] if cut else then
-        if said and any(done(then, name, felt) for found in COMING.findall(told) for name in found if name):          # 그날은 면접 전날이다
+        if any(done(then, name, felt) for name in ahead(memory)):          # 그날은 면접 전날이다
             return True
         names = {word[:2] for found in THING.findall(then) for word in found if word}          # "졸업식"과 "졸업했다"도 같은 일이다
         if cut or also or not now:                                                    # 토씨가 없는 이름까지 본다. "지갑 잃고"의 "지갑"

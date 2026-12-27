@@ -18,15 +18,15 @@ import safety
 import steps
 import store as store_module
 import think as think_module
-from check import heard_problem, politely, problem, tidy
+from check import mixed, heard_problem, politely, problem, tidy
 from dishes import allergens_said, load_menu, never_eats
 from embed import Embedder
 from fakes import FakeEmbedder, FakeLLM
-from keeper import ASK_LINE, PLAIN_LINES, SERVES, Visit
+from keeper import ENCORE, NOT_ENCORE, ASK_LINE, PLAIN_LINES, SERVES, Visit
 from llm import LLM, LLMError, fit, pick_json
 from recipe import goods, load_shots
 from server import Restaurant, make_handler
-from think import name_day
+from think import not_yet, name_day
 from words import ago, day_of, honored, josa, past_stem
 
 NOW = datetime(2026, 12, 22, 19, 30)
@@ -1654,3 +1654,90 @@ def test_what_the_bear_serves_fits_the_day(make):
         serve = line.removeprefix(heard + " ")
         assert serve in SERVES[mood] or mood == "기쁜 날" and "…" + serve in PLAIN_LINES["bowl"]
     assert all(len("…" + line) <= 20 and problem("…" + line) == "" for lines in SERVES.values() for line in lines)
+
+
+# ---------- 앞둔 일을 이미 한 일로 말하지 않기 ----------
+@pytest.mark.parametrize("told, event, plan, line, wrong", [
+    ("모레 토익 본다", "토익을 보는 날", "", "…그저께도 토익을 보셨지요.", True), ("모레 토익 본다", "토익을 보는 날", "", "…그저께 토익을 보신다 하셨지요.", False),
+    ("모레 토익 본다", "토익을 보는 날", "", "…그저께는 토익을 앞두셨지요.", False), ("다음 주에 이사 간다", "이사 가는 날", "", "…그저께 이사 가셨지요.", True),
+    ("다음 주에 이사 간다", "이사 가는 날", "", "…그저께 이사 간다 하셨지요.", False), ("모레 동생 군대 간다", "", "", "…그저께 동생이 군대에 갔지요.", True),
+    ("금요일에 면접이다", "", "면접", "…그저께 면접을 보셨지요.", True), ("어제 토익 봤다", "토익을 본 날", "", "…그저께도 토익을 보셨지요.", False),
+    ("시험 망쳤다. 내일 또 출근", "시험 망친 날", "", "…그저께도 시험을 망치셨지요.", False)])
+def test_a_thing_still_ahead_is_not_told_as_done(told, event, plan, line, wrong):
+    """그저께 "모레 토익 본다"고 한 손님에게 "그저께도 토익을 보셨지요"라고 했다."""
+    memory = {"ago": "그저께", "said": told, "event": event, "plan": plan, "feeling": ""}
+    assert all(mixed(line, memory, said) is wrong for said in ("토익 망했다", ""))          # 인사할 때는 오늘 말이 아직 없다
+
+
+@pytest.mark.parametrize("event, what, said, name", [
+    ("토익을 보는 날", "토익 시험", "모레 토익 본다", "토익을 앞둔 날"), ("이사 가는 날", "이사", "다음 주에 이사 간다", "이사를 앞둔 날"), ("면접 볼 날", "면접", "모레 면접 본다", "면접을 앞둔 날"),
+    ("시험 망친 날", "시험", "시험 망쳤다 내일 또 시험", "시험 망친 날"), ("발표를 앞둔 날", "발표", "내일 발표라 떨린다", "발표를 앞둔 날"), ("동생이 군대 가는 날", "동생 입대", "모레 동생이 군대 간다", "")])
+def test_a_day_is_not_named_after_what_has_not_happened(event, what, said, name):
+    assert not_yet(event, {"what": what}, said) == name and not_yet(event, None, said) == event
+
+
+# ---------- 전에 먹은 것을 또 달라는 말 ----------
+@pytest.mark.parametrize("said, again", [
+    ("저번에 먹은 거 또 줘", True), ("어제 먹은 거 다시 주세요", True), ("비 온 날 먹은 거 먹고 싶다", True), ("늘 먹던 거 줘", True), ("똑같은 걸로", True), ("저번에 준 거 또 줘", True),
+    ("어제 먹은 게 체했나 봐 죽 먹고 싶어", False), ("저번에 먹은 거 말고 다른 거 줘", False), ("어제 먹은 거 또 먹기 싫어", False), ("선배가 준 커피 또 쏟았다", False), ("알바에서 준 돈 또 밀렸다", False)])
+def test_asking_for_the_same_dish_is_heard(said, again):
+    assert bool(ENCORE.search(said) and not NOT_ENCORE.search(said)) is again
+
+
+def regular(place, *days):
+    for ago, said, event, dish in days:
+        place.memory.add_visit("a", NOW - timedelta(days=ago), said, event, "", {"id": dish, "name": place.menu[dish].name}, "", "")
+
+
+def test_the_same_dish_comes_again(make):
+    """AI가 끊겨도, 다른 요리를 골라도, 하루 이야기가 아니라고 해도 손님이 또 달라고 한 요리가 나온다."""
+    request = thought(said="저번 요리를 또 달라", event="저번에 먹은 거 또 준 날", kind="request")
+    other = {"reason": "", "tool": "menu", "query": "", "taste": "", "dishes": [516, 708, 250], "pick": 516, "related": []}
+    for answers in ({}, {"listen": [{**request}]}, {"listen": [{**request}], "choose": [other]}):
+        place = make(**answers)
+        regular(place, (9, "비 맞았다", "비 맞은 날", 2991), (1, "내일 면접이라 떨린다", "면접을 앞둔 날", 1055))
+        for said, dish, line in (("저번에 먹은 거 또 줘", 1055, f"…어제 드신 {place.menu[1055].name}입니다."), ("지난주에 먹은 거 또 줘", 2991, f"…지난주에 드신 {place.menu[2991].name}입니다.")):
+            visit = Visit("a")
+            menu = place.keeper.order(visit, said, NOW)
+            assert menu["kind"] == "menu" and menu["pick"] == dish and len({d["id"] for d in menu["dishes"]}) == 3 and menu["memory"]["dish"] == place.menu[dish].name
+            kept = place.keeper.remark(visit, dish, NOW)
+            assert kept["line"] == line and "먹은 거" not in kept["title"] and kept["memory"]["dish"] == place.menu[dish].name
+
+
+def test_the_keeper_looks_further_back_for_the_dish(make):
+    """최근 세 번 안에 없는 날의 요리는 주인장이 기억을 더 찾아서 낸다."""
+    def pick(user):
+        dish = next(d for d in json.loads(user)["전에_먹은_요리"] if "우산" in d["그날"])
+        return {"reason": "", "tool": "menu", "query": "", "taste": "", "dishes": [dish["번호"], 516, 708], "pick": dish["번호"], "related": []}
+
+    place = make(listen=[thought(said="그 요리를 또 달라", event="", memory_query="속상한 날", when_query="속상한 날")],
+                 choose=[{"reason": "", "tool": "recall", "query": "우산을 잃어버린 날", "taste": "", "dishes": [], "pick": 0, "related": []}, pick])
+    regular(place, (20, "우산 잃어버림", "우산을 잃어버린 날", 2991), (4, "야근", "야근한 날", 450), (3, "첫눈 봤다", "첫눈을 본 날", 747), (1, "면접 봤다", "면접을 본 날", 1055))
+    visit = Visit("a")
+    menu = place.keeper.order(visit, "그때 먹은 거 또 줘", NOW)
+    assert menu["pick"] == 2991 and "주인장이 기억을 더 찾기" in [step["name"] for step in menu["trace"]]
+
+
+def test_the_same_dish_is_not_made_up_or_harmful(make):
+    """적어 둔 것이 없으면 먹었다고 하지 않는다. 그사이 못 먹게 된 재료가 들었으면 내지 않는다."""
+    place = make()
+    first = Visit("a")
+    menu = place.keeper.order(first, "저번에 먹은 거 또 줘", NOW)
+    assert menu["memory"] is None and place.keeper.remark(first, menu["pick"], NOW)["line"] == "…적어 둔 것이 없어 제가 골랐습니다."
+    regular(place, (5, "비 맞았다", "비 맞은 날", 2991), (1, "면접 봤다", "면접을 본 날", 1055))
+    assert "우유" in place.menu[1055].allergens
+    assert place.keeper.order(Visit("a"), "저번에 먹은 거 또 줘. 나 우유 알레르기 생겼어", NOW)["pick"] == 2991
+
+
+def test_the_day_of_the_old_dish_is_not_today(make):
+    """"비 맞은 날 먹은 거 또 줘"는 오늘 비를 맞았다는 말이 아니다. 오늘 일을 따로 말했으면 그 일로 적는다."""
+    for said, event, title, kept in (("비 맞은 날 먹은 거 또 줘", "비 맞은 날", None, "또 찾은 날"), ("시험 망쳤다. 비 맞은 날 먹은 거 또 줘", "시험 망친 날", "시험 망친 날의 ", "시험 망친 날")):
+        place = make(listen=[thought(said=said, event=event)])
+        regular(place, (9, "비 맞았다", "비 맞은 날", 2991), (1, "면접 봤다", "면접을 본 날", 1055))
+        visit = Visit("a")
+        assert place.keeper.order(visit, said, NOW)["kind"] == "menu"
+        line = place.keeper.remark(visit, 2991, NOW)
+        assert line["title"].startswith(title or place.menu[2991].title or place.menu[2991].name) and line["line"].endswith(f"지난주에 드신 {place.menu[2991].name}입니다.")
+        place.keeper.keep(visit, "", NOW)
+        tomorrow = [m for m in place.memory.recall("a", ["비 맞은 날"], NOW.date() + timedelta(days=1)) if m["ago"] == "어제"]
+        assert place.memory.visits("a")[0]["event"].endswith(kept) and place.memory.visits("a")[0]["said"] == said and (title or not tomorrow)

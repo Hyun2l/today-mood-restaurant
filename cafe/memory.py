@@ -52,11 +52,11 @@ class Memory:
                                  for number, vector, text in zip(ids, self.embedder.many(texts), texts)])
         return ids[0]
 
-    def add_visit(self, guest: str, moment: datetime, said: str, event: str, feeling: str, dish: dict | None, line: str, diary: str) -> int:
-        """한 번의 방문이 기억 하나가 된다."""
-        texts = list(dict.fromkeys(part.strip() for part in (event, said, diary) if part.strip()))
+    def add_visit(self, guest: str, moment: datetime, said: str, event: str, feeling: str, dish: dict | None, line: str, diary: str, plan: str = "", only: bool = False) -> int:
+        """한 번의 방문이 기억 하나가 된다. only는 전에 먹은 요리만 시킨 날이다. "비 맞은 날 먹은 거 또 줘"를 넣으면 그날도 비를 맞은 것으로 떠올린다."""
+        texts = list(dict.fromkeys(part.strip() for part in (event, "" if only and (event or diary) else said, diary) if part.strip()))
         data = {"at": moment.isoformat(timespec="minutes"), "said": said, "event": event, "feeling": feeling,
-                "dish": dish, "line": line, "diary": diary}
+                "dish": dish, "line": line, "diary": diary, "plan": plan, "only": only}
         return self._add(guest, "visit", moment.date(), texts, data)
 
     def add_note(self, guest: str, kind: str, day: date, text: str, data: dict) -> int | None:
@@ -91,8 +91,8 @@ class Memory:
             then = to_date(int(hit["day"]))
             data = json.loads(hit["data"])
             fresh = FRESH * 0.5 ** ((today - then).days / 14)
-            found.append({"id": str(hit["visit"]), "ago": ago(then, today), "day": then.isoformat(), "said": data["said"], "event": data["event"] or data["said"],
-                          "feeling": data.get("feeling", ""), "dish": (data.get("dish") or {}).get("name", ""), "diary": data.get("diary", ""),
+            found.append({"id": str(hit["visit"]), "ago": ago(then, today), "day": then.isoformat(), "said": "" if data.get("only") else data["said"], "event": data["event"] or data["said"],
+                          "feeling": data.get("feeling", ""), "dish": (data.get("dish") or {}).get("name", ""), "dish_id": (data.get("dish") or {}).get("id"), "plan": data.get("plan", ""), "diary": data.get("diary", ""),
                           "score": round(hit["score"], 3), "sure": hit["score"] >= SURE, "rank": hit["score"] + fresh})
         found.sort(key=lambda item: item["rank"], reverse=True)
         return found[:limit]

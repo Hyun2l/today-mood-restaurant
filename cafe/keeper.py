@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 
 import safety
-from check import heard_problem, linked, missed, politely, problem, tidy
+from check import heard_problem, linked, missed, name_problem, politely, problem, tidy, times_in
 from dishes import Dish, allergens_noted, cannot_eat
 from kitchen import Kitchen
 from llm import LLM, LLMError
@@ -28,6 +28,10 @@ from memory import Memory
 from notes import Notes, refuse
 from think import clock_words, plain, think
 from words import ago, josa
+
+# 전에 먹은 것을 또 달라는 말. "어제 먹은 게 체했나 봐"나 "저번에 먹은 거 말고"는 아니다
+ENCORE = re.compile(r"(?:먹은|먹었던|먹던|시킨|시켰던|나온|나왔던|(?:저번|지난번|그때|어제|그저께)[가-힣]*\s(?:내?준|내?주신))\s?(?:[가-힣]+\s){0,2}?(?:또|다시|한\s?번\s?더|그대로|줘|주세요|주실|부탁|먹고\s?싶|먹을래)|똑같은\s?(?:거|걸|것|걸로|거로|메뉴)")
+NOT_ENCORE = re.compile(r"말고|빼고|싫|질[렸려]|아닌\s?(?:거|걸|것)|다른\s?(?:거|걸|것|요리|메뉴)")
 
 ORDER = """너는 눈 오는 밤 작은 식당을 혼자 지키는 늙은 곰 주인장이다. 지금 손님에게 낼 요리를 정한다.
 쪽지에는 손님 말을 풀어 적은 것, 이 손님의 지난날, 찾아 둔 요리 후보가 있다.
@@ -43,6 +47,7 @@ ORDER = """너는 눈 오는 밤 작은 식당을 혼자 지키는 늙은 곰 �
 - 나머지 둘은 pick과 결이 달라야 한다. 하나는 온도나 맛이 다른 것, 하나는 가볍거나 단 것이면 좋다.
 - 비슷한 지난날에 먹은 요리가 후보에 있으면 다시 내도 좋다. 손님이 싫어하거나 못 먹는다고 한 것은 고르지 않는다.
 - 후보에 없는 번호는 적지 않는다.
+- 쪽지에 '전에_먹은_요리'가 있으면 손님이 그 가운데 하나를 또 달라고 한 것이다. 손님이 말한 때나 일에 맞는 것을 pick으로 고른다. 어느 날인지 말하지 않았으면 맨 앞 것이다. 손님이 말한 날이 거기 없으면 recall로 그날을 찾는다.
 
 이어지는 지난날(related) 고르는 법
 - 지난날은 낱말이 가까운 것을 기계가 찾아 온 것이라 엉뚱한 날이 섞여 있다. 하나씩 다시 보고 가린다.
@@ -158,6 +163,8 @@ class Visit:
     kept: list[str] = field(default_factory=list)        # 간직한 기억의 번호. 한 줄을 고쳐 다시 적으면 맨 뒤가 지금 것이다
     diary: str = ""                         # 그때 적은 오늘의 한 줄
     avoid: set[str] = field(default_factory=set)         # 이 자리에서 들은 못 먹는 재료. "우유 알레르기 있는데 메뉴 추천해 주세요"처럼 하루 이야기로 남지 않는 말에서도 듣는다
+    encore: bool = False                    # 전에 먹은 것을 또 달라고 한 자리
+    again: dict[int, dict] = field(default_factory=dict)          # 그때 다시 낼 수 있는 요리와 그날. 최근 것이 앞이다
     heard: list[str] = field(default_factory=list)       # 이 자리에서 한 말. 간직하지 않는 말에서도 다음에 와도 뺄 재료를 읽는다
     troubled: bool = False                  # 위기 말이 나온 자리. 남의 쪽지를 보여 주지도, 쪽지를 받지도 않는다
     wall: dict | None = None                # 이 자리에서 고른 쪽지. 다시 물어도 같은 것을 돌려준다
@@ -212,8 +219,8 @@ class Keeper:
             return {"welcome": "", "line": "…어서 오세요.", "memory": None, "visits": 0, "trace": trace.steps}
         then = datetime.fromisoformat(last["at"]).date() if last else today
         when = {0: "오늘", 1: "어제"}.get((today - date.fromisoformat(plan["on"])).days, "며칠 전") if plan else ""
-        known = {"ago": ago(then, today), "event": (last or {}).get("event", ""), "said": (last or {}).get("said", ""), "dish": ((last or {}).get("dish") or {}).get("name", ""),
-                 "diary": (last or {}).get("diary", ""), "what": plan["what"] if plan else "", "when": when}
+        known = {"ago": ago(then, today), "event": (last or {}).get("event", ""), "said": (last or {}).get("said", "") if not (last or {}).get("only") else "", "dish": ((last or {}).get("dish") or {}).get("name", ""),
+                 "diary": (last or {}).get("diary", ""), "plan": (last or {}).get("plan", ""), "what": plan["what"] if plan else "", "when": when}
         welcome, line = self._welcome((today - then).days), ""
         if self.llm:
             asked = as_note(지금=clock_words(now), 다녀간_횟수=len(visits), 있다고_했던_일=f"{plan['what']} ({when})" if plan else "",
@@ -279,6 +286,12 @@ class Keeper:
             visit.troubled = True
             visit.said = visit.asked = ""
             return {**safety.care(), "trace": trace.steps}
+        visit.encore, visit.again = bool(ENCORE.search(said) and not NOT_ENCORE.search(said)), {}
+        if visit.encore:
+            thought["kind"] = "day"
+            rest = ". ".join(part.strip() for part in re.split(r"[.!?…~\n]+", said) if part.strip() and not ENCORE.search(part))
+            if not rest or name_problem(thought["event"], rest):          # "비 맞은 날 먹은 거 또 줘"는 그날 이야기지 오늘 비를 맞은 것이 아니다
+                thought["event"] = ""
         if thought["kind"] == "request":
             visit.said = visit.asked = ""
             return {"kind": "decline", "line": DECLINE_LINE, "trace": trace.steps}
@@ -295,9 +308,17 @@ class Keeper:
         trace.add("지난날 떠올리기", "벡터DB", query=thought["memory_query"], hits=[[m["ago"], m["event"], m["score"]] for m in visit.memories.values()])
         # 손님 말 그대로와 풀어 쓴 말, 둘 다로 찾는다. AI가 어긋나게 풀어도 손님 말이 버팀목이 된다(실험.md 1번)
         found = {d["id"]: d for d in self.kitchen.find([visit.said, thought["when_query"]], thought["taste_query"], avoid, recent)}
+        if visit.encore:
+            self._eaten(visit, avoid, today)
+            trace.add("전에 먹은 요리 찾기", "코드", out=" · ".join(f"{day['ago']} {day['dish']}" for day in visit.again.values()) or "적어 둔 것이 없다")
+            found = {**self._candidates(visit), **found}
         trace.add("요리 찾기", "벡터DB", query=f"{thought['when_query']} / {thought['taste_query']}".strip(" /"), hits=[[d["name"], d["near"], d["score"]] for d in found.values()])
 
         dishes, pick, reason = self._choose(visit, thought, found, avoid, recent, now, trace) if self.llm else ([], 0, "")
+        if visit.again and pick not in visit.again:          # AI가 다른 요리를 골랐거나 끊겼다. 손님이 또 달라고 한 것을 낸다
+            pick = next(iter(visit.again))
+            dishes = self._three([pick, *(d for d in dishes if d != pick)], sorted(found.values(), key=lambda d: d["score"], reverse=True))
+            trace.add("전에 먹은 요리로 바꾸기", "코드", out=self.kitchen.menu[pick].name)
         if len(dishes) != 3:
             ranked = sorted(found.values(), key=lambda d: d["score"], reverse=True)
             dishes = self._three([d["id"] for d in ranked[:1]], ranked)
@@ -306,9 +327,22 @@ class Keeper:
         visit.offered = dishes
         if visit.related is None:       # AI가 가려 주지 못했다
             visit.related = [m["id"] for m in visit.memories.values() if m["sure"]]
-        shown = visit.linked()
+        shown = visit.again.get(pick) or visit.linked()
         return {"kind": "menu", "said": visit.said, "dishes": [self.kitchen.menu[d].public() for d in dishes], "pick": pick, "event": thought["event"], "reason": reason,
                 "memory": shown and {k: shown[k] for k in ("id", "ago", "event", "dish")}, "trace": trace.steps}
+
+    def _eaten(self, visit: Visit, avoid: set[str], today: date) -> None:
+        """또 달라고 할 만한 요리. 최근 세 번과, 떠올린 날에 먹은 것이다. 더 오래된 것은 주인장이 찾아야 한다. 이제 못 먹는 재료가 들었으면 뺀다."""
+        days = [{"id": v["id"], "ago": ago(date.fromisoformat(v["day"]), today), "event": v["event"] or v["said"], "dish": (v.get("dish") or {}).get("name", ""),
+                 "dish_id": (v.get("dish") or {}).get("id")} for v in self.memory.visits(visit.guest)[:3]] + list(visit.memories.values())
+        when = times_in(visit.said)
+        for day in sorted(days, key=lambda day: bool(when) and not when & times_in(day["ago"])):          # "어제 먹은 거"면 어제가 앞이다
+            dish = self.kitchen.menu.get(day["dish_id"])
+            if dish and not avoid & set(dish.allergens):
+                visit.again.setdefault(dish.id, day)
+
+    def _candidates(self, visit: Visit) -> dict[int, dict]:
+        return {number: {"id": number, "name": day["dish"], "taste": self.kitchen.menu[number].taste, "near": f"{day['ago']}에 먹었다", "score": 0.5} for number, day in visit.again.items()}
 
     def _listen(self, visit: Visit, now: datetime, trace: Trace) -> dict:
         if self.llm:
@@ -332,6 +366,7 @@ class Keeper:
             asked = as_note(
                 지금=clock_words(now), 손님_말=visit.said, 풀어_적은_것={k: thought[k] for k in ("said", "guess", "need", "feeling")},
                 지난날=[note(m) for m in visit.memories.values()] or "비슷한 날이 없다", 입맛=likes, 요즘_먹은_요리=[self.kitchen.menu[d].name for d in recent if d in self.kitchen.menu],
+                전에_먹은_요리=[{"번호": number, "이름": day["dish"], "때": day["ago"], "그날": day["event"]} for number, day in visit.again.items()],
                 요리_후보=[{"번호": d["id"], "이름": d["name"], "맛": d["taste"], "어울리는 날": d["near"]} for d in found.values()],
                 지금_쓸_수_있는_도구=tools)
             try:
@@ -347,6 +382,9 @@ class Keeper:
                 fresh = [m for m in self.memory.recall(visit.guest, [move["query"]], now.date()) if m["id"] not in visit.memories]
                 visit.memories.update({m["id"]: {**m, "sure": False} for m in fresh})        # AI가 고른 말로 찾은 날이라, AI가 끊기면 이어지는 날로 치지 않는다
                 trace.add("주인장이 기억을 더 찾기", "AI", reason=move["reason"], query=move["query"], hits=[[m["ago"], m["event"], m["score"]] for m in fresh])
+                if visit.encore:
+                    self._eaten(visit, avoid, now.date())
+                    found.update({number: dish for number, dish in self._candidates(visit).items() if number not in found})
                 continue
             if move["tool"] == "find_dish":
                 more = self.kitchen.find(move["query"] or thought["when_query"], move["taste"] or thought["taste_query"], avoid, recent, 6)
@@ -384,17 +422,26 @@ class Keeper:
         event = visit.thought.get("event", "")
         visit.dish, visit.title = dish.id, f"{event}의 {dish.name}" if event else dish.title or dish.name
         visit.line = "…천천히 드세요."       # 한마디가 끝내 오지 않으면 화면이 대신 보여 주는 말. 영수증에도 같은 말이 남아야 한다
-        used, line = None, ""
-        if self.llm:
-            line, used = self._write(visit, dish, now, trace)
+        used, line, past = None, "", visit.again.get(dish.id)
+        serve = f"{'아까' if past['ago'] == '오늘' else past['ago'] if past['ago'] in ('어제', '그저께') else past['ago'] + '에'} 드신 {dish.name}입니다." if past else ""
+        if visit.encore and not event:                    # 요리만 시켰으니 되짚을 이야기가 없다
+            line, used = (f"…{serve}", past) if past else ("…적어 둔 것이 없어 제가 골랐습니다.", None) if not visit.again else ("", None)
+            if line:
+                trace.add("또 달라고 한 요리 내기", "코드", out=line)
+        elif self.llm:
+            line, used = self._write(visit, dish, now, trace, serve)
+            used = past or used
+        if not line and past:          # AI가 끊겨도 언제 먹은 요리인지는 말한다
+            line, used = f"…{serve}", past
+            trace.add("정해 둔 한마디", "코드", out=line)
         if not line:
-            used = visit.linked()
+            used = None if visit.encore and not event else visit.linked()
             line = f"…{used['ago']}{'도' if used['ago'] in ('어제', '그저께') else '에도'} 비슷한 날이 있었지요." if used else random.choice(dish.lines or PLAIN_LINES.get(dish.kind, ["…천천히 드세요."]))
             trace.add("정해 둔 한마디", "코드", out=line)
         visit.line = line
         return {"line": line, "title": visit.title, "memory": used and {k: used[k] for k in ("id", "ago", "event", "dish")}, "trace": trace.steps}
 
-    def _write(self, visit: Visit, dish: Dish, now: datetime, trace: Trace) -> tuple[str, dict | None]:
+    def _write(self, visit: Visit, dish: Dish, now: datetime, trace: Trace, serve: str = "") -> tuple[str, dict | None]:
         thought = visit.thought
         asked = as_note(손님_말=visit.said, 기분=thought.get("feeling", ""), 내준_요리=dish.name,
                         지난날=[note(visit.memories[n]) for n in visit.related or []] or "떠올릴 지난날이 없다")
@@ -416,7 +463,7 @@ class Keeper:
             chosen = next((drafts[i] for i in order if not drafts[i]["wrong"]), None)
             trace.add("알아주는 말 세 개 써 보고 고르기", "AI", drafts=[[d["line"], d["wrong"] or ("고름" if d is chosen else "통과")] for d in drafts], reason=answer.get("why", ""))
             if chosen:
-                serve = self._serve(visit, dish, answer["mood"], chosen["line"])
+                serve = serve or self._serve(visit, dish, answer["mood"], chosen["line"])
                 trace.add("내주는 말 고르기", "코드", out=f"{answer['mood']}: {serve}")
                 memory = chosen["memory"]
                 return f"{chosen['line'].rstrip('.')}. {serve}", memory if memory and linked(chosen["line"], memory, self._near) else None      # 말에 안 나온 기억은 꺼내 보이지 않는다
@@ -441,8 +488,9 @@ class Keeper:
         trace, thought, today = Trace(visit), visit.thought, now.date()
         dish = self.kitchen.menu[visit.dish]
         if not visit.kept or visit.diary != diary:          # 적다가 넘어졌거나 답이 끊겨 다시 눌렀으면 빠진 것만 마저 적는다. 그사이 한 줄을 고쳤으면 고친 말로 새로 적는다
-            visit.kept.append(str(self.memory.add_visit(visit.guest, now, visit.said, thought.get("event", ""), thought.get("feeling", ""),
-                                                        {"id": dish.id, "name": dish.name, "title": visit.title}, visit.line, diary)))
+            only = visit.encore and not thought.get("event")          # 요리만 시킨 날
+            visit.kept.append(str(self.memory.add_visit(visit.guest, now, visit.said, thought.get("event", "") or (f"{josa(dish.name, '을/를')} 또 찾은 날" if only and visit.again else ""), thought.get("feeling", ""),
+                                                        {"id": dish.id, "name": dish.name, "title": visit.title}, visit.line, diary, (thought.get("plan") or {}).get("what", ""), only)))
             visit.diary = diary
         number = visit.kept[-1]
         saved = ["오늘 하루"]

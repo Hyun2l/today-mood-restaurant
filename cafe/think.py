@@ -9,9 +9,9 @@ from __future__ import annotations
 import re
 from datetime import date, timedelta
 
-from check import name_problem
+from check import SOON, name_problem
 from llm import LLMError
-from words import day_of, past_stem
+from words import day_of, josa, past_stem, split
 
 SYSTEM = """너는 눈 오는 밤 작은 식당에서 주인장 곁에 앉아 손님 말을 새겨듣는 사람이다.
 손님에게 보이는 말은 쓰지 않는다. 손님이 적은 한 줄을 풀어서, 주인장이 지난날을 떠올리고 요리를 고를 수 있게 적어 준다.
@@ -111,6 +111,16 @@ def name_day(llm, event: str, said: str) -> str:
     return "" if name_problem(event, said) else event
 
 
+def not_yet(event: str, plan: dict | None, said: str) -> str:
+    """아직 오지 않은 일을 오늘 일처럼 적은 이름을 고친다. "모레 토익 본다"는 "토익을 보는 날"이 아니라 "토익을 앞둔 날"이다."""
+    if not plan or SOON.search(event) or not re.search(r"[가-힣] 날$", event) or not any(word[:2] in event for word in plan["what"].split()):
+        return event
+    if not event.endswith("는 날") and split(event[-3])[2] != 8:         # "시험을 망친 날"은 이미 있은 일이다
+        return event
+    names = (f"{josa(what, '을/를')} 앞둔 날" for what in (plan["what"], re.sub(r"\s시험$", "", plan["what"])))
+    return next((name for name in names if not name_problem(name, said)), "")
+
+
 def clean_plan(what: str, on: str, today: date) -> dict | None:
     try:
         when = date.fromisoformat(on.strip())
@@ -128,8 +138,8 @@ def think(llm, text: str, now, asked: str = "") -> dict:
     if asked:
         user += f"\n주인장이 앞서 \"{asked}\"라고 되물었고, 손님 말에는 그 대답까지 들어 있다. 이제는 되묻지 않으므로 unclear를 고르지 않는다."
     thought = llm.ask(SYSTEM, user, SCHEMA, "listen", temperature=0.2, max_tokens=600)
-    thought["event"] = name_day(llm, thought["event"], text) if thought["kind"] == "day" else ""
     thought["plan"] = clean_plan(thought.pop("plan_what"), thought.pop("plan_date"), now.date())
+    thought["event"] = not_yet(name_day(llm, thought["event"], text), thought["plan"], text) if thought["kind"] == "day" else ""
     return thought
 
 
