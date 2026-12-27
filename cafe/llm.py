@@ -5,13 +5,17 @@
 
 from __future__ import annotations
 
+import http.client
 import json
 import re
+import threading
 import time
 import urllib.error
 import urllib.request
+from concurrent.futures import Future
 
 MODES = ("schema", "object", "plain")
+RETRY_SECONDS = 2           # 붐빈다고 하면(429, 503) 이만큼 쉬고 한 번만 더 부른다
 
 
 class LLMError(RuntimeError):
@@ -80,26 +84,41 @@ def fit(data: dict, schema: dict) -> dict:
     return out
 
 
+def fetch(request: urllib.request.Request, seconds: float) -> bytes:
+    """정한 시간까지만 기다린다. urlopen의 timeout은 주소마다, 조금씩 읽을 때마다 새로 세어서 전체 시간을 막지 못한다."""
+    answer: Future = Future()
+
+    def run() -> None:
+        try:
+            with urllib.request.urlopen(request, timeout=seconds) as response:
+                answer.set_result(response.read())
+        except Exception as error:
+            answer.set_exception(error)
+
+    threading.Thread(target=run, daemon=True).start()
+    return answer.result(seconds)
+
+
 class LLM:
-    def __init__(self, base_url: str, model: str, api_key: str = "", effort: str = "", timeout: float = 40) -> None:
+    def __init__(self, base_url: str, model: str, api_key: str = "", effort: str = "", timeout: float = 15) -> None:
         self.url = base_url.rstrip("/") + "/chat/completions"
         self.model, self.timeout, self.effort = model, timeout, effort
         self._key = api_key
         self._mode = 0          # 이 서버에서 통하는 방식을 한 번 찾으면 기억한다
 
     def ask(self, system: str, user: str, schema: dict, name: str, temperature: float = 0.4, max_tokens: int = 700) -> dict:
-        problem = ""
+        problem, until = "", time.monotonic() + self.timeout         # 다시 부르는 것까지 모두 이때 안에 끝낸다
         for _ in range(2):
             text = self._send(system, user + (f"\n\n앞의 답은 쓸 수 없었다: {problem}. 고쳐서 JSON만 다시 적는다." if problem else ""),
-                              schema, name, temperature, max_tokens)
+                              schema, name, temperature, max_tokens, until)
             try:
                 return fit(pick_json(text), schema)
             except LLMError as error:
                 problem = str(error)
         raise LLMError(problem)
 
-    def _send(self, system: str, user: str, schema: dict, name: str, temperature: float, max_tokens: int) -> str:
-        waited, step = False, self._mode
+    def _send(self, system: str, user: str, schema: dict, name: str, temperature: float, max_tokens: int, until: float) -> str:
+        waited, stumbled, step = False, False, self._mode
         while True:
             mode = MODES[step]
             body: dict = {"model": self.model, "temperature": temperature, "max_tokens": max_tokens}
@@ -116,22 +135,26 @@ class LLM:
             headers = {"Content-Type": "application/json"}
             if self._key:
                 headers["Authorization"] = f"Bearer {self._key}"
-            request = urllib.request.Request(self.url, data=json.dumps(body).encode(), headers=headers, method="POST")
             try:
-                with urllib.request.urlopen(request, timeout=self.timeout) as response:
-                    answer = json.loads(response.read().decode())
-                self._mode = step       # 통한 방식만 기억한다. 서버가 잠깐 넘어진 것 때문에 낮은 방식에 눌러앉지 않는다
-                return answer["choices"][0]["message"]["content"] or ""
+                request = urllib.request.Request(self.url, data=json.dumps(body).encode(), headers=headers, method="POST")
+                text = json.loads(fetch(request, max(0.1, until - time.monotonic())).decode())["choices"][0]["message"]["content"] or ""
+                if not isinstance(text, str):
+                    raise TypeError
+                if not stumbled:
+                    self._mode = step       # 통한 방식만 기억한다. 서버가 잠깐 넘어진 것(500) 때문에 낮은 방식에 눌러앉지 않는다
+                return text
             except urllib.error.HTTPError as error:
                 if error.code in (400, 415, 422, 500) and step < len(MODES) - 1:      # 칸 지정을 모르는 서버. 500으로 답하는 곳도 있다
-                    step += 1
+                    step, stumbled = step + 1, stumbled or error.code == 500
                     continue
-                if error.code in (429, 503) and not waited:
+                after = error.headers.get("Retry-After") or ""              # 초 대신 날짜로 알려 주는 곳도 있다
+                rest = min(4, int(after)) if after.isdigit() else RETRY_SECONDS
+                if error.code in (429, 503) and not waited and time.monotonic() + rest < until:         # 쉬고 나면 시간이 없을 때는 바로 그만둔다
                     waited = True
-                    time.sleep(min(4.0, float(error.headers.get("Retry-After") or 2)))
+                    time.sleep(rest)
                     continue
                 raise LLMError(f"모델 서버가 {error.code}로 답했다") from None
-            except (urllib.error.URLError, TimeoutError, OSError) as error:
+            except (OSError, http.client.HTTPException) as error:
                 raise LLMError(f"모델에 닿지 못했다({type(error).__name__})") from None
-            except (KeyError, IndexError, TypeError, json.JSONDecodeError):
-                raise LLMError("모델의 답을 읽지 못했다") from None
+            except (KeyError, IndexError, TypeError, ValueError) as error:      # 원래 오류 글에는 키가 섞일 수 있어 이름만 옮긴다
+                raise LLMError(f"모델과 말이 통하지 않았다({type(error).__name__})") from None

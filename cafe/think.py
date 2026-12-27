@@ -89,7 +89,7 @@ def think(llm, text: str, now, asked: str = "") -> dict:
 def plain(text: str) -> dict:
     """AI가 없을 때. 손님 말을 그대로 쓴다."""
     kind = "day"
-    if re.fullmatch(r"(그냥|오늘|좀|음+|흠+|몰라|모르겠\w*|글쎄\w*|그저\s*그\w*|그래|그렇\w*|\s|[.~?!…])+", text):
+    if re.fullmatch(r"(그냥|오늘|좀|음|흠|몰라|모르겠\w*\b|글쎄\w*\b|그저\s*그\w*\b|그래|그렇\w*\b|\s|[.~?!…])+", text):
         kind = "unclear"
     elif re.search(r"(알려|계산|번역|설명|검색|추천|코드|정리)(해|좀)?\s*(줘|주세요|달라)|얼마(야|예요|인가)|뭐야\??$", text) or not re.search(r"[가-힣]{2}", text):
         kind = "request"

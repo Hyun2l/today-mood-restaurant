@@ -98,7 +98,7 @@
     --z:7px;clip-path:polygon(0 0,100% 0,100% calc(100% - var(--z)),90% 100%,80% calc(100% - var(--z)),70% 100%,60% calc(100% - var(--z)),50% 100%,40% calc(100% - var(--z)),30% 100%,20% calc(100% - var(--z)),10% 100%,0 calc(100% - var(--z)))}
   #recall.on{display:grid;animation:drop .7s steps(8) both}
   @keyframes drop{from{transform:translateY(-320px) rotate(-7deg)}}
-  #recall small{font-size:14px;color:#a8472f}#recall img{width:100px;height:88px;margin:-6px 0}#recall p{font-size:15px;line-height:1.45}
+  #recall small{font-size:14px;color:#a8472f}#recall img{width:100px;height:88px;margin:-6px 0}#recall p{font-size:15px;line-height:1.45;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
   /* behind the kitchen: what the keeper did, step by step */
   #backdoor{position:fixed;left:16px;top:16px;z-index:5;font-size:16px;display:none}
   #back{position:fixed;left:0;top:0;bottom:0;z-index:4;width:min(430px,100%);background:#140d12;color:#fbe9bf;overflow:auto;padding:0 18px 28px;display:none;font-size:14px;line-height:1.6;word-break:break-word}
@@ -550,8 +550,8 @@ function say(who,text,e){layer('talk');const me=who==='나',k=Math.min(text.leng
 function go(p){camFrom=camX;phase=p;t0=clock; $('#backdoor').style.display=p==='title'?'none':'block';
   if(p==='k1')camX=camFrom=ST[0];
   if(p==='title'){look('far',3);layer('title');recall(null);count();back(false);$('#date').textContent=later?`${later===1?'하루':later+'일'} 뒤, ${today().getMonth()+1}월 ${today().getDate()}일`:''}
-  else if(p==='hello'){look('counter',2.6);layer('');enter()}
-  else if(p==='order'){look('order',.9);recall(null);$('#mood').value='';clearMenu();hint('');busy=false;$('#mood').disabled=false;layer('order');if(innerWidth>700)$('#mood').focus()}
+  else if(p==='hello'){look('counter',2.6);layer('');spoke=clock;enter()}
+  else if(p==='order'){look('order',.9);recall(null);$('#mood').value='';clearMenu();hint('');busy=false;$('#mood').disabled=$('#tell').disabled=false;layer('order');if(innerWidth>700)$('#mood').focus()}
   else if(p==='ok'){look('counter',.9);recall(null)} else if(p==='walk'){look('room',1.6);layer('')}
   else if(p[0]==='k'){layer('cook');const ks=path();document.querySelectorAll('#chips span').forEach((b,n)=>{const i=ks.indexOf('k'+(n+1));b.style.display=i<0?'none':'';b.firstChild.nodeValue=`${i+1} ${['재료 손질','조리','담기'][n]}`});$('#chips').style.gridTemplateColumns=`repeat(${ks.length},1fr)`}
   else if(p==='serve'){vNow=VIEW.counter;look('counter',.01);$('#out-art').replaceChildren(foodArt(cur.id,cur.name));$('#out-name').textContent=evening.title||cur.name;$('#out-wait').textContent='';layer('out')}
@@ -570,14 +570,15 @@ let busy=false, chosen=0;
 const hint=(t,care)=>{$('#hint').textContent=t;$('#hint').classList.toggle('care',!!care)};
 function clearMenu(){chosen=0;$('#menu').replaceChildren();$('#order').classList.remove('chosen');$('#tell').textContent='말한다'}
 const DOING=['…말을 곱씹고 있습니다','…지난날을 떠올리고 있습니다','…찬장을 살피고 있습니다','…무엇을 낼지 고르고 있습니다'];
-async function watch(name,seat){while(busy){await new Promise(r=>setTimeout(r,700));if(!busy)return;try{const d=await api('progress',{visit:seat});if(busy){hint(DOING[Math.min(d.trace.length,3)]);trail(name,d.trace)}}catch{}}}
+async function watch(name,seat){const here=()=>busy&&evening.visit===seat;while(here()){await new Promise(r=>setTimeout(r,700));if(!here())return;try{const d=await api('progress',{visit:seat});if(here()){hint(DOING[Math.min(d.trace.length,3)]);trail(name,d.trace)}}catch{}}}
 async function tell(){
   const text=$('#mood').value.trim().replace(/\s+/g,' ');
   if(busy||phase!=='order'||!text)return;
-  busy=true;$('#mood').disabled=$('#tell').disabled=true;hint(DOING[0]);
-  await until(()=>evening.visit,8000);
-  watch('한 줄을 들었을 때',evening.visit); let d=null;
-  try{d=await api('order',{visit:evening.visit,text})}catch(e){if(e.status===410){await enter()}}
+  busy=true;$('#mood').disabled=$('#tell').disabled=true;hint(DOING[0]); let mine=evening, d=null;
+  await until(()=>evening.visit,8000); if(mine!==evening)return;
+  watch('한 줄을 들었을 때',mine.visit);
+  try{d=await api('order',{visit:mine.visit,text})}catch(e){if(e.status===410&&mine===evening){const back=enter();mine=evening;await back}}
+  if(mine!==evening)return; // the guest left and came back while waiting; this answer belongs to the old seat
   busy=false;$('#mood').disabled=$('#tell').disabled=false; if(phase!=='order')return;
   if(!d){hint('…잠시 뒤에 다시 말씀해 주세요.');return}
   trail('한 줄을 들었을 때',d.trace);
@@ -588,7 +589,7 @@ async function tell(){
   $('#menu').replaceChildren(...d.dishes.map(x=>{const b=el('button',x.id===d.pick?'rec':'');b.type='button';b.dataset.id=x.id;b.append(el('b','','주인장 추천'),foodArt(x.id,''),el('span','',x.name),el('small','',x.taste));b.onclick=()=>choose(x.id);return b}));
   $('#order').classList.add('chosen');$('#tell').textContent='주문한다';choose(d.pick);recall(d.memory)}
 function choose(id){chosen=id;document.querySelectorAll('#menu button').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.id===id)))}
-async function order(){const mine=evening;setDish(chosen);mine.title=mine.event?`${mine.event}의 ${cur.name}`:cur.name;go('ok');
+async function order(){if(phase!=='order')return;const mine=evening;setDish(chosen);mine.title=mine.event?`${mine.event}의 ${cur.name}`:cur.name;go('ok');
   try{const d=await api('remark',{visit:mine.visit,dish:chosen});if(mine!==evening)return;if(!mine.line){mine.line=d.line;mine.title=d.title;mine.remembered=d.memory}trail('요리하는 동안',d.trace)}catch{mine.line||='…천천히 드세요.'}
   mine.ready=true}
 $('#order form').onsubmit=e=>{e.preventDefault();chosen?order():tell()};
@@ -596,7 +597,7 @@ $('#mood').oninput=()=>{if(!busy&&!$('#hint').classList.contains('care'))hint(''
 $('#enter').onclick=()=>go('hello'); $('#skip').onclick=()=>go('serve');
 
 /* a remembered evening drops in as an old receipt */
-function recall(m){const r=$('#recall');r.classList.remove('on');if(!m)return;const d=m.dish&&DISH[String(typeof m.dish==='object'?m.dish.id:0)]||Object.values(DISH).find(x=>x.name===(m.dish&&m.dish.name||m.dish));
+function recall(m){const r=$('#recall');r.classList.remove('on');if(!m)return;const q=m.dish||{}, d=DISH[q.id]||Object.values(DISH).find(x=>x.id&&x.name===(q.name||q)); // a past day comes with the dish itself (greeting) or only its name (menu, eating)
   r.children[0].textContent=`${m.ago}의 영수증`;r.children[1].replaceChildren(...d?[foodArt(d.id,d.name)]:[]);r.children[2].textContent=m.event||'';void r.offsetWidth;r.classList.add('on')}
 
 /* behind the kitchen */
@@ -629,12 +630,19 @@ function paper(root,q,input){root.replaceChildren();const f=(a,b)=>{const g=el('
   root.append(foodArt(q.dish,q.name),el('p','',q.name),el('hr'),f('주인장 한마디',el('p','',q.line)));
   if(input){const l=el('label','f'),i=el('input','line');i.id='diary';i.maxLength=60;i.placeholder='오늘을 한 줄로 남기기';i.autocomplete='off';l.append(el('small','','오늘의 한 줄'),i);root.append(el('hr'),l,el('small','','간직하면 다음에 오셨을 때 기억합니다'))}
   else {if(q.diary)root.append(el('hr'),f('오늘의 한 줄',el('p','',q.diary)));const x=el('button','erase','이 날을 잊어 주세요');x.type='button';x.onclick=async()=>{if(x.dataset.sure){try{receipts=(await api('forget',{id:q.id})).receipts;pile()}catch{x.textContent='지우지 못했습니다'}}else{x.dataset.sure=1;x.textContent='정말 지울까요? 한 번 더 누르기'}};root.append(x)}}
-function print(){paper($('#slip'),{date:stamp(today()),said:evening.said,dish:cur.id,name:evening.title||cur.name,line:evening.line},true);layer('receipt')}
-$('#receipt form').onsubmit=async e=>{e.preventDefault();const b=$('#keep');b.disabled=true;document.activeElement.blur();
-  try{const d=await api('keep',{visit:evening.visit,diary:$('#diary').value.trim()});if(d.kind==='care'){b.disabled=false;$('#diary').value='';$('#diary').placeholder='';const n=el('p','',d.line);n.style.cssText='border:2px solid currentColor;padding:10px;font-size:17px';$('#diary').parentNode.after(n);return}}catch{}
-  b.disabled=false;await openBook()};
+function print(){const b=$('#keep');b.disabled=false;b.textContent='간직하기';delete b.dataset.leave;paper($('#slip'),{date:stamp(today()),said:evening.said,dish:cur.id,name:evening.title||cur.name,line:evening.line},true);layer('receipt');$('#receipt').scrollTop=0}
+function slipNote(t){let n=$('#slipnote');if(!n){n=el('p');n.id='slipnote';n.setAttribute('role','alert');n.style.cssText='border:2px solid currentColor;padding:10px;font-size:17px';$('#diary').parentNode.after(n)}n.textContent=t;$('#receipt').scrollTop=1e5} // the note makes the slip longer; keep the button in sight
+$('#receipt form').onsubmit=async e=>{e.preventDefault();const b=$('#keep');if(b.dataset.leave)return go('title');
+  const mine=evening;b.disabled=true;document.activeElement.blur();let d=null,gone=false;
+  try{d=await api('keep',{visit:mine.visit,diary:$('#diary').value.trim()})}catch(x){gone=x.status===410}
+  if(mine!==evening)return; // the guest already left and came back in
+  b.disabled=false;
+  if(d&&d.id)return openBook();
+  if(d&&d.kind==='care'){$('#diary').value='';$('#diary').placeholder='';return slipNote(d.line)}
+  if(gone){b.textContent='문밖으로 나가기';b.dataset.leave=1;return slipNote('자리를 비운 지 오래되어 이 영수증은 간직하지 못합니다.')}
+  slipNote('아직 간직하지 못했습니다. 적은 말은 그대로 있으니 잠시 뒤에 다시 눌러 주세요.')};
 function pile(){$('#list').replaceChildren(...receipts.map(q=>{const n=el('div','slip'),d=q.dish||{};paper(n,{id:q.id,date:stamp(new Date(q.at)),said:q.said,dish:d.id,name:d.title||(q.event?`${q.event}의 ${d.name}`:d.name),line:q.line,diary:q.diary},false);return n}));if(!receipts.length)go('title')}
-async function openBook(){if(phase!=='title')go('title');await count();pile();if(receipts.length)layer('book')}
+async function openBook(){if(phase!=='title')go('title');await count();pile();if(receipts.length){layer('book');$('#book').scrollTop=0}}
 $('#openbook').onclick=openBook; $('#closebook').onclick=()=>go('title');
 const aim=(g,a,b)=>{g.position.copy(a);g.quaternion.setFromUnitVectors(up,b.clone().sub(a).normalize())};
 
