@@ -22,31 +22,8 @@
   "allergens": ["밀", "우유", "대두", "토마토"],
   "scenes": ["대파와 어묵을 썬다", "토마토 소스에 떡과 어묵을 졸인다", "대파를 넣고 한 번 더 끓여 담는다"],
   "look": {
-    "cut": [
-      {
-        "rod": ["#f1efd2", "#84ad5c"],
-        "flat": [1, 1],
-        "bits": ["#84ad5c", "#b9cf86", "#84ad5c", "#f1efd2"],
-        "shape": null
-      },
-      {
-        "rod": ["#dca878"],
-        "flat": [0.3, 1.6],
-        "bits": ["#dca878", "#c48a4c"],
-        "shape": "slab"
-      }
-    ],
     "vessel": "pan",
-    "soup": ["#b04a38", "#d2452b"],
-    "add": [
-      ["#d2452b", "dice"],
-      ["#fff6dc", "tteok"],
-      ["#dca878", "slab"]
-    ],
-    "chunk": [
-      ["#fff6dc", "tteok"],
-      ["#dca878", "slab"]
-    ],
-    "garnish": ["scallion"]
+    "cut": ["scallion", "eomuk"],
+    "add": ["#d2452b", "tteok", "eomuk"]
   }
 }

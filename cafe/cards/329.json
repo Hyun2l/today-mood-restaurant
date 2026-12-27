@@ -22,33 +22,7 @@
   "allergens": ["대두", "조개", "쇠고기"],
   "scenes": ["애호박과 당근을 채 썬다", "채소를 하나씩 볶는다", "밥 위에 채소와 두부볶음을 올린다"],
   "look": {
-    "cut": [
-      {
-        "rod": ["#9cbf62", "#84ad5c"],
-        "flat": [1.4, 1.4],
-        "bits": ["#9cbf62", "#dfe8b0"],
-        "shape": "strip"
-      },
-      {
-        "rod": ["#df7a2f"],
-        "flat": [1, 1],
-        "bits": ["#df7a2f", "#ee9544"],
-        "shape": "strip"
-      }
-    ],
-    "vessel": "pan",
-    "soup": null,
-    "add": [
-      ["#9cbf62", "strip"],
-      ["#df7a2f", "strip"],
-      ["#7d4a2c", "strip"]
-    ],
-    "chunk": [],
-    "garnish": [],
-    "arrange": {
-      "rice": "#fff6dc",
-      "parts": ["#9cbf62", "#df7a2f", "#7d4a2c", "#56813a", "#ecdcb4"],
-      "mid": ["#fff6dc", "#ecbc6c"]
-    }
+    "cut": ["zucchini_s", "carrot_s"],
+    "add": ["zucchini_s", "carrot_s", "beef"]
   }
 }
