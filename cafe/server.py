@@ -1,91 +1,199 @@
-"""손님의 한 줄을 받아 조리, 제안, 질문, 거절, 안내 중 하나를 돌려준다."""
+"""식당 서버. 화면(static/index.html)과 주인장(keeper.py)을 잇는다.
+
+    python cafe/server.py       http://127.0.0.1:8765
+                                http://127.0.0.1:8765/?guest=demo   2주 동안 드나든 단골로 들어가기(발표용)
+"""
 
 from __future__ import annotations
 
+import argparse
 import json
+import re
+import time
+from datetime import datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Lock
-from urllib.parse import unquote
+from urllib.parse import parse_qs, urlsplit
 
-from agent import CafeAgent
+import config
+import demo
+from dishes import load_menu
+from embed import Embedder
+from keeper import Keeper, Visit
+from kitchen import Kitchen
+from llm import LLM
+from memory import Memory
+from store import Store
 
-ROOT = Path(__file__).resolve().parent
-STATIC = ROOT / "static"
-HOST = "127.0.0.1"
-PORT = 8765
-
-AGENT: CafeAgent | None = None
-LOCK = Lock()
+STATIC = Path(__file__).resolve().parent / "static"
+VENDOR = {".js": "text/javascript; charset=utf-8", ".woff2": "font/woff2"}      # 인터넷이 없어도 화면이 뜨도록 같이 넣어 둔 것
+HOST, PORT = "127.0.0.1", 8765
+SEAT_SECONDS = 60 * 60          # 한 시간 동안 조용한 자리는 치운다
 
 
-class Handler(BaseHTTPRequestHandler):
-    def log_message(self, fmt: str, *args) -> None:
-        print(f"{self.address_string()} {fmt % args}", flush=True)
+class Restaurant:
+    def __init__(self, settings: config.Settings, embedder=None, llm=None) -> None:
+        self.settings = settings
+        self.menu = load_menu()
+        embedder = embedder or Embedder(settings.store / "menu_vectors.npz")
+        if isinstance(embedder, Embedder):
+            embedder._load()        # 맥에서는 벡터DB를 연 뒤에 모델을 올리면 죽는다. 모델이 먼저다
+        store = Store(settings.store)
+        self.memory = Memory(store, embedder)
+        self.kitchen = Kitchen(store, embedder, self.menu)
+        if llm is None and settings.has_llm:
+            llm = LLM(settings.base_url, settings.model, settings.api_key, settings.effort, settings.timeout)
+        self.keeper = Keeper(llm, self.kitchen, self.memory)
+        self.store = store
+        self._seats: dict[str, Visit] = {}
+        self._lock = Lock()
+        self._demo_lock = Lock()
 
-    def send_bytes(self, body: bytes, content_type: str, status: int = 200) -> None:
-        self.send_response(status)
-        self.send_header("Content-Type", content_type)
-        self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store")
-        self.end_headers()
-        self.wfile.write(body)
+    def set_demo(self) -> None:
+        """발표용 단골의 기록을 오늘 날짜로 맞춘다. 화면이 두 곳에서 한꺼번에 불러도 한 번만 만든다."""
+        with self._demo_lock:
+            demo.refresh(self.memory, self.menu)
 
-    def send_json(self, payload: dict, status: int = 200) -> None:
-        body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
-        self.send_bytes(body, "application/json; charset=utf-8", status)
+    def seat(self, guest: str) -> Visit:
+        visit, now = Visit(guest), time.monotonic()
+        with self._lock:
+            self._seats = {k: v for k, v in self._seats.items() if now - v.born < SEAT_SECONDS}
+            self._seats[visit.id] = visit
+        return visit
 
-    def do_GET(self) -> None:
-        path = unquote(self.path.split("?", 1)[0])
-        if path == "/api/meta":
-            self.send_json({
-                "greeting": AGENT.lines["인사"],
-                "ask": AGENT.lines["질문"],
-                "refuse": AGENT.lines["거절"],
-                "menu": AGENT.menu_public(),
-            })
-            return
-        pages = {"/": "index.html", "/index.html": "index.html", "/made": "made.html", "/made.html": "made.html"}
-        name = pages.get(path)
-        if name:
-            page = STATIC / name
-            if page.is_file():
-                self.send_bytes(page.read_bytes(), "text/html; charset=utf-8")
+    def find_seat(self, guest: str, number: str) -> Visit:
+        with self._lock:
+            visit = self._seats.get(number)
+        if visit is None or visit.guest != guest:
+            raise LookupError("자리를 찾지 못했다. 문을 다시 열고 들어온다")
+        return visit
+
+    @staticmethod
+    def now(body: dict) -> datetime:
+        """시연할 때는 화면의 '하루 뒤로'가 later에 날짜를 더해 보낸다."""
+        return datetime.now() + timedelta(days=max(0, min(60, int(body.get("later", 0)))))
+
+    # 화면이 부르는 일
+    def receipts(self, guest: str) -> dict:
+        if guest == demo.GUEST:
+            self.set_demo()
+        return {"receipts": self.memory.visits(guest)}
+
+    def enter(self, guest: str, body: dict) -> dict:
+        if guest == demo.GUEST and not body.get("later"):
+            self.set_demo()
+        visit = self.seat(guest)
+        return {"visit": visit.id, **self.keeper.greet(visit, self.now(body))}
+
+    def order(self, guest: str, body: dict) -> dict:
+        text = str(body.get("text", "")).strip()
+        if not text:
+            raise ValueError("한 줄을 적어야 한다")
+        return self.keeper.order(self.find_seat(guest, str(body.get("visit", ""))), text, self.now(body))
+
+    def remark(self, guest: str, body: dict) -> dict:
+        visit = self.find_seat(guest, str(body.get("visit", "")))
+        dish = int(body.get("dish", 0))
+        if dish not in visit.offered:
+            raise ValueError("내놓지 않은 요리다")
+        return self.keeper.remark(visit, dish, self.now(body))
+
+    def keep(self, guest: str, body: dict) -> dict:
+        return self.keeper.keep(self.find_seat(guest, str(body.get("visit", ""))), str(body.get("diary", "")), self.now(body))
+
+    def progress(self, guest: str, body: dict) -> dict:
+        return {"trace": list(self.find_seat(guest, str(body.get("visit", ""))).steps)}
+
+    def forget(self, guest: str, body: dict) -> dict:
+        if body.get("all") is True:
+            self.memory.forget_all(guest)
+        else:
+            self.memory.forget(guest, str(int(body["id"])))
+        return {"receipts": self.memory.visits(guest)}
+
+
+def make_handler(place: Restaurant):
+    actions = {"/api/enter": place.enter, "/api/order": place.order, "/api/remark": place.remark, "/api/keep": place.keep,
+               "/api/progress": place.progress, "/api/forget": place.forget}
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, fmt: str, *args) -> None:
+            if "/api/progress" not in self.path:
+                print(f"{datetime.now():%H:%M:%S} {fmt % args}", flush=True)
+
+        def send(self, status: int, body: bytes, kind: str, cache: str = "no-store") -> None:
+            self.send_response(status)
+            self.send_header("Content-Type", kind)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", cache)
+            self.end_headers()
+            self.wfile.write(body)
+
+        def reply(self, data: dict, status: int = 200) -> None:
+            self.send(status, json.dumps(data, ensure_ascii=False).encode(), "application/json; charset=utf-8")
+
+        @staticmethod
+        def guest_name(raw: str) -> str:
+            if not re.fullmatch(r"[A-Za-z0-9_-]{1,40}", raw or ""):
+                raise ValueError("손님 이름은 영문, 숫자, - 와 _ 만 쓴다")
+            return raw
+
+        def do_GET(self) -> None:
+            url = urlsplit(self.path)
+            try:
+                if url.path in ("/", "/index.html"):
+                    self.send(200, (STATIC / "index.html").read_bytes(), "text/html; charset=utf-8")
+                elif re.fullmatch(r"/vendor/[\w.-]+", url.path) and Path(url.path).suffix in VENDOR and (STATIC / url.path[1:]).is_file():
+                    self.send(200, (STATIC / url.path[1:]).read_bytes(), VENDOR[Path(url.path).suffix], "max-age=86400")
+                elif url.path == "/api/meta":
+                    self.reply({"ai": place.settings.model if place.keeper.llm else "", "dishes": [d.public() for d in place.menu.values()]})
+                elif url.path == "/api/receipts":
+                    self.reply(place.receipts(self.guest_name(parse_qs(url.query).get("guest", [""])[0])))
+                else:
+                    self.reply({"error": "없는 경로"}, 404)
+            except ValueError as error:
+                self.reply({"error": str(error)}, 400)
+
+        def do_POST(self) -> None:
+            action = actions.get(urlsplit(self.path).path)
+            if action is None:
+                self.reply({"error": "없는 경로"}, 404)
                 return
-        self.send_json({"error": "없는 경로"}, 404)
+            try:
+                if "application/json" not in (self.headers.get("Content-Type") or ""):
+                    raise ValueError("JSON으로 보내야 한다")      # 다른 사이트가 몰래 부르지 못하게 한다
+                size = int(self.headers.get("Content-Length") or 0)
+                if not 0 < size <= 20_000:
+                    raise ValueError("보낸 내용이 비었거나 너무 길다")
+                body = json.loads(self.rfile.read(size))
+                self.reply(action(self.guest_name(str(body.get("guest", ""))), body))
+            except LookupError as error:
+                self.reply({"error": str(error)}, 410)
+            except (ValueError, KeyError, TypeError) as error:
+                self.reply({"error": str(error)}, 400)
+            except Exception as error:  # 화면이 멈추지 않게 까닭만 알리고 서버는 계속 돈다
+                print(f"{datetime.now():%H:%M:%S} 오류 {type(error).__name__}: {error}", flush=True)
+                self.reply({"error": "주방에 문제가 생겼다"}, 500)
 
-    def do_POST(self) -> None:
-        if self.path != "/api/visit":
-            self.send_json({"error": "없는 경로"}, 404)
-            return
-        length = int(self.headers.get("Content-Length", "0"))
-        if length > 20_000:
-            self.send_json({"error": "너무 깁니다"}, 400)
-            return
-        try:
-            payload = json.loads(self.rfile.read(length).decode("utf-8"))
-        except json.JSONDecodeError:
-            self.send_json({"error": "json이 아닙니다"}, 400)
-            return
-        text = str(payload.get("text") or "")[:200]
-        recent = [int(item) for item in (payload.get("recent") or [])[:8] if str(item).isdigit()]
-        asked = bool(payload.get("asked"))
-        try:
-            with LOCK:
-                result = AGENT.visit(text, recent, asked)
-        except Exception as error:  # 한 손님의 실패로 식당이 멈추지 않게 한다.
-            print(f"visit failed: {type(error).__name__}: {error}", flush=True)
-            self.send_json({"kind": "refuse", "line": AGENT.lines["거절"], "error": "server"}, 500)
-            return
-        self.send_json(result)
+    return Handler
 
 
 def main() -> None:
-    global AGENT
-    AGENT = CafeAgent()
-    server = ThreadingHTTPServer((HOST, PORT), Handler)
-    print(f"http://{HOST}:{PORT}", flush=True)
-    server.serve_forever()
+    parser = argparse.ArgumentParser(description="오늘의 기분 식당")
+    parser.add_argument("--port", type=int, default=PORT)
+    options = parser.parse_args()
+    settings = config.load()
+    print("재료를 꺼내는 중입니다. 처음 한 번은 모델을 받느라 몇 분 걸립니다.", flush=True)
+    place = Restaurant(settings)
+    print(f"요리 {len(place.menu)}개, 주인장 AI: {settings.model if settings.has_llm else '없음 (.env에 키를 적거나 LM Studio에 모델을 올리면 켜집니다)'}", flush=True)
+    print(f"문을 열었습니다. http://{HOST}:{options.port}/  (발표용 단골: http://{HOST}:{options.port}/?guest={demo.GUEST})", flush=True)
+    try:
+        ThreadingHTTPServer((HOST, options.port), make_handler(place)).serve_forever()
+    except KeyboardInterrupt:
+        print("문을 닫습니다.")
+    finally:
+        place.store.close()
 
 
 if __name__ == "__main__":

@@ -2,11 +2,14 @@
 
 샘플 인증키는 5건만 준다. 같은 공공데이터(이용허락범위 제한 없음)의
 공개 상세 페이지에서 이름, 재료, 순서를 읽는다. 사진 주소는 저장하지 않는다.
+결과는 data/recipes.json이다. 이미 저장소에 있으므로 다시 돌릴 일은 거의 없다.
+(돌리려면 pip install beautifulsoup4)
 """
 
 from __future__ import annotations
 
 import json
+import re
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
@@ -14,7 +17,7 @@ from pathlib import Path
 from bs4 import BeautifulSoup
 
 ROOT = Path(__file__).resolve().parent
-OUT = ROOT / "data" / "recipes_raw.json"
+OUT = ROOT / "data" / "recipes.json"
 LIST_URL = "https://www.foodsafetykorea.go.kr/portal/cookrcp/searchRcpInfoList.do"
 DETAIL_URL = "https://www.foodsafetykorea.go.kr/portal/cookrcp/cookrcpInfoDtl.do?rcp_seq={seq}"
 
@@ -27,6 +30,11 @@ def fetch(url: str, data: bytes | None = None, timeout: int = 40) -> bytes:
     req = urllib.request.Request(url, data=data, headers=headers)
     with urllib.request.urlopen(req, timeout=timeout) as res:
         return res.read()
+
+
+def lines(items: list[dict]) -> str:
+    """한 요리를 한 줄에 적는다. 바뀐 줄만 git에 보인다."""
+    return "[\n" + ",\n".join(json.dumps(item, ensure_ascii=False) for item in items) + "\n]\n"
 
 
 def recipe_list() -> list[dict]:
@@ -46,6 +54,7 @@ def parse_detail(html: bytes, meta: dict) -> dict:
     seen = set()
     for item in soup.select("li.img"):
         text = " ".join((item.get("title") or "").split())
+        text = re.sub(r"\s*[a-z]\s*$", "", re.sub(r"^\d+[.)\s]+", "", text)).rstrip(" .")
         if not text or text in seen:
             continue
         seen.add(text)
@@ -60,11 +69,7 @@ def parse_detail(html: bytes, meta: dict) -> dict:
         if make and make.find_previous("div"):
             ingredients = " ".join(make.find_previous("div").get_text(" ", strip=True).split())
             ingredients = ingredients.replace(name, "", 1).strip()
-    tip_node = soup.select_one(".tip_tit")
-    tip = ""
-    if tip_node:
-        tip = " ".join(tip_node.get_text(" ", strip=True).split())
-        tip = tip.replace("저감 조리법 Tip", "").replace("저감 조리법 TIP", "").strip()
+    ingredients = re.sub(r"^재료[\s.]*", "", ingredients)
     return {
         "rcp_seq": int(meta["rcp_seq"]),
         "dish_name": name or meta["rcp_nm"],
@@ -72,8 +77,6 @@ def parse_detail(html: bytes, meta: dict) -> dict:
         "method": meta.get("rcp_way_nm") or "",
         "ingredients": ingredients,
         "steps": steps[:8],
-        "tip": tip,
-        "source": "식품의약품안전처 조리식품의 레시피 DB (COOKRCP01)",
     }
 
 
@@ -113,12 +116,12 @@ def main() -> None:
             finished += 1
             if finished % 100 == 0:
                 OUT.write_text(
-                    json.dumps(list(done.values()), ensure_ascii=False),
+                    lines(list(done.values())),
                     encoding="utf-8",
                 )
                 print(f"저장 {len(done)}", flush=True)
     ordered = [done[int(row["rcp_seq"])] for row in rows if int(row["rcp_seq"]) in done]
-    OUT.write_text(json.dumps(ordered, ensure_ascii=False), encoding="utf-8")
+    OUT.write_text(lines(ordered), encoding="utf-8")
     missing_steps = sum(1 for item in ordered if not item["steps"])
     print(f"완료 {len(ordered)} 순서없음 {missing_steps}", flush=True)
 

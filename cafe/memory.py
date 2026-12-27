@@ -1,0 +1,119 @@
+"""손님 기억. 손님이 한 말을 벡터DB에 쌓고, 뜻이 비슷한 지난날을 찾는다.
+
+하루를 한 덩어리로 넣지 않고 오늘 이름, 손님 말, 식후 한 줄을 따로 벡터로 넣는다. 그래야 "신발 다 젖었다"가
+"양말까지 다 젖었다"에 바로 닿는다. 나눠 넣으니 떠올려도 되는 날을 두 배로 찾았다(실험.md 2번).
+
+기억은 이 컴퓨터의 파일에만 있다. 손님이 영수증을 지우면 벡터까지 같이 지운다.
+위기 말은 여기까지 오지 않는다(safety.py가 먼저 막는다).
+"""
+
+from __future__ import annotations
+
+import json
+from datetime import date, datetime, timedelta
+
+from dishes import never_eats
+from embed import Embedder
+from store import Store, quote
+from words import ago
+
+NAME = "memory"
+FIELDS = [("guest", "text", 64), ("kind", "text", 8), ("day", "int", 0), ("visit", "int", 0), ("text", "text", 1200), ("data", "text", 6000)]
+NEAR = 0.55      # 이보다 멀면 후보로도 올리지 않는다. 정말 이어지는 날인지는 주인장 AI가 정한다
+SURE = 0.70      # AI가 없을 때는 이만큼 가까워야 떠올린다(실험.md 2번)
+FRESH = 0.04                  # 최근 기억을 살짝 앞세운다
+
+
+def day_number(moment: datetime | date) -> int:
+    return moment.year * 10000 + moment.month * 100 + moment.day
+
+
+def to_date(number: int) -> date:
+    return date(number // 10000, number // 100 % 100, number % 100)
+
+
+class Memory:
+    def __init__(self, store: Store, embedder: Embedder) -> None:
+        self.store, self.embedder = store, embedder
+        store.ensure(NAME, FIELDS)
+        self._last_id = 0
+
+    def _new_id(self) -> int:
+        self._last_id = max(self._last_id + 1, int(datetime.now().timestamp() * 1_000_000))
+        return self._last_id
+
+    def _add(self, guest: str, kind: str, day: date, texts: list[str], data: dict) -> int:
+        """문장마다 한 줄씩 넣고, 같은 날의 줄은 visit 번호로 묶는다. 첫 줄의 id가 그 번호다."""
+        ids = [self._new_id() for _ in texts]
+        shared = {"guest": guest, "kind": kind, "day": day_number(day), "visit": ids[0], "data": json.dumps(data, ensure_ascii=False)}
+        self.store.insert(NAME, [{"id": number, "vector": vector.tolist(), "text": text[:380], **shared}
+                                 for number, vector, text in zip(ids, self.embedder.many(texts), texts)])
+        return ids[0]
+
+    def add_visit(self, guest: str, moment: datetime, said: str, event: str, feeling: str, dish: dict | None, line: str, diary: str) -> int:
+        """한 번의 방문이 기억 하나가 된다."""
+        texts = list(dict.fromkeys(part.strip() for part in (event, said, diary) if part.strip()))
+        data = {"at": moment.isoformat(timespec="minutes"), "said": said, "event": event, "feeling": feeling,
+                "dish": dish, "line": line, "diary": diary}
+        return self._add(guest, "visit", moment.date(), texts, data)
+
+    def add_note(self, guest: str, kind: str, day: date, text: str, data: dict) -> int | None:
+        """취향이나 못 먹는 것(taste), 앞으로 있을 일(plan). 같은 내용은 두 번 적지 않는다."""
+        if any(note["text"] == text for note in self._rows(guest, kind)):
+            return None
+        return self._add(guest, kind, day, [text], data)
+
+    def _rows(self, guest: str, kind: str) -> list[dict]:
+        where = f'guest == {quote(guest)} and kind == "{kind}"'
+        rows = self.store.query(NAME, where, ["id", "visit", "day", "text", "data"])
+        return sorted(({**row, "data": json.loads(row["data"])} for row in rows if row["id"] == row["visit"]), key=lambda row: (row["day"], row["id"]), reverse=True)
+
+    def visits(self, guest: str) -> list[dict]:
+        return [{"id": str(row["id"]), "day": to_date(row["day"]).isoformat(), **row["data"]} for row in self._rows(guest, "visit")]
+
+    def notes(self, guest: str, kind: str) -> list[dict]:
+        return [{"id": str(row["id"]), "text": row["text"], "day": to_date(row["day"]).isoformat(), **row["data"]} for row in self._rows(guest, kind)]
+
+    def recall(self, guest: str, queries: list[str], today: date, limit: int = 3) -> list[dict]:
+        """여러 말로 찾아 합친다. 오늘 쌓인 것은 빼고, 비슷하지 않은 것은 돌려주지 않는다."""
+        best: dict[int, dict] = {}
+        for query in dict.fromkeys(q.strip() for q in queries if q and q.strip()):
+            where = f'guest == {quote(guest)} and kind == "visit" and day < {day_number(today)}'
+            for hit in self.store.search(NAME, self.embedder.one(query), where, 24, ["visit", "day", "data"]):
+                if hit["visit"] not in best or hit["score"] > best[hit["visit"]]["score"]:
+                    best[hit["visit"]] = hit
+        found = []
+        for hit in best.values():
+            if hit["score"] < NEAR:
+                continue
+            then = to_date(int(hit["day"]))
+            data = json.loads(hit["data"])
+            fresh = FRESH * 0.5 ** ((today - then).days / 14)
+            found.append({"id": str(hit["visit"]), "ago": ago(then, today), "day": then.isoformat(), "said": data["said"], "event": data["event"],
+                          "feeling": data.get("feeling", ""), "dish": (data.get("dish") or {}).get("name", ""), "diary": data.get("diary", ""),
+                          "score": round(hit["score"], 3), "sure": hit["score"] >= SURE, "rank": hit["score"] + fresh})
+        found.sort(key=lambda item: item["rank"], reverse=True)
+        return found[:limit]
+
+    def due_plan(self, guest: str, today: date) -> dict | None:
+        """손님이 앞으로 있다고 했던 일 가운데, 오늘이거나 지난 사흘 안에 지나간 것."""
+        plans = [n for n in self.notes(guest, "plan") if not n.get("asked") and today - timedelta(days=3) <= date.fromisoformat(n["on"]) <= today]
+        return min(plans, key=lambda n: n["on"], default=None)
+
+    def mark_asked(self, guest: str, note: dict, today: date) -> None:
+        self.forget(guest, note["id"])
+        self._add(guest, "plan", date.fromisoformat(note["day"]), [note["text"]], {"what": note["what"], "on": note["on"], "from": note.get("from"), "asked": today.isoformat()})
+
+    def cannot_eat(self, guest: str) -> set[str]:
+        """못 먹는 재료. AI가 적어 둔 것에, 간직한 손님 말을 코드가 다시 읽은 것을 더한다. AI가 빼먹어도 잊지 않는다."""
+        noted = {name for note in self.notes(guest, "taste") for name in note.get("avoid", [])}
+        return noted | {name for visit in self.visits(guest) for name in never_eats(f"{visit['said']}. {visit['diary']}")}
+
+    def forget(self, guest: str, number: str) -> None:
+        """기억 하나를 지운다. 영수증을 지우면 그날 적어 둔 입맛과 앞으로 있을 일도 같이 지운다."""
+        gone = [note["id"] for kind in ("taste", "plan") for note in self.notes(guest, kind) if note.get("from") == str(number)]
+        for each in [*gone, number]:
+            self.store.delete(NAME, f"guest == {quote(guest)} and visit == {int(each)}")
+
+    def forget_all(self, guest: str) -> None:
+        self.store.delete(NAME, f"guest == {quote(guest)}")

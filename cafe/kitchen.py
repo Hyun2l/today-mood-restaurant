@@ -1,0 +1,75 @@
+"""요리 찾기. 벡터DB의 menu 칸에서 '어떤 날'과 '어떤 맛'을 따로 찾아 합친다."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+
+from dishes import Dish
+from embed import Embedder
+from store import Store
+
+NAME = "menu"
+FIELDS = [("dish", "int", 0), ("kind", "text", 8), ("text", "text", 300)]
+TASTE_WEIGHT = 0.1        # 맛은 조금만 본다. 0.4였을 때는 맛이 그날 일을 덮어 버렸다(실험.md 1번)
+
+
+def rows_of(menu: dict[int, Dish]) -> list[dict]:
+    """요리마다 맛 한 줄, 어울리는 날 여러 줄. 날을 한 줄씩 나눠 넣어야 손님 말과 가깝게 붙는다."""
+    rows = []
+    for dish in menu.values():
+        rows.append({"dish": dish.id, "kind": "taste", "text": f"{dish.name}. {dish.taste}"})
+        for text in dict.fromkeys(dish.when + dish.days):
+            rows.append({"dish": dish.id, "kind": "when", "text": text})
+    return [{"id": number, **row} for number, row in enumerate(rows, 1)]
+
+
+class Kitchen:
+    def __init__(self, store: Store, embedder: Embedder, menu: dict[int, Dish]) -> None:
+        self.store, self.embedder, self.menu = store, embedder, menu
+        self.refresh()
+
+    def refresh(self) -> bool:
+        """요리표가 바뀌었으면 벡터DB를 다시 만든다. 바뀐 문장만 새로 계산한다."""
+        rows = rows_of(self.menu)
+        mark = hashlib.sha1(json.dumps(rows, ensure_ascii=False).encode()).hexdigest()
+        stamp = self.store.folder / "menu.stamp"
+        if stamp.is_file() and stamp.read_text() == mark and self.store.count(NAME) == len(rows):
+            self.store.ensure(NAME, FIELDS)
+            self.rows = len(rows)
+            return False
+        vectors = self.embedder.many([row["text"] for row in rows], keep=True)
+        self.store.drop(NAME)
+        self.store.ensure(NAME, FIELDS)
+        self.store.insert(NAME, [{**row, "vector": vector.tolist()} for row, vector in zip(rows, vectors)])
+        stamp.write_text(mark)
+        self.rows = len(rows)
+        return True
+
+    def _best(self, texts: list[str], kind: str) -> dict[int, dict]:
+        """요리마다 가장 가까운 줄을 찾는다. 찾는 말이 여럿이면 말마다 찾은 점수를 평균 낸다."""
+        found: dict[int, list[dict]] = {}
+        for vector in self.embedder.many(texts):
+            closest: dict[int, dict] = {}
+            for hit in self.store.search(NAME, vector, f'kind == "{kind}"', self.rows, ["dish", "text"]):
+                closest.setdefault(int(hit["dish"]), hit)
+            for dish, hit in closest.items():
+                found.setdefault(dish, []).append(hit)
+        return {dish: {"text": max(hits, key=lambda h: h["score"])["text"], "score": sum(h["score"] for h in hits) / len(texts)} for dish, hits in found.items()}
+
+    def find(self, when: str | list[str], taste: str = "", avoid: set[str] | None = None, recent: set[int] | None = None, limit: int = 8) -> list[dict]:
+        """못 먹는 재료가 든 요리는 아예 뺀다. 요즘 먹은 요리는 조금 뒤로 민다."""
+        whens = [text for text in dict.fromkeys([when] if isinstance(when, str) else when) if text.strip()] or [taste]
+        by_when = self._best(whens, "when")
+        by_taste = self._best([taste] if taste.strip() else whens, "taste")
+        found = []
+        for dish in self.menu.values():
+            if avoid and avoid & set(dish.allergens):
+                continue
+            a, b = by_when.get(dish.id), by_taste.get(dish.id)
+            score = (1 - TASTE_WEIGHT) * (a["score"] if a else 0) + TASTE_WEIGHT * (b["score"] if b else 0)
+            if recent and dish.id in recent:
+                score -= 0.06
+            found.append({"id": dish.id, "name": dish.name, "taste": dish.taste, "near": a["text"] if a else "", "score": round(score, 3)})
+        found.sort(key=lambda item: item["score"], reverse=True)
+        return found[:limit]
