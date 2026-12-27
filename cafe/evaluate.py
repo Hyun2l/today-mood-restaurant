@@ -44,8 +44,10 @@ def share(places: list[int], within: int) -> str:
 
 def rank(kitchen: Kitchen, row: dict) -> None:
     """같은 문장을 세 가지로 찾는다."""
-    text, thought = row["text"], row["thought"]
+    text, thought = row["text"], row.get("thought")
     row["raw"] = [d["name"] for d in kitchen.find(text)]
+    if not thought:          # AI로 풀어 보지 않은 문장은 손님 말 그대로만 찾는다
+        return
     row["thought_out"] = [d["name"] for d in kitchen.find(thought["when_query"], thought["taste_query"])]
     row["both"] = [d["name"] for d in kitchen.find([text, thought["when_query"]], thought["taste_query"])]
 
@@ -69,9 +71,10 @@ def main() -> None:
     keeper = Keeper(llm, kitchen, memory)
     if args.again:
         saved = json.loads(RESULT.read_text(encoding="utf-8"))
+        done = {row["text"] for row in saved["items"]}
+        saved["items"] += [dict(item, new=True) for item in json.loads(SENTENCES.read_text(encoding="utf-8"))["items"] if item["kind"] == "day" and item["text"] not in done]
         for row in saved["items"]:
-            if "thought" in row:
-                rank(kitchen, row)
+            rank(kitchen, row)
         RESULT.write_text(json.dumps(saved, ensure_ascii=False, indent=1), encoding="utf-8")
         report(saved["items"], saved["model"])
         store.close()
@@ -112,8 +115,10 @@ def main() -> None:
 
 def report(rows: list[dict], model: str) -> None:
     days = [r for r in rows if r["kind"] == "day" and "thought" in r]
+    apart = [r for r in rows if r["from"] == "요리마다 하나"]
+    days = [r for r in days if r not in apart]
     print(f"\n모델 {model}, 하루 이야기 {len(days)}문장")
-    for title, group in [("모두", days), ("요리표에 똑같이 적힌 문장", [r for r in days if not r["new"]]), ("처음 보는 문장", [r for r in days if r["new"]]), ("그중 돌려 말한 문장", [r for r in days if r["from"] == "돌려 말하기"])]:
+    for title, group in [("요리마다 하나씩 따로 쓴 문장", apart), ("모두", days), ("요리표에 똑같이 적힌 문장", [r for r in days if not r["new"]]), ("처음 보는 문장", [r for r in days if r["new"]]), ("그중 돌려 말한 문장", [r for r in days if r["from"] == "돌려 말하기"])]:
         print(f"\n[{title}] {len(group)}개")
         for label, key in (("손님 말 그대로", "raw"), ("풀어 쓴 말만", "thought_out"), ("둘 다(지금 방식)", "both"), ("주인장이 고른 셋", "picked")):
             places = [place_of(r[key], r["good"]) for r in group if key in r]
