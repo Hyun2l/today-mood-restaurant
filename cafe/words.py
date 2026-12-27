@@ -45,3 +45,47 @@ def ago(then: date, today: date) -> str:
 
 def season(today: date) -> str:
     return {12: "겨울", 1: "겨울", 2: "겨울", 3: "봄", 4: "봄", 5: "봄", 6: "여름", 7: "여름", 8: "여름"}.get(today.month, "가을")
+
+
+# ---------- 활용 ----------
+# 글자 하나를 첫소리, 가운뎃소리, 받침 번호로 나눈다. 가운뎃소리 0ㅏ 4ㅓ 6ㅕ 8ㅗ 9ㅘ 10ㅙ 11ㅚ 13ㅜ 14ㅝ 18ㅡ 20ㅣ, 받침 4ㄴ 8ㄹ 20ㅆ
+def split(letter: str) -> tuple[int, int, int]:
+    code = ord(letter) - 0xAC00
+    return code // 588, code % 588 // 28, code % 28
+
+
+def join(first: int, middle: int, last: int = 0) -> str:
+    return chr(0xAC00 + first * 588 + middle * 28 + last)
+
+
+def past_stem(word: str) -> str:
+    """'떨어졌, 받았, 했'에서 '떨어지, 받, 하'를 얻는다. 소리만으로 가릴 수 없는 말(들었, 걸었, 지었)은 빈 글자다."""
+    if not word or split(word[-1])[2] != 20 or word[-2:] in ("들었", "걸었", "물었", "지었", "부었", "나았", "이었") and len(word) == 2:
+        return ""
+    head, last = word[:-1], word[-1]
+    first, middle, _ = split(last)
+    if last in "았었" and head:
+        return head
+    if last == "였" and head:
+        return head + "이"
+    if last in "랐렀" and head and split(head[-1])[2] == 8:         # 몰랐-모르, 불렀-부르
+        return head[:-1] + join(*split(head[-1])[:2]) + "르"
+    if last == "했":
+        return head + "하"
+    if middle in (0, 4) and first in (1, 4, 8, 10, 15, 17):           # 껐-끄, 떴-뜨, 바빴-바쁘, 썼-쓰, 컸-크, 아팠-아프
+        return head + join(first, 18)
+    return head + join(first, {6: 20, 9: 8, 14: 13, 10: 11}.get(middle, middle))
+
+
+def day_of(stem: str) -> str:
+    """'떨어지'를 '떨어진'으로. '~한 날'의 '~한'이다."""
+    first, middle, last = split(stem[-1])
+    if last in (0, 8):
+        return stem[:-1] + join(first, middle, 4)
+    return stem + ("던" if stem[-1] in "있없" else "은")
+
+
+def honored(stem: str) -> str:
+    """'떨어지'를 '떨어지셨'으로."""
+    first, middle, last = split(stem[-1])
+    return stem[:-1] + join(first, middle) + "셨" if last in (0, 8) else stem + "으셨"

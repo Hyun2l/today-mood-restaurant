@@ -9,3 +9,5 @@ cafe/data/store/
 cafe/data/store_test/
 .env
 .claude/
+# 블렌더가 저장할 때마다 남기는 직전 백업
+*.blend[0-9]

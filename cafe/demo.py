@@ -39,14 +39,14 @@ def seed(memory: Memory, menu: dict, today: date | None = None, guest: str = GUE
     for days, what, after in PLANS:
         on = today + timedelta(days=after)
         memory.add_note(guest, "plan", today - timedelta(days=days), f"{what} ({on.isoformat()})", {"what": what, "on": on.isoformat(), "from": str(made[days])})
+    memory.add_note(guest, "made", today, "단골 기록을 만든 날", {})          # 영수증을 골라 지워도 언제 만든 기록인지 남는다
     return len(VISITS)
 
 
 def refresh(memory: Memory, menu: dict, today: date | None = None) -> bool:
     """기록이 없거나 다른 날에 만든 것이면 오늘 기준으로 새로 만든다. 몇 장을 지웠어도 오늘 만든 것이 남아 있으면 그대로 둔다."""
     today = today or date.today()
-    made = {(said, moment(today, days).isoformat(timespec="minutes")) for days, said, *_ in VISITS}
-    if any((visit["said"], visit["at"]) in made for visit in memory.visits(GUEST)):
+    if any(note["day"] == today.isoformat() for note in memory.notes(GUEST, "made")):
         return False
     seed(memory, menu, today)
     return True

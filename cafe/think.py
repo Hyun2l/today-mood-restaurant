@@ -9,6 +9,10 @@ from __future__ import annotations
 import re
 from datetime import date, timedelta
 
+from check import name_problem
+from llm import LLMError
+from words import day_of, past_stem
+
 SYSTEM = """너는 눈 오는 밤 작은 식당에서 주인장 곁에 앉아 손님 말을 새겨듣는 사람이다.
 손님에게 보이는 말은 쓰지 않는다. 손님이 적은 한 줄을 풀어서, 주인장이 지난날을 떠올리고 요리를 고를 수 있게 적어 준다.
 
@@ -23,7 +27,7 @@ SYSTEM = """너는 눈 오는 밤 작은 식당에서 주인장 곁에 앉아 �
 지킬 것
 - said와 guess를 섞지 않는다. 손님이 말하지 않은 일을 said에 적지 않는다.
 - 부정하는 말을 뒤집지 않는다. "안 추웠어"는 추운 날이 아니다.
-- event는 손님이 말한 일을 12자 안쪽의 "~한 날"로 줄인 것이다. 없는 일을 지어내지 않는다.
+- event는 손님이 말한 일을 16자 안쪽의 "~한 날"로 줄인 것이다. 손님이 쓴 낱말과 조사를 그대로 옮기고, 비슷한 다른 낱말로 바꾸지 않는다. "지갑을 도둑맞았다"는 "지갑을 도둑맞은 날"이지 "지갑을 잃은 날"이 아니다. 일이 둘이면 마음에 더 남을 일을 고른다.
 - feeling은 기분을 나타내는 낱말 하나나 둘이다.
 - kind는 네 가지다.
   day: 하루, 기분, 몸 상태, 앞으로 있을 일 이야기. 짧아도 무슨 일인지 짐작되면 day다.
@@ -58,10 +62,53 @@ def clock_words(now) -> str:
     return f"{now.date().isoformat()}({WEEK[now.weekday()]}) {part}"
 
 
-def clean_event(event: str) -> str:
-    """요리 이름 앞에 붙는 말. '~한 날'이 아니거나 길면 쓰지 않는다."""
-    event = event.strip(" .,'\"")
-    return event if 2 < len(event) <= 16 and event.endswith("날") else ""
+NAME = """손님이 적은 한 줄을 "~한 날"이라는 이름으로 줄인다.
+- 손님이 쓴 낱말과 조사를 그대로 옮긴다. 비슷한 다른 낱말로 바꾸거나 없는 일을 보태지 않는다.
+- 16자 안쪽. 꼭 "~한 날", "~은 날", "~ㄴ 날"로 끝난다.
+"상사한테 깨지고 울었다" → 상사한테 깨진 날
+"동생이 전역했다" → 동생이 전역한 날
+"청소하고 빨래했다" → 청소하고 빨래한 날
+"허리를 삐었다" → 허리를 삔 날"""
+NAME_SCHEMA = {"type": "object", "properties": {"event": TEXT}, "required": ["event"]}
+
+
+def clean_event(event: str, said: str) -> str:
+    """요리 이름 앞에 붙는 말을 다듬는다. 손님이 붙인 조사가 빠졌으면 되돌린다. '교수님 혼난 날'은 교수님이 혼난 것이 된다."""
+    event = " ".join(event.split()).strip(" .,'\"")
+    for word in event.split()[:-1]:
+        found = re.search(rf"(?<![가-힣]){re.escape(word)}(을|를|이|가|한테|에게|께|에서|이랑|랑|과|와)(?![가-힣])", said)
+        if found and len(event) + len(found[1]) <= 16:
+            event = event.replace(word, word + found[1], 1)
+    return event
+
+
+def own_name(said: str) -> str:
+    """손님 말의 끝을 그대로 '~한 날'로 바꾼다. "자취방 보일러가 고장 났다"는 "자취방 보일러가 고장 난 날"이다."""
+    words = re.findall(r"[^\s.,!~?…]+", re.split(r"[.!?…]\s*(?=\S)", said.strip())[-1])
+    if not words or not words[-1].endswith("다") or not past_stem(words[-1][:-1]):
+        return ""
+    words[-1] = day_of(past_stem(words[-1][:-1]))
+    start = next((i + 1 for i in range(len(words) - 2, -1, -1) if re.search(r"(?:(?<![라다])고|서|다가|며|느라)$", words[i])), 0)
+    whole, words = len(words), words[start:]
+    while len(" ".join(words)) + 2 > 16 and len(words) > 1:
+        words = words[1:]
+    return " ".join(words) + " 날" if len(words) > 1 or whole == 1 else ""       # "부른 날"처럼 토막만 남으면 쓰지 않는다
+
+
+def name_day(llm, event: str, said: str) -> str:
+    """오늘의 이름. 손님 말에서 벗어났으면 손님 말을 그대로 줄이고, 그럴 수 없으면 이름만 한 번 더 짓게 한다. 그래도 벗어나면 비워 둔다."""
+    event = clean_event(event, said)
+    wrong = name_problem(event, said)
+    if not wrong:
+        return event
+    if not name_problem(own_name(said), said):
+        return own_name(said)
+    try:
+        again = llm.ask(NAME, f"\"{said}\"" + (f"\n앞에 지은 \"{event}\"은 쓸 수 없다. {wrong}." if event else ""), NAME_SCHEMA, "name", temperature=0.2, max_tokens=60)
+    except LLMError:
+        return ""
+    event = clean_event(again["event"], said)
+    return "" if name_problem(event, said) else event
 
 
 def clean_plan(what: str, on: str, today: date) -> dict | None:
@@ -81,7 +128,7 @@ def think(llm, text: str, now, asked: str = "") -> dict:
     if asked:
         user += f"\n주인장이 앞서 \"{asked}\"라고 되물었고, 손님 말에는 그 대답까지 들어 있다. 이제는 되묻지 않으므로 unclear를 고르지 않는다."
     thought = llm.ask(SYSTEM, user, SCHEMA, "listen", temperature=0.2, max_tokens=600)
-    thought["event"] = clean_event(thought["event"])
+    thought["event"] = name_day(llm, thought["event"], text) if thought["kind"] == "day" else ""
     thought["plan"] = clean_plan(thought.pop("plan_what"), thought.pop("plan_date"), now.date())
     return thought
 
