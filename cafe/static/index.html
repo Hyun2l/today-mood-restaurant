@@ -85,6 +85,8 @@
   #chips i{position:absolute;left:0;bottom:0;height:4px;width:100%;background:var(--red);transform-origin:left;transform:scaleX(0)}
   #skip{position:fixed;right:16px;top:16px;pointer-events:auto;font-size:16px}
   #out{align-items:center;justify-content:center;padding:16px;background:rgba(11,15,32,.45)}
+  #out{transition:opacity .45s}#out.bye{opacity:0} /* the card fades away over the kitchen that is already behind it */
+  #cook.on,#receipt.on #keep{animation:show .4s backwards}#receipt.on #keep{animation-delay:.5s}@keyframes show{from{opacity:0}}
   #out .px{width:min(620px,100%);padding:26px 34px 32px;display:grid;gap:20px}
   #out-head{font-size:26px;line-height:1.3;color:#fff0c4}
   #sheet{position:relative;display:grid;justify-items:center;padding:30px 24px 26px;animation:pin .35s steps(5) backwards}
@@ -209,7 +211,7 @@
 <section class="layer" id="title"><button id="pin-up" type="button"><span>게시판</span></button><h1>오늘의 기분 식당</h1><div class="row"><span id="date"></span><button class="big bob" id="enter">들어간다</button><button class="link" id="openbook"></button><p id="about"></p></div></section>
 <section class="layer" id="talk"><div><button class="px" id="say"><span class="tag" id="who"></span><span id="line" role="status"></span></button><button class="big bob" id="eat">먹는다</button></div></section>
 <section class="layer" id="order"><form class="px"><span class="tag">주인장</span>
-  <label><span id="ask"></span><input class="line" id="mood" maxlength="120" autocomplete="off" placeholder="예: 시험 망한 것 같다"></label>
+  <label><span id="ask"></span><input class="line" id="mood" maxlength="120" autocomplete="off" placeholder="예: 오랜만에 친구를 만났다"></label>
   <p id="heard"></p>
   <div id="menu" role="group" aria-label="메뉴 고르기"></div>
   <p id="hint" role="status"></p>
@@ -573,6 +575,7 @@ function foodArt(rcp,name){const u=foodShot(rcp),m=document.createElement('img')
 /* ---------- the moment ---------- */
 const dur=()=>phase[0]==='k'?cur.len[path().indexOf(phase)]:0;
 const path=()=>cur&&cur.path||['k1'], after=p=>path()[path().indexOf(p)+1]||'serve';
+const CARD=3.1; // how long the chosen dish is shown before the work begins
 let spoke=0, phase='title', t0=0, clock=0, inK=false, toned='', camX=0, camFrom=0;
 // camera resting places: x, y, z, half-height (wide), half-width (tall)
 const VIEW={far:[-.1,1.85,-.95,5.0,5.0],counter:[.28,1.25,-.1,1.95,1.45],order:[.2,.35,-.1,2.5,1.7],room:[.1,1.45,-1.5,2.9,2.4],hatch:[1.05,1.35,-2.5,1.75,1.4]};
@@ -587,7 +590,7 @@ function go(p){camFrom=camX;phase=p;t0=clock; $('#backdoor').style.display=['tit
   else if(p==='order'){look('order',.9);recall(null);$('#mood').value='';clearMenu();hint('');think(false);$('#ask').textContent=evening.asked?'한 줄로 들려주세요.':'오늘은 어떤 날이었어요?';$('#mood').disabled=$('#tell').disabled=false;layer('order');if(innerWidth>700)$('#mood').focus()}
   else if(p==='ok'){look('counter',.9);recall(null)} else if(p==='walk'){look('room',1.6);layer('')}
   else if(p[0]==='k'){layer('cook');const ks=path();$('#chips').replaceChildren(...ks.map((k,i)=>{const b=el('span','',`${i+1} ${cur.acts[i].name}`);b.append(el('i'));return b}));$('#chips').style.gridTemplateColumns=`repeat(${ks.length},1fr)`}
-  else if(p==='pick'){camX=camFrom=cur.at[0];$('#out-art').replaceChildren(foodArt(cur.id,cur.name));$('#out-name').textContent=evening.title||cur.name;$('#out-taste').textContent=cur.taste;layer('out')}
+  else if(p==='pick'){camX=camFrom=cur.at[0];$('#out-art').replaceChildren(foodArt(cur.id,cur.name));$('#out-name').textContent=evening.title||cur.name;$('#out-taste').textContent=cur.taste;$('#out').classList.remove('bye');layer('out')}
   else if(p==='serve'){layer('');recall(null);evening.word=handed()} else if(p==='wait'){layer('')} else if(p==='eat'){layer('');recall(evening.ready?evening.remembered:null)} else if(p==='receipt'){vNow=VIEW.counter;look('room',4);recall(null);print()}
   else if(p==='board'){near();look('board',1.5);layer('');const at=t0;setTimeout(()=>{if(phase==='board'&&t0===at)board()},1450)}}
 
@@ -649,7 +652,7 @@ async function order(){if(phase!=='order')return;const mine=evening;setDish(chos
   mine.ready=true}
 $('#order form').onsubmit=e=>{e.preventDefault();chosen?order():tell()};
 $('#mood').oninput=()=>{if(!busy&&!$('#hint').classList.contains('care'))hint('')};
-$('#enter').onclick=()=>go('hello'); $('#skip').onclick=()=>go('serve'); $('#out').onclick=()=>{if(phase==='pick')go('k1')}; $('#eat').onclick=()=>{if(phase==='wait')go('eat')};
+$('#enter').onclick=()=>go('hello'); $('#skip').onclick=()=>go('serve'); $('#out').onclick=()=>{if(phase==='pick')t0=Math.min(t0,clock-CARD)}; $('#eat').onclick=()=>{if(phase==='wait')go('eat')};
 
 /* a remembered evening drops in as an old receipt */
 function recall(m){const r=$('#recall');r.classList.remove('on');if(!m)return;const q=m.dish||{}, d=DISH[q.id]||Object.values(DISH).find(x=>x.id&&x.name===(q.name||q)); // a past day comes with the dish itself (greeting) or only its name (menu, eating)
@@ -674,8 +677,9 @@ function trail(name,steps){if(name==='문을 열었을 때')log.clear();log.set(
 
 /* handing it over: one short word, true of the dish. the remark comes later, after the first bite */
 const handed=()=>cur.hot?evening.ready&&/뜨겁/.test(evening.line)?'…나왔습니다.':'…뜨겁습니다.':/차갑/.test(cur.taste)?'…차갑습니다.':/따뜻/.test(cur.taste)?'…따뜻합니다.':'…나왔습니다.';
-/* eating: the guest's first bite, then the keeper's one remark */
-const EAT=()=>[[0,1.6],[1.6,5.2,'나',cur.bite],evening.late?[5.2,5.8,'주인장','……']:[5.2,5.8],[5.8,12.2,'주인장',evening.line],[12.2,13]];
+/* eating: the guest's first bite, the keeper's one remark, a second bite once it is said, then a word to see the guest off */
+const AGAIN=12.2, BYE=AGAIN+3.1, DARK=BYE+2.2;
+const EAT=()=>[[0,1.6],[1.6,5.2,'나',cur.bite],evening.late?[5.2,5.8,'주인장','……']:[5.2,5.8],[5.8,AGAIN,'주인장',evening.line],[AGAIN,BYE],[BYE,DARK,'주인장','…또 오세요.'],[DARK,DARK+.6]];
 $('#say').onclick=()=>{const e=clock-t0;if(phase==='eat'){const g=EAT().find(q=>e>=q[0]&&e<q[1]);if(g)t0-=g[1]-e}else if(phase==='wait')t0=clock-9;else if(phase==='serve'){if(e>2.4)go('wait')}else if(phase==='hello'&&evening.hello)nextHello();else if(phase==='ok')go('walk')};
 
 /* receipt */
@@ -810,12 +814,12 @@ const EATZ=.38; // the guest pulls the bowl closer
 const PATH=[[0,0,-.95],[1.1,-.87,-1.45],[2.7,-.87,-3.5],[4.1,1.1,-3.62]];
 function act(t){
   let e=t-t0; const nx=p=>{go(p);e=0};
-  if(phase==='hello'&&evening.hello&&clock-spoke>evening.hello.length/11+(evening.next?1.4:2.6)){nextHello();e=t-t0} else if(phase==='ok'&&e>2.8)nx('walk'); else if(phase==='walk'&&e>7)nx('pick'); else if(phase==='pick'&&e>3.4)nx('k1');
+  if(phase==='hello'&&evening.hello&&clock-spoke>evening.hello.length/11+(evening.next?1.4:2.6)){nextHello();e=t-t0} else if(phase==='ok'&&e>2.8)nx('walk'); else if(phase==='walk'&&e>7)nx('pick'); else if(phase==='pick'&&e>CARD){$('#out').classList.add('bye');if(e>CARD+.5)nx('k1')}
   else if(dur()&&e>dur())nx(after(phase)); else if(phase==='serve'&&e>5)nx('wait');
   else if(phase==='eat'){if(!evening.ready&&e>5.6){if(clock-evening.since>120){evening.line||='…천천히 드세요.';evening.ready=true}else{t0=clock-5.6;e=5.6;evening.late=true}} // the remark is still being written: the keeper stays silent a little longer
-    else if(evening.late){evening.late=false;recall(evening.remembered)} if(e>13)nx('receipt')}
+    else if(evening.late){evening.late=false;recall(evening.remembered)} if(e>DARK+.55)nx('receipt')}
   inK=phase==='pick'||phase[0]==='k'; const eat=phase==='eat', give=phase==='serve', seat=eat||give||phase==='wait', tn=inK||seat?'cook':'snow'; if(tn!==toned){toned=tn;setTone(tn)}
-  post.uniforms.fade.value=Math.max(phase==='walk'?span(e,6.5,6.95):0,phase==='pick'?1-span(e,0,.45):0,dur()&&after(phase)==='serve'?span(e,dur()-.45,dur()-.05):0,phase==='serve'?1-span(e,0,.45):0,phase==='receipt'?1-span(e,0,.4):0);
+  post.uniforms.fade.value=Math.max(phase==='walk'?span(e,6.5,6.95):0,phase==='pick'?1-span(e,0,.45):0,dur()&&after(phase)==='serve'?span(e,dur()-.45,dur()-.05):0,phase==='serve'?1-span(e,0,.45):0,phase==='eat'?span(e,DARK,DARK+.5):0,phase==='receipt'?1-span(e,0,.5):0);
   if(inK){kitchen(t,phase==='pick'?0:e);return} // the chosen dish is pinned up over the kitchen, before the work begins
   const walk=phase==='walk', prep=walk&&e>4.3, served=seat;
   cutb.visible=true; steam.visible=served&&cur.hot; knife.visible=prep; bowl.visible=served; for(const n in tools)tools[n].visible=served&&tools[n]===tool; guest.visible=!seat; stools.visible=!seat;
@@ -836,17 +840,17 @@ function act(t){
   if(give){const q=plate.position;hR.lerp(V(q.x-TW/2-.02,1.1,q.z-.10),hold);hL.lerp(V(q.x+TW/2+.02,1.1,q.z-.10),hold)}
   body.scale.y=1+br; grab(R,hR,OUTR); grab(L,hL,OUTL);
   // the guest's own spoon, fork or chopsticks, seen from the seat: take it, dip, bring it to the mouth, put it back and let go. until then it lies on the tray beside the dish
-  const bites=eat?[e,e-10]:[], most=f=>Math.max(0,...bites.map(f)), on=most(q=>span(q,.1,.5)*(1-span(q,2.6,3.05))), dip=most(q=>span(q,.5,.75)*(1-span(q,.95,1.2))), lift=most(q=>span(q,1,1.6)*(1-span(q,1.95,2.5)));
+  const bites=eat?[e,e-AGAIN]:[], most=f=>Math.max(0,...bites.map(f)), on=most(q=>span(q,.1,.5)*(1-span(q,2.6,3.05))), dip=most(q=>span(q,.5,.75)*(1-span(q,.95,1.2))), lift=most(q=>span(q,1,1.6)*(1-span(q,1.95,2.5)));
   const slim=innerWidth<innerHeight, tall=/cup|glass|ice|tira/.test(cur.shell), used=most(q=>span(q,.4,.72)*(1-span(q,1.95,2.5)));
   const tip=SET.clone().add(V(.36,.016+.13*on,-.20).lerp(V(.05,(tall?now.small.top-.01:Math.min(.145,now.small.top*.8))-.035*dip,.04),used));
   const tail=V(.9,.28,.3).lerp(tall?V(.62,.72,.36):V(.74,.5,.4),on).lerp(V(.93,-.12,.12),lift); if(seat&&slim){tail.x*=.42;tail.z+=.5} // on a phone the hand comes from below, or it would be cut off
   tail.lerp(V(0,0,1),1-used); if(give)tip.add(bowl.position).sub(SET); // a spoon comes along in the dish
   setTool(tip.lerp(V(.50,1.48,slim?.84:1.02),lift),tail,seat?.9+.25*Math.max(on,used):1);
   myArm.visible=eat&&on>0; if(myArm.visible)grab(mine,V(1.0,.8,1.35).lerp(laid(tool.position,V(0,0,1).applyQuaternion(tool.quaternion),.085),on),V(1,-.7,0),V(.98,1.0,1.4));
-  const left=eat?1-.3*span(e,1,2)-.4*span(e,10.8,11.8):1; const {bits,wet}=now.small, down=wet?wet.userData.soft*(1-left):0; bits.forEach((m,i)=>{m.visible=i/bits.length<left+.02;m.position.y=m.userData.y-down}); if(wet)level(wet,1-.25*(1-left)); // the soup goes down and takes the pieces along
+  const left=eat?1-.3*span(e,1,2)-.4*span(e,AGAIN+.8,AGAIN+1.8):1; const {bits,wet}=now.small, down=wet?wet.userData.soft*(1-left):0; bits.forEach((m,i)=>{m.visible=i/bits.length<left+.02;m.position.y=m.userData.y-down}); if(wet)level(wet,1-.25*(1-left)); // the soup goes down and takes the pieces along
   part(sitter,'top').scale.y=1+br; part(sitter,'head').rotation.set(-.12,0,Math.round(Math.sin(t*.5))*.03);
   // face: down at work, up for the greeting and the one remark
-  const talkB=phase==='hello'||phase==='order'||phase==='ok'?1:eat?span(e,5.3,5.8)*(1-span(e,11.4,12)):give?1-span(e,4.4,5):0;
+  const talkB=phase==='hello'||phase==='order'||phase==='ok'?1:eat?span(e,5.3,5.8)*(1-span(e,AGAIN-.2,AGAIN+.4))+span(e,BYE-.4,BYE+.1):give?1-span(e,4.4,5):0;
   head.rotation.set(.3-.32*talkB-(give?.12*lean+.34*span(e,2.1,2.9):0),.3*talkB,-.03+.06*talkB); head.position.y=NECK+br;
   const blink=(t%4.3)<.17; eyes.forEach(o=>o.scale.y=blink?.12:.3+.7*talkB);
   let moving=false;
@@ -854,7 +858,7 @@ function act(t){
   if(phase==='ok')moving=say('주인장','…잠시만요.',e);
   if(give){if(e>2)moving=say('주인장',evening.word,e-2)}
   if(phase==='wait'){const T=$('#talk'),typing=say('나',cur.sight.replace('.. ','..\n'),e-.5);if(!typing&&e>.5&&!T.classList.contains('ready')){T.classList.add('ready');$('#eat').focus({preventScroll:true})}}
-  if(eat){const g=EAT().find(q=>e>=q[0]&&e<q[1]); if(g&&g[2]){const m=say(g[2],g[3],e-g[0]-.1);moving=m&&g[2]==='주인장'} else if(g)layer('')}
+  if(eat){const g=EAT().find(q=>e>=q[0]&&e<q[1]); if(g&&g[2]){const m=say(g[2],g[3],e-g[0]+.1);moving=m&&g[2]==='주인장'} else if(g)layer('')}
   mouth.scale.y=moving&&Math.floor(t*8)%2?3:1;}
 
 /* ---------- loop: 12 frames a second, like hand-drawn animation ---------- */
