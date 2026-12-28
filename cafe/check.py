@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 
-from words import honored, join, past_stem, split
+from words import honored, join, past_stem, spell, split
 
 LONGEST = 42
 LINK = 0.49          # 뜻이 이만큼 가까우면 그날 일을 말한 것으로 본다. 직접 쓴 41문장으로 재서 정했다(실험.md 3번)
@@ -113,7 +113,7 @@ def tidy(line: str) -> str:
     line = re.sub(r"^주인장\s*[:：]\s*", "", line)
     line = re.sub(r"[\U0001F000-\U0001FAFF\u2600-\u27BF]", "", line).strip()
     line = line.lstrip(".…· ").strip()
-    return f"…{line}" if line else ""
+    return f"…{spell(line)}" if line else ""
 
 
 def pairs(text: str) -> set[str]:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from datetime import date
 
 
@@ -56,6 +57,14 @@ def split(letter: str) -> tuple[int, int, int]:
 
 def join(first: int, middle: int, last: int = 0) -> str:
     return chr(0xAC00 + first * 588 + middle * 28 + last)
+
+
+WORN = re.compile(r"(?<![가-힣])(놀|만들|힘들|떠들|흔들|까불|졸|울|팔|풀|살|빌|밀|끌|벌|돌)(?:으(?=[시셨신십실])|(은)(?=\s날(?![가-힣])))")
+
+
+def spell(text: str) -> str:
+    """ㄹ이 떨어져야 하는 말을 바로잡는다. '놀으셨군요'는 '노셨군요', '놀은 날'은 '논 날'이다."""
+    return WORN.sub(lambda found: found[1][:-1] + join(*split(found[1][-1])[:2], 4 if found[2] else 0), text)
 
 
 def past_stem(word: str) -> str:

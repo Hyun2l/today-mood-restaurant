@@ -148,6 +148,7 @@ class Visit:
     first: str = ""                         # 되묻기 전에 한 말
     thought: dict = field(default_factory=dict)
     memories: dict[str, dict] = field(default_factory=dict)
+    greeted: set[str] = field(default_factory=set)       # 인사에서 꺼낸 날. 한마디에서 또 꺼내지 않는다
     related: list[str] | None = None        # 찾아 온 지난날 가운데 정말 이어지는 날. 화면과 한마디에는 이것만 쓴다
     offered: list[int] = field(default_factory=list)
     dish: int = 0
@@ -167,6 +168,10 @@ class Visit:
 
     def linked(self) -> dict | None:
         return self.memories[self.related[0]] if self.related else None
+
+    def untold(self) -> list[dict]:
+        """한마디에서 꺼내도 되는 날. 이어지는 날 가운데 인사에서 꺼내지 않은 것이다."""
+        return [self.memories[number] for number in self.related or [] if number not in self.greeted]
 
 
 class Trace:
@@ -215,6 +220,7 @@ class Keeper:
         when = {0: "오늘", 1: "어제"}.get((today - date.fromisoformat(plan["on"])).days, "며칠 전") if plan else ""
         known = {"ago": ago(then, today), "event": (last or {}).get("event", ""), "said": (last or {}).get("said", "") if not (last or {}).get("only") else "", "dish": ((last or {}).get("dish") or {}).get("name", ""),
                  "diary": (last or {}).get("diary", ""), "plan": (last or {}).get("plan", ""), "what": plan["what"] if plan else "", "when": when}
+        visit.greeted = {last["id"] if last else "", (plan or {}).get("from", "")} - {""}
         welcome, line = self._welcome((today - then).days), ""
         if self.llm:
             asked = as_note(지금=clock_words(now), 다녀간_횟수=len(visits), 있다고_했던_일=f"{plan['what']} ({when})" if plan else "",
@@ -429,16 +435,16 @@ class Keeper:
             line, used = f"…{serve}", past
             trace.add("정해 둔 한마디", "코드", out=line)
         if not line:
-            used = None if visit.encore and not event else visit.linked()
+            used = None if visit.encore and not event else next(iter(visit.untold()), None)
             line = f"…{used['ago']}{'도' if used['ago'] in ('어제', '그저께') else '에도'} 비슷한 날이 있었지요." if used else f"…{dish.line}"
             trace.add("정해 둔 한마디", "코드", out=line)
         visit.line = line
         return {"line": line, "title": visit.title, "memory": used and {k: used[k] for k in ("id", "ago", "event", "dish")}, "trace": trace.steps}
 
     def _write(self, visit: Visit, dish: Dish, now: datetime, trace: Trace, serve: str = "") -> tuple[str, dict | None]:
-        thought = visit.thought
+        thought, days = visit.thought, {memory["id"]: memory for memory in visit.untold()}
         asked = as_note(손님_말=visit.said, 기분=thought.get("feeling", ""), 내준_요리=dish.name,
-                        지난날=[note(visit.memories[n]) for n in visit.related or []] or "떠올릴 지난날이 없다")
+                        지난날=[note(memory) for memory in days.values()] or "떠올릴 지난날이 없다")
         hint = ""
         for _ in range(2):
             try:
@@ -446,10 +452,14 @@ class Keeper:
             except LLMError as error:
                 trace.add("한마디 쓰기", "AI", out=f"실패: {error}")
                 return "", None
+            if visit.greeted and not days:             # 인사에서 지난날을 꺼냈고 더 꺼낼 날이 없다. 오늘 말을 되풀이하지 않고 내주는 말만 한다
+                serve = serve or self._serve(visit, dish, answer["mood"], "")
+                trace.add("오늘 기분에 맞춰 내주는 말 고르기", "AI", out=f"{answer['mood']}: {serve}")
+                return f"…{serve}", None
             drafts = []
             for raw in answer["drafts"][:4]:
                 raw = raw if isinstance(raw, dict) else {"line": str(raw)}
-                line, memory = tidy(str(raw.get("line", ""))), visit.memories.get(str(raw.get("memory", "")).strip())
+                line, memory = tidy(str(raw.get("line", ""))), days.get(str(raw.get("memory", "")).strip())
                 line = line if memory else politely(line, visit.said)
                 drafts.append({"line": line, "memory": memory, "wrong": heard_problem(line, memory, visit.said, self._near)})
             best = answer["best"] - 1
@@ -457,10 +467,11 @@ class Keeper:
             chosen = next((drafts[i] for i in order if not drafts[i]["wrong"]), None)
             trace.add("알아주는 말 세 개 써 보고 고르기", "AI", drafts=[[d["line"], d["wrong"] or ("고름" if d is chosen else "통과")] for d in drafts], reason=answer.get("why", ""))
             if chosen:
-                serve = serve or self._serve(visit, dish, answer["mood"], chosen["line"])
+                memory = chosen["memory"] if chosen["memory"] and linked(chosen["line"], chosen["memory"], self._near) else None      # 말에 안 나온 기억은 꺼내 보이지 않는다
+                heard = "" if visit.greeted and not memory else f"{chosen['line'].rstrip('.')}. "
+                serve = serve or self._serve(visit, dish, answer["mood"], heard)
                 trace.add("내주는 말 고르기", "코드", out=f"{answer['mood']}: {serve}")
-                memory = chosen["memory"]
-                return f"{chosen['line'].rstrip('.')}. {serve}", memory if memory and linked(chosen["line"], memory, self._near) else None      # 말에 안 나온 기억은 꺼내 보이지 않는다
+                return f"{heard or '…'}{serve}", memory
             hint = "\n\n앞에 쓴 것은 모두 쓸 수 없다: " + "; ".join(f"\"{d['line']}\" {d['wrong']}" for d in drafts) + ". 다시 세 개를 쓴다."
         return "", None
 

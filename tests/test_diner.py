@@ -945,6 +945,55 @@ def test_whole_evening(make):
     assert any(h["ago"] == "어제" for h in tomorrow)                # 오늘 쌓은 것이 내일 떠오른다
 
 
+@pytest.mark.parametrize("wrong, right", [("밤늦게까지 놀으셨군요.", "밤늦게까지 노셨군요."), ("케이크를 만들으셨군요.", "케이크를 만드셨군요."), ("버스에서 졸으셨지요.", "버스에서 조셨지요."),
+                                          ("노래를 들으셨군요.", "노래를 들으셨군요."), ("오래 걸으셨군요.", "오래 걸으셨군요."), ("서울은 날이 춥지요.", "서울은 날이 춥지요.")])
+def test_keeper_spells_words_right(wrong, right):
+    """AI가 자주 틀리는 '놀으셨군요'를 고친다. 본디 '으'가 붙는 말은 그대로 둔다."""
+    assert tidy(wrong) == "…" + right
+
+
+def test_day_name_is_spelled_right():
+    assert think_module.clean_event("친구와 밤늦게 놀은 날", "친구랑 밤늦게까지 놀았다") == "친구와 밤늦게 논 날"
+    assert think_module.clean_event("서울은 날", "서울") == "서울은 날"
+
+
+def test_remark_leaves_out_the_day_the_greeting_brought_up(make):
+    """인사에서 꺼낸 어제 일은 한마디에서 또 꺼내지 않는다. AI가 있어도 없어도 그렇다."""
+    def met():
+        return thought(said="친구를 만났다", event="친구를 만난 날", memory_query="친구를 만난 날")
+    def choose(user):
+        return {"reason": "", "tool": "menu", "query": "", "taste": "", "dishes": [2991, 516, 708], "pick": 2991, "related": [json.loads(user)["지난날"][0]["번호"]]}
+    def remark(user):
+        assert "어제" not in user                                # 지난날로 건네지도 않는다
+        return {"drafts": [{"line": "…친구를 또 만나셨군요.", "memory": ""}] * 3, "best": 1, "why": "", "mood": "기쁜 날"}
+    for answers in ({"listen": [met(), met()], "remark": [remark]}, {"listen": [met(), met()], "remark": []}):
+        place = make(greet=[{"line": "…어제는 친구를 만나셨지요."}], choose=[{"reason": "", "tool": "menu", "query": "", "taste": "", "dishes": [2991, 516, 708], "pick": 2991, "related": []}, choose],
+                     **(answers | {"remark": [{"drafts": [{"line": "…친구를 만나셨군요.", "memory": ""}] * 3, "best": 1, "why": "", "mood": "기쁜 날"}, *answers["remark"]]}))
+        seat = place.enter("a", {})
+        place.order("a", {"visit": seat["visit"], "text": "친구를 만났다"})
+        first = place.remark("a", {"visit": seat["visit"], "dish": 2991})["line"]
+        assert first.startswith("…친구를 만나셨군요. ")                   # 처음 온 손님에게는 들은 말을 알아준다
+        place.keep("a", {"visit": seat["visit"], "diary": ""})
+        seat = place.enter("a", {"later": 1})
+        assert seat["line"].startswith("…어제는 친구를 만나셨지요.") and seat["memory"]["ago"] == "어제"
+        assert place.order("a", {"visit": seat["visit"], "later": 1, "text": "친구를 또 만났다"})["memory"]["ago"] == "어제"      # 메뉴판 옆에는 그대로 떠오른다
+        said = place.remark("a", {"visit": seat["visit"], "later": 1, "dish": 2991})
+        assert said["line"].lstrip("…") in SERVES["기쁜 날"] + [place.menu[2991].line] and said["memory"] is None, said["line"]      # 내주는 말만 짧게 한다
+
+
+def test_remark_is_short_when_the_past_does_not_come_up(make):
+    """인사에서 지난날을 꺼낸 손님에게는 오늘 말을 되풀이하지 않는다. 다른 지난날을 떠올렸을 때만 그 말을 앞에 둔다."""
+    def choose(user):
+        return {"reason": "", "tool": "menu", "query": "", "taste": "", "dishes": [2991, 516, 708], "pick": 2991, "related": [next(day["번호"] for day in json.loads(user)["지난날"] if "우산" in str(day))]}
+    def remark(user):
+        return {"drafts": [{"line": "…또 비를 맞으셨군요.", "memory": ""}] * 3, "best": 1, "why": "", "mood": "지친 날"}
+    place = make(listen=[thought()], choose=[choose], remark=[remark])
+    seat = place.enter("demo", {})
+    place.order("demo", {"visit": seat["visit"], "text": "또 비 맞았어"})
+    said = place.remark("demo", {"visit": seat["visit"], "dish": 2991})
+    assert said["line"].lstrip("…") in SERVES["지친 날"] + [place.menu[2991].line] and said["memory"] is None, said["line"]
+
+
 def test_next_day_the_keeper_brings_it_up(make):
     """'내일 발표라 떨린다'를 간직하고 하루 뒤에 들어오면 주인장이 먼저 그 일을 꺼낸다."""
     tomorrow = (date.today() + timedelta(days=1)).isoformat()
