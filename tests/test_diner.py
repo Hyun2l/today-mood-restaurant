@@ -1489,13 +1489,71 @@ def test_note_with_contact_is_refused(make):
 def test_forgetting_a_day_takes_its_note_off_the_wall(make):
     place = make()
     for days in (0, 1):
-        place.keeper.leave_note(sit(place, "a", "비를 맞았다", NOW + timedelta(days=days)), f"쪽지 {days}", NOW)
+        place.keeper.leave_note(sit(place, "a", "비를 맞았다", NOW + timedelta(days=days)), f"쪽지 {days}", NOW + timedelta(days=days))
     for note in place.notes.all("wait"):
         place.notes.approve(note["id"])
     place.forget("a", {"id": place.memory.visits("a")[0]["id"]})
     assert [n["text"] for n in place.notes.all("up")] == ["쪽지 0"]
     place.forget("a", {"all": True})
     assert place.notes.all("up") == []
+
+
+def on_board(place, guest, *seats, now=NOW):
+    return place.keeper.board(guest, list(seats), now)
+
+
+def test_board_shows_newest_notes_without_names(make):
+    place = make()
+    assert on_board(place, "z") == {"notes": [], "near": False, "visit": "", "trace": []}
+    for guest, said in (("a", "비를 맞았다"), ("b", "시험을 망쳤다")):
+        assert place.keeper.leave_note(sit(place, guest, said), f"{guest}의 쪽지", NOW)["kind"] == "left"
+    assert on_board(place, "z")["notes"] == []                                               # 읽기 전에는 보이지 않는다
+    waiting = {n["text"]: n["id"] for n in place.notes.all("wait")}
+    for text in ("b의 쪽지", "a의 쪽지"):                                                       # 먼저 적은 a를 나중에 붙인다
+        place.notes.approve(waiting[text])
+        place.notes.approve(waiting[text])                                                  # 두 번 눌러도 한 장이다
+    board = on_board(place, "z")
+    assert [n["text"] for n in board["notes"]] == ["a의 쪽지", "b의 쪽지"] and all(set(n) == {"text", "dish"} for n in board["notes"])
+    assert "비를 맞" not in json.dumps(board, ensure_ascii=False) and board["visit"] == ""      # 남긴 손님의 하루는 나가지 않고, 오늘을 간직하지 않았으면 남길 수 없다
+    assert [n["text"] for n in on_board(place, "a")["notes"]] == ["b의 쪽지"]                  # 본인 것은 뺀다
+    place.notes_desk("desk", {"lines": "\n".join(f"{i}번째 쪽지" for i in range(40))})
+    many = on_board(place, "z")["notes"]
+    assert len(many) == 30 and many[0]["text"] == "39번째 쪽지"
+
+
+def test_board_puts_a_day_like_mine_first(make):
+    place = make()
+    place.notes_desk("desk", {"lines": "비를 맞았다 | 닭곰탕\n시험을 망쳤다\n이사를 했다"})
+    mine = sit(place, "a", "비를 맞았다")
+    board = on_board(place, "a", mine)
+    assert board["near"] and [n["text"] for n in board["notes"]] == ["비를 맞았다", "이사를 했다", "시험을 망쳤다"] and board["visit"] == mine.id
+    assert on_board(place, "a", mine) == board and on_board(place, "a", mine, Visit("a"))["near"]          # 다시 열어도, 새로 들어와 열어도 같다
+    assert not on_board(place, "a", mine, now=NOW + timedelta(days=1))["visit"]                 # 어제 간직한 것으로는 남기지 못한다
+    place.notes.remove(next(n["id"] for n in place.notes.all("up") if n["text"] == "비를 맞았다"))
+    assert not on_board(place, "a", mine)["near"] and len(on_board(place, "a", mine)["notes"]) == 2          # 그사이 뗀 쪽지는 보이지 않는다
+    place.forget("a", {"id": mine.kept[-1]})
+    assert on_board(place, "a", mine)["visit"] == ""                                          # 영수증을 지우면 간직한 날이 아니다
+
+
+def test_one_note_a_day(make):
+    place = make()
+    first, second = sit(place, "a", "비를 맞았다"), sit(place, "a", "시험을 망쳤다")
+    assert on_board(place, "a", first, second)["visit"] == second.id
+    for _ in range(2):                                                                     # 답이 끊겨 다시 눌러도 받은 것이다
+        assert place.keeper.leave_note(second, "내일은 맑아요", NOW)["kind"] == "left"
+    assert place.keeper.leave_note(first, "한 장 더", NOW)["kind"] == "refuse"
+    assert on_board(place, "a", first, second)["visit"] == "" and len(place.notes.all("wait")) == 1
+    later = NOW + timedelta(days=1)
+    assert place.keeper.leave_note(sit(place, "a", "비를 맞았다", later), "또 왔어요", later)["kind"] == "left"
+
+
+def test_troubled_day_gets_no_pick_on_the_board(make):
+    place = make()
+    place.notes.put_up("비를 맞았다", set(), NOW.date())
+    mine, hard = sit(place, "a", "비를 맞았다"), Visit("a")
+    place.keeper.order(hard, "그냥 죽고 싶다", NOW)
+    board = on_board(place, "a", mine, hard)
+    assert not board["near"] and board["visit"] == "" and len(board["notes"]) == 1
 
 
 def test_many_notes_are_put_up_at_once(make):
@@ -1545,7 +1603,9 @@ def test_server_speaks_json(make):
     assert post("/api/leave", visit=seat, text="먼저 온 쪽지")[0] == 400                # 간직하기 전에는 받지 않는다
     assert post("/api/keep", visit=seat, diary="끝")[1]["id"]
     assert post("/api/wall", visit=seat)[1]["note"] is None
+    assert post("/api/board")[1]["visit"] == seat and post("/api/board", guest="g2")[1]["visit"] == ""
     assert post("/api/leave", visit=seat, text="우산 챙기세요")[1] == {"kind": "left"}
+    assert post("/api/board")[1] == {"notes": [], "near": False, "visit": "", "trace": []}
     assert [n["text"] for n in post("/api/notes")[1]["wait"]] == ["우산 챙기세요"]
     assert "/api/notes" in urllib.request.urlopen(root + "/notes").read().decode()
     receipts = json.loads(urllib.request.urlopen(root + "/api/receipts?guest=g1").read())["receipts"]

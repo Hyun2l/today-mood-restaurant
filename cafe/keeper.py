@@ -5,6 +5,7 @@
 요리하는 동안   remark  한마디를 세 개 써 보고 스스로 하나를 고른다.
 영수증을 간직하면 keep    오늘을 벡터DB에 넣는다. 다음에 오면 떠올린다.
 집에 가기 전에  wall    비슷한 하루를 보낸 다른 손님의 쪽지를 한 장 보여 준다. 없으면 보여 주지 않는다.
+게시판을 누르면 board   붙어 있는 쪽지를 여러 장 보여 준다. 오늘을 간직한 손님에게는 비슷한 하루의 것이 맨 앞이다.
 
 AI가 한 일은 모두 코드가 다시 검사한다. AI가 끊겨도 흐름은 끝까지 간다.
 """
@@ -18,6 +19,7 @@ import time
 import uuid
 from dataclasses import dataclass, field
 from datetime import date, datetime
+from threading import RLock
 
 import safety
 from check import heard_problem, linked, missed, name_problem, politely, problem, tidy, times_in
@@ -25,7 +27,7 @@ from dishes import Dish, allergens_noted, cannot_eat
 from kitchen import Kitchen
 from llm import LLM, LLMError
 from memory import Memory
-from notes import Notes, refuse
+from notes import BOARD, Notes, refuse
 from think import clock_words, plain, think
 from words import ago, josa
 
@@ -168,6 +170,8 @@ class Visit:
     heard: list[str] = field(default_factory=list)       # 이 자리에서 한 말. 간직하지 않는 말에서도 다음에 와도 뺄 재료를 읽는다
     troubled: bool = False                  # 위기 말이 나온 자리. 남의 쪽지를 보여 주지도, 쪽지를 받지도 않는다
     wall: dict | None = None                # 이 자리에서 고른 쪽지. 다시 물어도 같은 것을 돌려준다
+    day: date | None = None                 # 말을 하거나 간직한 날. 게시판에서 오늘의 자리를 찾을 때 본다
+    gate: RLock = field(default_factory=RLock)           # 게시판을 두 번 눌러도 쪽지는 한 번만 고른다
     steps: list[dict] = field(default_factory=list)      # 지금 하고 있는 일. 화면이 물어보면 보여 준다
     born: float = field(default_factory=time.monotonic)
 
@@ -271,7 +275,7 @@ class Keeper:
 
     # ---------- 한 줄을 적으면 ----------
     def order(self, visit: Visit, text: str, now: datetime) -> dict:
-        text = " ".join(text.split())[:200]
+        text, visit.day = " ".join(text.split())[:200], now.date()
         said = f"{visit.first} {text}" if visit.asked and not text.startswith(visit.first) else text          # 되물은 뒤에는 앞의 말에 이어 붙인다
         if safety.is_crisis(text) or safety.is_crisis(said):
             visit.troubled = True
@@ -479,7 +483,7 @@ class Keeper:
 
     # ---------- 영수증을 간직하면 ----------
     def keep(self, visit: Visit, diary: str, now: datetime) -> dict:
-        diary = " ".join(diary.split())[:120]
+        diary, visit.day = " ".join(diary.split())[:120], now.date()
         if not visit.dish:
             raise LookupError("요리를 고르지 않은 자리다")
         if safety.is_crisis(diary):
@@ -518,9 +522,25 @@ class Keeper:
         """비슷한 하루의 쪽지 한 장. 벡터DB가 후보를 찾고 AI가 고른다. AI가 없으면 아주 가까운 것만 보여 준다."""
         if visit.troubled or not visit.said:
             return {"note": None, "trace": []}
-        if visit.wall is None:
-            visit.wall = self._pick_note(visit)
-        return visit.wall
+        with visit.gate:
+            if visit.wall is None:
+                visit.wall = self._pick_note(visit)
+            return visit.wall
+
+    def board(self, guest: str, seats: list[Visit], now: datetime) -> dict:
+        """벽의 게시판. 누구나 보고, 오늘을 간직한 손님에게는 비슷한 하루의 쪽지를 맨 앞에 둔다. visit이 비면 쪽지를 남길 수 없다."""
+        today, mine = [visit for visit in seats if visit.day == now.date()], None
+        notes, near, trace = self.notes.board(guest), False, []
+        if not any(visit.troubled for visit in today):          # 힘든 말을 한 날에는 골라 주지도, 받지도 않는다
+            have = {receipt["id"] for receipt in self.memory.visits(guest)}         # 그사이 영수증을 지웠으면 간직한 날이 아니다
+            mine = next((visit for visit in sorted(today, key=lambda visit: visit.born, reverse=True) if visit.kept and visit.kept[-1] in have), None)
+        if mine and notes:
+            picked = self.wall(mine)
+            trace = picked["trace"]
+            if near := picked["note"] in notes:                 # 고른 뒤에 가게에서 뗐으면 보여 주지 않는다
+                notes.remove(picked["note"])
+                notes.insert(0, picked["note"])
+        return {"notes": notes[:BOARD], "near": near, "visit": mine.id if mine and not self.notes.left(guest, now.date()) else "", "trace": trace}
 
     def _pick_note(self, visit: Visit) -> dict:
         trace = Trace(visit)
@@ -552,5 +572,6 @@ class Keeper:
         wrong = refuse(text)
         if wrong:
             return {"kind": "refuse", "line": wrong}
-        self.notes.leave(visit.guest, visit.kept[-1], now.date(), text, visit.said, visit.thought.get("event", ""), self.kitchen.menu[visit.dish].name)
+        if not self.notes.leave(visit.guest, visit.kept[-1], now.date(), text, visit.said, visit.thought.get("event", ""), self.kitchen.menu[visit.dish].name):
+            return {"kind": "refuse", "line": "쪽지는 하루에 한 장만 남길 수 있습니다."}
         return {"kind": "left"}

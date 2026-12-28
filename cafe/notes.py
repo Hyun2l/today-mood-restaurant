@@ -20,6 +20,7 @@ from store import Store, quote
 NAME = "notes"
 FIELDS = [("state", "text", 8), ("guest", "text", 64), ("receipt", "int", 0), ("note", "int", 0), ("day", "int", 0), ("text", "text", 400), ("data", "text", 1000)]
 LONGEST = 60
+BOARD = 30       # 게시판에 한 번에 보여 주는 장수
 NEAR = 0.40      # 기억(0.55)보다 낮게 둔다. 짧은 쪽지는 같은 일이어도 점수가 낮고, 엉뚱한 것은 AI가 거른다(실험.md 5번)
 CONTACT = re.compile(r"https?:|www\.|\.(?:com|net|kr)\b|[\w.+-]+@|@\w{3,}|\d{2,3}[\s.-]?\d{3,4}[\s.-]?\d{4}", re.I)
 
@@ -48,11 +49,17 @@ class Notes:
         shared = {"state": state, "guest": guest, "receipt": receipt, "note": first, "day": day_number(day), "text": text, "data": json.dumps(data, ensure_ascii=False)}
         self.store.insert(NAME, [{"id": first + i, "vector": vector.tolist(), **shared} for i, vector in enumerate(self.embedder.many(texts))])
 
-    def leave(self, guest: str, receipt: str, day: date, text: str, said: str, event: str, dish: str) -> None:
-        """손님이 남긴 쪽지. 사람이 읽기 전까지는 아무에게도 보이지 않는다. 답이 끊겨 다시 눌러도 한 번만 받는다."""
+    def left(self, guest: str, day: date) -> set[str]:
+        """이 손님이 그날 쪽지를 남긴 영수증."""
+        return {str(row["receipt"]) for row in self.store.query(NAME, f"guest == {quote(guest)} and day == {day_number(day)}", ["receipt"], 100)}
+
+    def leave(self, guest: str, receipt: str, day: date, text: str, said: str, event: str, dish: str) -> bool:
+        """손님이 남긴 쪽지. 사람이 읽기 전까지는 아무에게도 보이지 않는다. 하루에 한 장만 받고, 넘치면 False다. 답이 끊겨 같은 영수증으로 다시 누른 것은 이미 받은 것으로 친다."""
         with self._lock:
-            if not self.store.query(NAME, f"guest == {quote(guest)} and receipt == {int(receipt)}", ["id"], 1):
+            before = self.left(guest, day)
+            if not before and not self.store.query(NAME, f"guest == {quote(guest)} and receipt == {int(receipt)}", ["id"], 1):
                 self._add("wait", guest, int(receipt), day, text, [said, event], {"event": event, "dish": dish})
+        return not before or str(int(receipt)) in before
 
     def put_up(self, lines: str, dishes: set[str], day: date) -> list[str]:
         """사람이 이미 읽은 쪽지를 여러 장 바로 붙인다. 한 줄에 한 장, 뒤에 '| 요리 이름'을 적어도 된다. 붙이지 못한 줄과 까닭을 돌려준다."""
@@ -74,11 +81,23 @@ class Notes:
         return [{"id": str(row["id"]), "text": row["text"], "day": to_date(row["day"]).isoformat(), "dish": json.loads(row["data"])["dish"]}
                 for row in sorted(rows, key=lambda row: row["id"], reverse=True) if row["id"] == row["note"]]
 
+    def board(self, guest: str) -> list[dict]:
+        """게시판에 걸 쪽지. 최근에 붙인 것이 앞이다. 본인이 남긴 것은 빼고, 쪽지 글과 그날 먹은 요리만 준다."""
+        rows = self.store.query(NAME, f'state == "up" and guest != {quote(guest)}', ["id", "note", "text", "data"], 16000)
+        return [{"text": row["text"], "dish": json.loads(row["data"])["dish"]}
+                for row in sorted(rows, key=lambda row: row["id"], reverse=True) if row["id"] == row["note"]]
+
     def approve(self, number: str) -> None:
+        """벽에 붙인다. 번호를 새로 매겨 최근에 붙인 것이 앞에 오게 한다."""
         with self._lock:
             rows = self.store.query(NAME, f"note == {int(number)}", ["id", "vector", *(name for name, *_ in FIELDS)])
+            if not rows:            # 두 번 눌렀거나 그사이 손님이 지운 쪽지
+                return
+            first = self._last_id = max(self._last_id + 1, int(datetime.now().timestamp() * 1_000_000))
+            self._last_id += len(rows)
+            rows.sort(key=lambda row: row["id"])
+            self.store.insert(NAME, [{**row, "id": first + i, "note": first, "vector": [float(x) for x in row["vector"]], "state": "up"} for i, row in enumerate(rows)])
             self.store.delete(NAME, f"note == {int(number)}")
-            self.store.insert(NAME, [{**row, "vector": [float(x) for x in row["vector"]], "state": "up"} for row in rows])
 
     def remove(self, number: str) -> None:
         with self._lock:

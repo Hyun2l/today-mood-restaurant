@@ -124,6 +124,11 @@ class Restaurant:
     def wall(self, guest: str, body: dict) -> dict:
         return self.keeper.wall(self.find_seat(guest, str(body.get("visit", ""))))
 
+    def board(self, guest: str, body: dict) -> dict:
+        with self._lock:
+            seats = [visit for visit in self._seats.values() if visit.guest == guest]
+        return self.keeper.board(guest, seats, self.now(body))
+
     def leave(self, guest: str, body: dict) -> dict:
         return self.keeper.leave_note(self.find_seat(guest, str(body.get("visit", ""))), str(body.get("text", "")), self.now(body))
 
@@ -141,7 +146,7 @@ class Restaurant:
 
 def make_handler(place: Restaurant):
     actions = {"/api/enter": place.enter, "/api/order": place.order, "/api/remark": place.remark, "/api/keep": place.keep,
-               "/api/progress": place.progress, "/api/forget": place.forget, "/api/wall": place.wall, "/api/leave": place.leave, "/api/notes": place.notes_desk}
+               "/api/progress": place.progress, "/api/forget": place.forget, "/api/wall": place.wall, "/api/board": place.board, "/api/leave": place.leave, "/api/notes": place.notes_desk}
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, fmt: str, *args) -> None:
