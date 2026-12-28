@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 
-from words import honored, join, past_stem, split
+from words import honored, join, past_stem, spell, split
 
 LONGEST = 42
 LINK = 0.49          # 뜻이 이만큼 가까우면 그날 일을 말한 것으로 본다. 직접 쓴 41문장으로 재서 정했다(실험.md 3번)
@@ -122,7 +122,7 @@ def tidy(line: str) -> str:
     line = re.sub(r"^주인장\s*[:：]\s*", "", line)
     line = re.sub(r"[\U0001F000-\U0001FAFF\u2600-\u27BF]", "", line).strip()
     line = line.lstrip(".…· ").strip()
-    return f"…{line}" if line else ""
+    return f"…{spell(line)}" if line else ""
 
 
 def pairs(text: str) -> set[str]:
@@ -238,18 +238,6 @@ def mixed(line: str, memory: dict, said: str) -> bool:
         if stems(did) & stems(said) - stems(happened) - stems(after):                  # "지난주엔 반찬을 받으시고 오늘은 용돈을 받으셨군요"는 괜찮다
             return True
     return False
-
-
-def missed(line: str, what: str, when: str, near=None) -> str:
-    """손님이 있다고 했던 일을 인사에서 제대로 꺼냈는가. 꺼낼 기회가 한 번뿐이라, 못 꺼냈으면 까닭을 돌려준다."""
-    name = ([word for word in what.split() if len(word) > 1] or [what])[-1]                # "동생 졸업식"의 "졸업식". 앞 낱말은 지난번 이야기에도 나온다
-    about = [part for part in re.split(r"[.!…]+", line) if name in part or linked(part, {"what": what})]
-    right = [part for part in about if when in part or times_in(when) & times_in(part)]
-    if any(part not in right and (re.search("오늘|내일|모레", part) or times_in(part) and done(split_day(part)[0], name)) for part in about):
-        return f"때가 틀렸다. {what}, {when}이다"
-    if not right and not any(name in part for part in about) and not linked(line, {"what": name}, near):
-        return f"손님이 있다고 했던 일({what})을 꺼내지 않았다"
-    return ""
 
 
 def problem(line: str, memory: dict | None = None, said: str = "", near=None) -> str:

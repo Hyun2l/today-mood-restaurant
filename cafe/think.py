@@ -11,7 +11,7 @@ from datetime import date, timedelta
 
 from check import SOON, name_problem
 from llm import LLMError
-from words import day_of, josa, past_stem, split
+from words import day_of, josa, past_stem, spell, split
 
 SYSTEM = """너는 눈 오는 밤 작은 식당에서 주인장 곁에 앉아 손님 말을 새겨듣는 사람이다.
 손님에게 보이는 말은 쓰지 않는다. 손님이 적은 한 줄을 풀어서, 주인장이 지난날을 떠올리고 요리를 고를 수 있게 적어 준다.
@@ -80,7 +80,7 @@ def clean_event(event: str, said: str) -> str:
         found = re.search(rf"(?<![가-힣]){re.escape(word)}(을|를|이|가|한테|에게|께|에서|이랑|랑|과|와)(?![가-힣])", said)
         if found and len(event) + len(found[1]) <= 16:
             event = event.replace(word, word + found[1], 1)
-    return event
+    return spell(event)
 
 
 def own_name(said: str) -> str:

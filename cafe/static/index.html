@@ -146,7 +146,7 @@
   @media(max-width:560px){
     #receipt{padding-top:66px} /* below the kitchen door button */
     #title h1{font-size:32px}#say{font-size:21px;padding:34px 20px 22px;min-height:124px}.big{font-size:22px;padding:17px 28px}
-    #order{padding:0 14px 24px}#order form{padding:32px 14px 16px;gap:15px}#order label{font-size:17px}.line{font-size:18px}
+    #order{padding:0 14px 24px}#order form{padding:32px 14px 16px;gap:15px}#order label{font-size:17px}.line{font-size:18px}#mood::placeholder{font-size:min(18px,calc((100vw - 114px)/18.2))} /* the whole line has to fit */
     #menu{gap:10px;margin:4px -10px 0;padding:18px 10px 10px}#menu button{font-size:15px;padding:18px 4px 11px}#menu button small{font-size:12px}#menu img{width:75px;height:66px}#order.chosen #heard{font-size:18px}#menu b{right:-5px;top:-14px;font-size:11px;padding:5px}
     #order.chosen form{padding:22px 14px 16px}#busy{font-size:min(16px,4.2vw);gap:8px;margin-inline:-14px}#talk.ask #say{padding:30px 20px 80px;font-size:20px}#eat{right:22px;bottom:22px;height:44px;font-size:20px}
     #order .big{justify-self:stretch;font-size:19px}#cap{font-size:18px}#chips span{font-size:14px}}
@@ -213,7 +213,7 @@
 <section class="layer" id="title"><button id="pin-up" type="button"><span>게시판</span></button><h1>오늘의 기분 식당</h1><div class="row"><span id="date"></span><button class="big bob" id="enter">들어간다</button><button class="link" id="openbook"></button><p id="about"></p></div></section>
 <section class="layer" id="talk"><div><button class="px" id="say"><span class="tag" id="who"></span><span id="line" aria-hidden="true"></span></button><button class="big bob" id="eat">먹는다</button></div></section>
 <section class="layer" id="order"><form class="px"><span class="tag">주인장</span>
-  <label><span id="ask"></span><input class="line" id="mood" maxlength="120" autocomplete="off" placeholder="예: 오랜만에 친구를 만났다"></label>
+  <label><span id="ask"></span><input class="line" id="mood" maxlength="120" autocomplete="off" placeholder="어떤 하루였는지 한 줄로 입력해 주세요"></label>
   <p id="heard"></p>
   <div id="menu" role="group" aria-label="메뉴 고르기"></div>
   <p id="hint" role="status"></p>
@@ -591,7 +591,7 @@ function go(p){camFrom=camX;phase=p;t0=clock; $('#backdoor').style.display=p==='
   if(p==='k1')camX=camFrom=cur.at[0];
   if(p==='title'){look('far',3);mark();layer('title');recall(null);count();back(false);$('#date').textContent=later?`${later===1?'하루':later+'일'} 뒤, ${today().getMonth()+1}월 ${today().getDate()}일`:''}
   else if(p==='hello'){look('counter',2.6);layer('');spoke=clock;enter()}
-  else if(p==='order'){look('order',.9);recall(null);$('#mood').value='';clearMenu();hint('');think(false);$('#ask').textContent=evening.asked?'한 줄로 들려주세요.':'오늘은 어떤 날이었어요?';$('#mood').disabled=$('#tell').disabled=false;layer('order');if(innerWidth>700)$('#mood').focus()}
+  else if(p==='order'){look('order',.9);recall(null);$('#mood').value='';clearMenu();hint('');think(false);$('#ask').textContent='…오늘은 어떤 하루였나요.';$('#mood').disabled=$('#tell').disabled=false;layer('order');if(innerWidth>700)$('#mood').focus()}
   else if(p==='ok'){look('counter',.9);recall(null)} else if(p==='walk'){look('room',1.6);layer('')}
   else if(p[0]==='k'){layer('cook');if(document.activeElement===document.body)$('#skip').focus({preventScroll:true});const ks=path();$('#chips').replaceChildren(...ks.map((k,i)=>{const b=el('span','',`${i+1} ${cur.acts[i].name}`);b.append(el('i'));return b}));$('#chips').style.gridTemplateColumns=`repeat(${ks.length},1fr)`}
   else if(p==='pick'){camX=camFrom=cur.at[0];$('#out-art').replaceChildren(foodArt(cur.id,cur.name));$('#out-name').textContent=evening.title||cur.name;$('#out-taste').textContent=cur.taste;$('#out').classList.remove('bye');layer('out')}
@@ -602,10 +602,10 @@ function go(p){camFrom=camX;phase=p;t0=clock; $('#backdoor').style.display=p==='
 let later=0; const today=()=>new Date(Date.now()+later*864e5); // later: days skipped with the knob behind the kitchen, for showing the memory at work
 let slow=100; // seconds to wait for an answer. a model on this computer may take minutes
 async function api(name,body,sec=slow){const r=await fetch('/api/'+name,{method:'POST',signal:AbortSignal.timeout(sec*1000),headers:{'Content-Type':'application/json'},body:JSON.stringify({guest:GUEST,later,...body})});const d=await r.json();if(!r.ok)throw Object.assign(new Error(d.error||'서버'),{status:r.status});return d}
-const NEW=()=>({visit:'',hello:'',next:'',asked:false,helloMemory:null,said:'',title:'',line:'',remembered:null,ready:false,late:false,since:-999}); let evening=NEW(), receipts=[];
+const NEW=()=>({visit:'',hello:'',next:'',helloMemory:null,said:'',title:'',line:'',remembered:null,ready:false,late:false,since:-999}); let evening=NEW(), receipts=[];
 const until=(test,ms)=>new Promise(ok=>{const end=Date.now()+ms,go=()=>test()||Date.now()>end?ok():setTimeout(go,60);go()});
 async function enter(){const mine=evening=NEW();trail('문을 열었을 때',[]);setTimeout(()=>{mine.lost=true;mine.hello||='…어서 오세요.'},slow*200); // the keeper does not stay silent for long
-  try{const d=await api('enter',{});if(mine!==evening)return;mine.visit=d.visit;if(mine.hello)return;mine.hello=d.welcome||d.line;mine.next=d.welcome?d.line.replace(/ (?=(오늘은|지금은) 기분이 어떠신가요)/,'\n'):'';mine.asked=!!d.welcome;mine.helloMemory=d.memory;trail('문을 열었을 때',d.trace)}catch{mine.lost=true;mine.hello||='…어서 오세요.'}
+  try{const d=await api('enter',{});if(mine!==evening)return;mine.visit=d.visit;if(mine.hello)return;mine.hello=d.welcome||d.line;mine.next=d.welcome?d.line:'';mine.helloMemory=d.memory;trail('문을 열었을 때',d.trace)}catch{mine.lost=true;mine.hello||='…어서 오세요.'}
   if(phase==='hello'&&!mine.next)recall(mine.helloMemory)}
 // a guest who has been here hears two lines: a welcome, then what the keeper remembers
 function nextHello(){if(!evening.next)return go('order');evening.hello=evening.next;evening.next='';spoke=clock;recall(evening.helloMemory)}
@@ -668,8 +668,8 @@ function recall(m){const r=$('#recall');r.classList.remove('on');if(!m)return;co
 const log=new Map(), BY={'AI':'ai','벡터DB':'db'}, WORD={said:'실제로 한 말',guess:'짐작',need:'필요한 것',memory_query:'기억 찾는 말',when_query:'요리 찾는 말',taste_query:'맛 찾는 말',event:'오늘 이름',feeling:'기분'};
 function back(on){$('#back').classList.toggle('on',on);$('#backdoor').setAttribute('aria-expanded',String(on));$('#backdoor').textContent=on?'닫기':'주방 뒤편'}
 $('#backdoor').onclick=()=>back(!$('#back').classList.contains('on'));
-function knobs(){const w=el('div','knobs'),a=el('button','','하루 뒤로');a.type='button';a.onclick=()=>{later++;evening=NEW();go('title')};w.append(a);
-  if(GUEST==='demo'){const b=el('button','','처음으로');b.type='button';b.onclick=async()=>{later=0;try{await api('forget',{all:true})}catch{}evening=NEW();stay=null;save();go('title')};w.append(b)}return w}
+function knobs(){if(GUEST!=='demo')return '';const w=el('div','knobs'),a=el('button','','하루 뒤로');a.type='button';a.onclick=()=>{later++;evening=NEW();go('title')};w.append(a);
+  const b=el('button','','처음으로');b.type='button';b.onclick=async()=>{later=0;try{await api('forget',{all:true})}catch{}evening=NEW();stay=null;save();go('title')};w.append(b);return w}
 function trail(name,steps){if(name==='문을 열었을 때')log.clear();log.set(name,steps);const B=$('#back');B.replaceChildren(knobs());
   for(const [title,list] of log){if(!list.length)continue;const h=el('h2','',title);h.style.cssText='color:#ffd978;font-size:17px;margin:14px 0 6px';B.append(h);
     for(const q of list){const g=el('section'),t=el('h2');t.append(el('i',BY[q.by]||'',q.by),document.createTextNode(q.name),el('small','',q.ms>=100?(q.ms/1000).toFixed(1)+'초':''));g.append(t);
@@ -867,7 +867,7 @@ function act(t){
   const blink=(t%4.3)<.17; eyes.forEach(o=>o.scale.y=blink?.12:.3+.7*talkB);
   let moving=false;
   if(phase==='hello'){if(e<1.8||!evening.hello){spoke=clock;if(e>1.8)say('주인장','……',1)}else moving=say('주인장',evening.hello,clock-spoke)}
-  if(phase==='ok')moving=say('주인장','…잠시만요.',e);
+  if(phase==='ok')moving=say('주인장','…잠시만 기다려 주세요.',e);
   if(give){if(e>2)moving=say('주인장',evening.word,e-2)}
   if(phase==='wait'){const T=$('#talk'),typing=say('나',cur.sight.replace('.. ','..\n'),e-.5);if(!typing&&e>.5&&!T.classList.contains('ready')){T.classList.add('ready');$('#eat').focus({preventScroll:true})}}
   if(eat){const g=EAT().find(q=>e>=q[0]&&e<q[1]); if(g&&g[2]){const m=say(g[2],g[3],e-g[0]+.1);moving=m&&g[2]==='주인장'} else if(g)layer('')}
