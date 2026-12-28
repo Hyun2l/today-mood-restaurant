@@ -14,6 +14,7 @@ import pytest
 import config
 import demo
 import dishes
+import kitchen as kitchen_module
 import llm as llm_module
 import looks
 import safety
@@ -38,7 +39,7 @@ NOW = datetime(2026, 12, 22, 19, 30)
 
 
 def thought(**change):
-    base = {"said": "비를 맞았다", "guess": "춥고 지쳤을 것이다", "need": "몸을 덥히기", "memory_query": "우산을 잃어버리고 비를 맞은 날", "when_query": "비를 맞거나 젖어서 추운 날",
+    base = {"said": "비를 맞았다", "guess": "춥고 지쳤을 것이다", "need": "몸을 덥히기", "memory_query": "우산을 잃어버리고 비를 맞은 날", "when_query": "비를 맞거나 젖어서 추운 날", "day_query": "몸이 젖어 추운 날",
             "taste_query": "아주 뜨겁고 맑은 국물", "event": "또 비 맞은 날", "feeling": "지침", "kind": "day", "plan_what": "", "plan_date": "", "taste_note": ""}
     return {**base, **change}
 
@@ -1832,6 +1833,27 @@ def test_the_day_of_the_old_dish_is_not_today(make):
         place.keeper.keep(visit, "", NOW)
         tomorrow = [m for m in place.memory.recall("a", ["비 맞은 날"], NOW.date() + timedelta(days=1)) if m["ago"] == "어제"]
         assert place.memory.visits("a")[0]["event"].endswith(kept) and place.memory.visits("a")[0]["said"] == said and (title or not tomorrow)
+
+
+def test_every_dish_says_what_kind_of_day_it_fits():
+    """뜻 줄은 요리마다 있어야 하고, 손님 말(when)과 섞이지 않게 따로 찾는다."""
+    menu = dishes.load_menu()
+    for dish in menu.values():
+        assert len(dish.means) >= 3 and len(set(dish.means)) == len(dish.means), dish.name
+        assert all(line.endswith(("날", "밤", "명절", "기념일", "휴일", "저녁")) and not safety.is_crisis(line) for line in dish.means), dish.name
+        assert not set(dish.means) & set(dish.days)
+    rows = kitchen_module.rows_of(menu)
+    assert {row["text"] for row in rows if row["kind"] == "mean"} >= {line for dish in menu.values() for line in dish.means}
+
+
+def test_broad_meaning_finds_a_day_the_words_miss(make):
+    """손님 말의 낱말이 요리표에 없어도, 넓게 풀어 쓴 뜻이 같으면 앞에 나온다."""
+    kitchen = make().kitchen
+    words, mean = "랩미팅 날아감 만세", "뜻밖에 자유 시간이 생겨 신난 날"
+    place = lambda found: [d["name"] for d in found].index("토마토떡볶이") if "토마토떡볶이" in [d["name"] for d in found] else 99
+    assert place(kitchen.find([words], day=[mean])) == 0 < place(kitchen.find([words]))
+    best = kitchen.find([words], day=[mean])[0]
+    assert best["mean"] == mean and mean in make().keeper._fits(best)
 
 
 def test_public_lines_say_where_they_came_from():

@@ -1,4 +1,4 @@
-"""요리 찾기. 벡터DB의 menu 칸에서 '어떤 날'과 '어떤 맛'을 따로 찾아 합친다."""
+"""요리 찾기. 벡터DB의 menu 칸에서 '손님이 할 법한 말', '결국 어떤 날', '어떤 맛'을 따로 찾아 합친다."""
 
 from __future__ import annotations
 
@@ -11,16 +11,19 @@ from store import Store
 
 NAME = "menu"
 FIELDS = [("dish", "int", 0), ("kind", "text", 8), ("text", "text", 300)]
+MEANING_WEIGHT = 0.7      # 손님 말과 닮은 말보다 뜻이 닮은 날을 더 본다. 처음 보는 일은 낱말로는 못 찾는다(실험.md 8번)
 TASTE_WEIGHT = 0.1        # 맛은 조금만 본다. 0.4였을 때는 맛이 그날 일을 덮어 버렸다(실험.md 1번)
 
 
 def rows_of(menu: dict[int, Dish]) -> list[dict]:
-    """요리마다 맛 한 줄, 어울리는 날 여러 줄. 날을 한 줄씩 나눠 넣어야 손님 말과 가깝게 붙는다."""
+    """요리마다 맛 한 줄, 손님이 할 법한 말 여러 줄(when), 결국 어떤 날인지 여러 줄(mean). 날을 한 줄씩 나눠 넣어야 손님 말과 가깝게 붙는다."""
     rows = []
     for dish in menu.values():
         rows.append({"dish": dish.id, "kind": "taste", "text": f"{dish.name}. {dish.taste}"})
         for text in dict.fromkeys(dish.when + dish.days):
             rows.append({"dish": dish.id, "kind": "when", "text": text})
+        for text in dict.fromkeys(dish.when + dish.means):
+            rows.append({"dish": dish.id, "kind": "mean", "text": text})
     return [{"id": number, **row} for number, row in enumerate(rows, 1)]
 
 
@@ -57,19 +60,21 @@ class Kitchen:
                 found.setdefault(dish, []).append(hit)
         return {dish: {"text": max(hits, key=lambda h: h["score"])["text"], "score": sum(h["score"] for h in hits) / len(texts)} for dish, hits in found.items()}
 
-    def find(self, when: str | list[str], taste: str = "", avoid: set[str] | None = None, recent: set[int] | None = None, limit: int = 8) -> list[dict]:
-        """못 먹는 재료가 든 요리는 아예 뺀다. 요즘 먹은 요리는 조금 뒤로 민다."""
+    def find(self, when: str | list[str], taste: str = "", avoid: set[str] | None = None, recent: set[int] | None = None, limit: int = 16, day: list[str] | None = None) -> list[dict]:
+        """day는 "결국 어떤 날"인지 넓게 풀어 쓴 말이다. 없으면 when으로 찾는다. 못 먹는 재료가 든 요리는 아예 뺀다. 요즘 먹은 요리는 조금 뒤로 민다."""
         whens = [text for text in dict.fromkeys([when] if isinstance(when, str) else when) if text.strip()] or [taste]
         by_when = self._best(whens, "when")
+        by_mean = self._best([text for text in dict.fromkeys(day or []) if text.strip()] or whens, "mean")
         by_taste = self._best([taste] if taste.strip() else whens, "taste")
         found = []
         for dish in self.menu.values():
             if avoid and avoid & set(dish.allergens):
                 continue
-            a, b = by_when.get(dish.id), by_taste.get(dish.id)
-            score = (1 - TASTE_WEIGHT) * (a["score"] if a else 0) + TASTE_WEIGHT * (b["score"] if b else 0)
+            a, b, c = by_when.get(dish.id), by_taste.get(dish.id), by_mean.get(dish.id)
+            told = (1 - MEANING_WEIGHT) * (a["score"] if a else 0) + MEANING_WEIGHT * (c["score"] if c else 0)
+            score = (1 - TASTE_WEIGHT) * told + TASTE_WEIGHT * (b["score"] if b else 0)
             if recent and dish.id in recent:
                 score -= 0.06
-            found.append({"id": dish.id, "name": dish.name, "taste": dish.taste, "near": a["text"] if a else "", "score": round(score, 3)})
+            found.append({"id": dish.id, "name": dish.name, "taste": dish.taste, "near": a["text"] if a else "", "mean": c["text"] if c else "", "score": round(score, 3)})
         found.sort(key=lambda item: item["score"], reverse=True)
         return found[:limit]

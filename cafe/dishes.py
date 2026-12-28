@@ -150,6 +150,7 @@ class Dish:
     ingredients: str
     allergens: list[str] = field(default_factory=list)
     days: list[str] = field(default_factory=list)
+    means: list[str] = field(default_factory=list)      # 결국 어떤 날에 어울리나. data/meaning.txt에서 읽는다
     scenes: list[str] = field(default_factory=list)
     look: dict = field(default_factory=dict)
     title: str = ""                                          # 카드에 적은 이름. AI가 없을 때 쓴다
@@ -640,6 +641,20 @@ def load_days(numbers: dict[str, int], path: Path = DATA / "days.txt") -> dict[i
     return days
 
 
+def load_means(numbers: dict[str, int], path: Path = DATA / "meaning.txt") -> dict[int, list[str]]:
+    """요리마다 '결국 어떤 날인가'를 넓은 말로 적은 줄을 요리 번호로 묶는다."""
+    means: dict[int, list[str]] = {}
+    for number, raw in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        name, _, days = (cell.strip() for cell in line.partition("|"))
+        if name not in numbers or numbers[name] in means or not days:
+            raise ValueError(f"{path.name} {number}번째 줄: '요리 이름 | 어떤 날, 어떤 날'로 적는다. 요리표에 있는 이름을 한 번만 적는다")
+        means[numbers[name]] = [day.strip() for day in days.split(",") if day.strip()]
+    return means
+
+
 def load_said(path: Path = DATA / "said.txt") -> dict[str, list[str]]:
     """요리 이름 -> [먹기 전 생각, 첫술 생각, 주인장이 내주는 말]"""
     said: dict[str, list[str]] = {}
@@ -704,4 +719,6 @@ def load_menu(table: Path = DATA / "menu.txt", recipes: Path = DATA / "recipes.j
     for path in (DATA / "days.txt", DATA / "days_public.txt"):
         for number, lines in load_days(numbers, path).items():
             menu[number].days += lines
+    for number, lines in load_means(numbers).items():
+        menu[number].means = lines
     return menu

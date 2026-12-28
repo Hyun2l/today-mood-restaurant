@@ -665,7 +665,7 @@ function recall(m){const r=$('#recall');r.classList.remove('on');if(!m)return;co
   r.children[0].textContent=`${m.ago}의 영수증`;r.children[1].replaceChildren(...d?[foodArt(d.id,d.name)]:[]);r.children[2].textContent=m.event||'';void r.offsetWidth;r.classList.add('on')}
 
 /* behind the kitchen */
-const log=new Map(), BY={'AI':'ai','벡터DB':'db'}, WORD={said:'실제로 한 말',guess:'짐작',need:'필요한 것',memory_query:'기억 찾는 말',when_query:'요리 찾는 말',taste_query:'맛 찾는 말',event:'오늘 이름',feeling:'기분'};
+const log=new Map(), BY={'AI':'ai','벡터DB':'db'}, WORD={said:'실제로 한 말',guess:'짐작',need:'필요한 것',memory_query:'기억 찾는 말',when_query:'요리 찾는 말',day_query:'결국 어떤 날',taste_query:'맛 찾는 말',event:'오늘 이름',feeling:'기분'};
 function back(on){$('#back').classList.toggle('on',on);$('#backdoor').setAttribute('aria-expanded',String(on));$('#backdoor').textContent=on?'닫기':'주방 뒤편'}
 $('#backdoor').onclick=()=>back(!$('#back').classList.contains('on'));
 function knobs(){if(GUEST!=='demo')return '';const w=el('div','knobs'),a=el('button','','하루 뒤로');a.type='button';a.onclick=()=>{later++;evening=NEW();go('title')};w.append(a);
