@@ -4,7 +4,7 @@
 한 줄을 적으면  order   ① 속뜻을 추론하고 ② 기억과 요리를 찾고 ③ 모자라면 도구를 더 쓰고 ④ 요리 세 개를 내놓는다.
 요리하는 동안   remark  한마디를 세 개 써 보고 스스로 하나를 고른다.
 영수증을 간직하면 keep    오늘을 벡터DB에 넣는다. 다음에 오면 떠올린다.
-집에 가기 전에  wall    비슷한 하루를 보낸 다른 손님의 쪽지를 한 장 보여 준다. 없으면 보여 주지 않는다.
+그동안          wall    비슷한 하루를 보낸 다른 손님의 쪽지를 한 장 골라 둔다. 벽의 게시판을 열면 맨 앞에 있다. 없으면 고르지 않는다.
 
 AI가 한 일은 모두 코드가 다시 검사한다. AI가 끊겨도 흐름은 끝까지 간다.
 """
@@ -513,7 +513,7 @@ class Keeper:
         trace.add("벡터DB에 간직하기", "벡터DB", out=", ".join(saved))
         return {"id": number, "wall": not visit.troubled, "trace": trace.steps}
 
-    # ---------- 집에 가기 전에 ----------
+    # ---------- 벽의 게시판 ----------
     def wall(self, visit: Visit) -> dict:
         """비슷한 하루의 쪽지 한 장. 벡터DB가 후보를 찾고 AI가 고른다. AI가 없으면 아주 가까운 것만 보여 준다."""
         if visit.troubled or not visit.said:

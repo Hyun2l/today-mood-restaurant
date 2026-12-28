@@ -85,6 +85,8 @@
   #chips i{position:absolute;left:0;bottom:0;height:4px;width:100%;background:var(--red);transform-origin:left;transform:scaleX(0)}
   #skip{position:fixed;right:16px;top:16px;pointer-events:auto;font-size:16px}
   #out{align-items:center;justify-content:center;padding:16px;background:rgba(11,15,32,.45)}
+  #out{transition:opacity .45s}#out.bye{opacity:0} /* the card fades away over the kitchen that is already behind it */
+  #cook.on,#receipt.on #keep{animation:show .4s backwards}#receipt.on #keep{animation-delay:.5s}@keyframes show{from{opacity:0}}
   #out .px{width:min(620px,100%);padding:26px 34px 32px;display:grid;gap:20px}
   #out-head{font-size:26px;line-height:1.3;color:#fff0c4}
   #sheet{position:relative;display:grid;justify-items:center;padding:30px 24px 26px;animation:pin .35s steps(5) backwards}
@@ -169,27 +171,47 @@
   #back .knobs{position:sticky;top:0;z-index:1;display:flex;flex-wrap:wrap;gap:8px;background:#140d12;padding:66px 0 10px}#back .knobs button{background:#3a2620;color:#fbe9bf;font-size:14px;line-height:1;padding:11px 13px}#back .knobs button:hover{background:#573a30}
   #date{background:var(--dark);color:var(--paper);font-size:18px;line-height:1;padding:10px 14px}#date:empty{display:none}
   @media(max-width:560px){#recall{right:10px;top:60px;width:142px;padding:12px 8px 16px}#recall img{width:75px;height:66px}#recall p{font-size:13px}}
-  /* a note another guest left on the wall */
-  #wall{flex-direction:column;align-items:center;justify-content:flex-end;padding:5vh 16px 34px;overflow:auto;gap:44px}
-  #wall .memo{position:relative;width:min(370px,100%);background:#ffe9a3;color:#33231e;padding:38px 26px 24px;display:grid;gap:15px;justify-items:center;text-align:center;transform:rotate(-2deg);box-shadow:8px 8px 0 rgba(11,15,32,.5);animation:drop .7s steps(8) both}
-  #wall .memo::before{content:"";position:absolute;top:-12px;left:50%;width:92px;height:24px;margin-left:-46px;background:#e9c9b0;opacity:.9}
-  #wall .memo small{font-size:15px;line-height:1.5;color:#7a4a30}#wall .memo p{font-size:22px;line-height:1.6;overflow-wrap:anywhere;text-wrap:balance}#wall .memo img{width:100px;height:88px;margin:-4px 0 -8px}
-  #wall textarea{font:inherit;font-size:19px;line-height:1.5;width:100%;height:96px;resize:none;border:0;border-radius:0;padding:10px 12px;background:#fff6d2;box-shadow:inset 0 0 0 3px var(--wood);color:inherit;user-select:text}
-  #wall textarea:focus-visible{outline:none;box-shadow:inset 0 0 0 3px var(--red)}
-  #wall .foot{position:relative;width:min(760px,100%);padding:34px 30px 22px;display:flex;flex-wrap:wrap;gap:20px;align-items:center;font-size:22px;line-height:1.5}
-  #wall .foot>div{display:flex;gap:24px;align-items:center;margin-left:auto}#wall .foot .big{font-size:20px;padding:14px 22px}#wall .foot .plain{font-size:18px;text-decoration:underline;text-underline-offset:5px;padding:8px 0}
-  @media(min-width:900px){#wall{justify-content:space-between}#wall .memo{align-self:flex-start;margin:5vh 0 0 max(24px,calc(50vw - 540px))}#wall .foot:first-child{margin-top:auto}}
-  @media(max-width:560px){#wall{padding-bottom:24px}#wall .memo{width:300px;padding:28px 18px 18px;gap:9px}#wall .memo img{width:75px;height:66px}#wall .memo p{font-size:19px}#wall .memo small{font-size:13px}#wall .foot{font-size:18px;padding:30px 16px 16px}#wall .foot>div{width:100%;justify-content:space-between}#wall .foot .big{font-size:18px}#wall .foot .plain{font-size:16px}}
-  @media(prefers-reduced-motion:reduce){.bob,#receipt.on .turn,#recall.on,#menu button,#sheet,#mull.turn,#wall .memo{animation:none}#mote{animation-duration:calc(var(--t)*3)}}
+  /* the notice board on the wall between the door and the window */
+  #pin-up{position:absolute;padding:0;display:flex;align-items:flex-end;justify-content:center;z-index:1}
+  #pin-up span{position:absolute;top:100%;margin-top:6px;white-space:nowrap;background:var(--dark);color:var(--paper);font-size:16px;line-height:1;padding:8px 11px}
+  #pin-up.over span{top:auto;bottom:100%;margin:0 0 6px} /* on a small phone the lines below would cover it */
+  #pin-up.new span::after{content:"";position:absolute;right:-5px;top:-5px;width:12px;height:12px;background:#d2452b;box-shadow:0 0 0 2px var(--dark)}
+  #pin-up:hover span,#pin-up:focus-visible span{color:var(--gold)}
+  #board{align-items:center;justify-content:center;padding:16px}
+  #board .cork{position:relative;width:min(var(--bw),100%);height:min(var(--bh),100%);display:flex;flex-direction:column;color:#33231e;
+    border:14px solid #5b3422;outline:4px solid #2a150e;box-shadow:inset 0 0 0 4px #2a150e,0 14px 0 rgba(11,15,32,.45);
+    background:radial-gradient(#a97a48 1.5px,transparent 2px) 0 0/26px 22px,radial-gradient(#d3a670 1.5px,transparent 2px) 13px 9px/30px 26px,#c08f58}
+  #board header{display:flex;align-items:center;justify-content:space-between;gap:16px;background:#5b3422;color:#ffe9b8;padding:4px 8px 14px 12px;box-shadow:0 4px 0 #2a150e}
+  #board h2{font-size:22px;font-weight:400;line-height:1.3}
+  #board .notes{flex:1;min-height:0;overflow:auto;padding:30px 26px 34px;display:flex;flex-direction:column;gap:26px}
+  #board .notes>p{margin:auto;font-size:18px;line-height:1.6;text-align:center}
+  #board .cols{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:24px;align-items:start}#board .cols>div{display:grid;grid-template-columns:minmax(0,1fr);gap:26px}#board .cols>div:nth-child(2){margin-top:12px}
+  #board .scrap{position:relative;background:var(--c,#fdf1cf);padding:26px 16px 14px;display:grid;grid-template-columns:minmax(0,1fr);gap:12px;box-shadow:6px 6px 0 rgba(67,38,31,.38);animation:pin .3s steps(4) backwards;animation-delay:var(--d,0s)}
+  #board .scrap::before{content:"";position:absolute;left:50%;top:-6px;width:12px;height:12px;margin-left:-6px;background:var(--red);box-shadow:inset -3px -3px 0 #7c3440,0 3px 0 rgba(20,8,5,.4)}
+  #board .scrap p{font-size:18px;line-height:1.6;overflow-wrap:anywhere;text-wrap:pretty}
+  #board .scrap div{display:flex;align-items:center;gap:8px;font-size:14px;line-height:1.4;color:#7a4a30}#board .scrap img{width:50px;height:44px}
+  /* after a day was kept: the note of a guest who had a day like this comes first */
+  #board .scrap.like{background:#ffe9a3;padding:30px 20px 20px;gap:16px;justify-items:center;text-align:center}
+  #board .scrap.like small{font-size:15px;color:#8d3a26}#board .scrap.like p{font-size:22px;text-wrap:balance}#board .scrap.like div{flex-direction:column;gap:2px;font-size:15px}#board .scrap.like img{width:125px;height:110px}
+  #board footer{display:flex;align-items:center;justify-content:center;gap:28px;min-height:84px;padding:16px 20px 20px;background:#5b3422;color:#ffe9b8;box-shadow:0 -4px 0 #2a150e;font-size:16px;line-height:1.5;text-align:center}
+  #board footer .big{font-size:20px;padding:12px 24px}#board footer .plain{font-size:18px;text-decoration:underline;text-underline-offset:5px;padding:8px 0}
+  #board .pen{flex:1;display:grid;place-items:center;overflow:auto;padding:24px}
+  #board .pen .scrap{width:min(400px,100%);background:#ffe9a3;padding:34px 24px 22px;text-align:center}
+  #board .pen>p{max-width:24em;background:#ffe9a3;padding:22px 24px;font-size:18px;line-height:1.7;white-space:pre-line}#board .pen small{font-size:15px;line-height:1.6;color:#7a4a30}#board .pen label{font-size:20px}
+  #board textarea{font:inherit;font-size:19px;line-height:1.5;width:100%;height:96px;resize:none;border:0;border-radius:0;padding:10px 12px;background:#fff6d2;box-shadow:inset 0 0 0 3px var(--wood);color:inherit;user-select:text}
+  #board textarea::placeholder{color:#8f6f52}
+  #board textarea:focus-visible{outline:none;box-shadow:inset 0 0 0 3px var(--red)}
+  @media(max-width:760px){#board{padding:10px}#board .cork{height:100%;border-width:10px}#board h2{font-size:20px}#board .notes{padding:24px 14px 26px;gap:22px}#board .cols{gap:16px}#board .cols>div{gap:22px}#board .scrap{padding:22px 12px 12px}#board .scrap p{font-size:16px}#board .scrap.like p{font-size:20px}}
+  @media(prefers-reduced-motion:reduce){.bob,#receipt.on .turn,#recall.on,#menu button,#sheet,#mull.turn,#board .scrap{animation:none}#mote{animation-duration:calc(var(--t)*3)}}
   #err{position:fixed;inset:0;display:none;place-items:center;text-align:center;padding:24px;line-height:1.8;color:#fbe9bf}
 </style>
 </head>
 <body>
 <canvas id="view" aria-label="눈 오는 밤, 곰 주인장이 요리하는 작은 식당"></canvas>
-<section class="layer" id="title"><h1>오늘의 기분 식당</h1><div class="row"><span id="date"></span><button class="big bob" id="enter">들어간다</button><button class="link" id="openbook"></button><p id="about"></p></div></section>
+<section class="layer" id="title"><button id="pin-up" type="button"><span>게시판</span></button><h1>오늘의 기분 식당</h1><div class="row"><span id="date"></span><button class="big bob" id="enter">들어간다</button><button class="link" id="openbook"></button><p id="about"></p></div></section>
 <section class="layer" id="talk"><div><button class="px" id="say"><span class="tag" id="who"></span><span id="line" role="status"></span></button><button class="big bob" id="eat">먹는다</button></div></section>
 <section class="layer" id="order"><form class="px"><span class="tag">주인장</span>
-  <label><span id="ask"></span><input class="line" id="mood" maxlength="120" autocomplete="off" placeholder="예: 시험 망한 것 같다"></label>
+  <label><span id="ask"></span><input class="line" id="mood" maxlength="120" autocomplete="off" placeholder="예: 오랜만에 친구를 만났다"></label>
   <p id="heard"></p>
   <div id="menu" role="group" aria-label="메뉴 고르기"></div>
   <p id="hint" role="status"></p>
@@ -200,7 +222,7 @@
 <section class="layer" id="receipt"><form><div id="slip"></div><button class="big" id="keep">간직하기</button></form></section>
 <section class="layer" id="book"><header><span id="bookname" role="status"></span><div><button class="link" id="rid"></button><button class="link" id="closebook"></button></div></header><div id="list"></div></section>
 <dialog class="px" id="sure" aria-labelledby="sure-ask"><h2 id="sure-ask">정말 삭제하겠습니까?</h2><p role="status"></p><div><button class="link" id="sure-no">취소</button><button class="big" id="sure-yes">삭제</button></div></dialog>
-<section class="layer" id="wall"></section>
+<section class="layer" id="board" aria-label="게시판"></section>
 <aside id="recall" aria-live="polite"><small></small><div></div><p></p></aside>
 <button class="link" id="backdoor" aria-expanded="false" aria-controls="back">주방 뒤편</button>
 <aside id="back" aria-label="주인장이 한 일"></aside>
@@ -250,6 +272,15 @@ const noren=['noren_0','noren_1'].map(n=>part(hall,n));
 await glb('kitchen'); // the kitchen as seen from the hall (design/blender/kitchen.py). cooking close-ups have their own set below
 const stools=group(), stool=take('stool'); for(const x of[-1.45,-.45,.55,1.55]){const s=stool.clone();s.position.set(x,0,.985);stools.add(s)}
 add(new THREE.BoxGeometry(.13,.75,.6),glow('#2f4a7c',1),-3.13,1.6,2.5); // the glass in the door
+
+/* ---------- the notice board, between the door and the window ---------- */
+const BW=.92, BH=.76, BP=V(-3.17,1.93,1.355), corkFrame=new THREE.MeshLambertMaterial({color:'#6b3d27'}), pinned=[]; {
+  const g=group(); g.position.copy(BP); box(.04,BH,BW,'#c08f58',0,0,0,g);
+  for(const k of[-1,1]){box(.08,.07,BW+.07,corkFrame,.01,k*BH/2,0,g);box(.08,BH,.07,corkFrame,.01,0,k*BW/2,g)}
+  // a small brass lamp over it, so that it can be found from outside
+  box(.05,.03,.34,'#d9a25a',.13,BH/2+.12,0,g); box(.13,.018,.018,'#d9a25a',.06,BH/2+.12,0,g); const l=new THREE.PointLight('#ffcf8a',1.5,2.1,1.2); l.position.set(BP.x+.42,BP.y+.34,BP.z); scene.add(l);
+  for(const [z,y,w,h,c,r] of [[.27,.17,.20,.20,'#ffe9a3',.05],[.02,.19,.19,.16,'#fdf1cf',-.04],[-.25,.15,.20,.22,'#f3cdb4',.03],[.26,-.14,.21,.21,'#fdf1cf',-.05],[-.01,-.12,.20,.24,'#ffe9a3',.03],[-.27,-.16,.18,.18,'#fdf1cf',-.03]]){
+    const n=group(g); box(.012,h,w,c,.027,y,z,n).rotation.x=r; box(.02,.028,.028,'#b8564a',.036,y+h/2-.03,z,n); for(const k of[0,1])box(.004,.014,w*(k?.4:.62),'#8a5a3c',.035,y-.045*k,z,n); n.visible=false; pinned.push(n)}}
 
 /* ---------- lamps ---------- */
 const shafts=[], hung=group(), shade=take('lamp'), lampMat=new THREE.MeshLambertMaterial({color:'#d08a3c',emissive:'#8a4a14',side:THREE.DoubleSide});
@@ -454,10 +485,16 @@ function place(){
     persp.position.set(camX,2.42,1.42);persp.lookAt(camX*.97,1.16,-.5);persp.updateProjectionMatrix();persp.updateMatrixWorld();return}
   if(phase==='serve'){cam=persp; /* straight down on the counter, with the keeper above and the guest below */ persp.aspect=as;const y=6.5,h=as<1?1.5:1.3;persp.fov=2*Math.atan(h/(y-1))*57.3;persp.up.set(0,0,-1);persp.position.set(as<1?.66:.6,y,as<1?.13:.2);persp.lookAt(persp.position.x,0,persp.position.z);persp.up.set(0,1,0);persp.updateProjectionMatrix();persp.updateMatrixWorld();return}
   if(['wait','eat'].includes(phase)){cam=persp;persp.aspect=as;persp.fov=as<1?74:68;persp.position.set(.6,1.78,1.62);persp.lookAt(as<1?.50:.32,as<1?.92:1.08,-.6);persp.updateProjectionMatrix();persp.updateMatrixWorld();return}
-  cam=ortho;const k=ease((clock-vT)/vD); vNow=[0,1,2,3,4].map(n=>vA[n]+(vB[n]-vA[n])*k);
+  cam=ortho;const k=ease((clock-vT)/vD); vNow=[0,1,2,3,4,5].map(n=>(vA[n]||0)+((vB[n]||0)-(vA[n]||0))*k);
   const [X,Y,Z,zl,zp]=vNow, z=Math.max(zl,zp/as); ortho.left=-z*as;ortho.right=z*as;ortho.top=z;ortho.bottom=-z;
-  ortho.position.set(X+9,Y+6.35,Z+11.07);ortho.lookAt(X,Y,Z);
-  cam.updateProjectionMatrix(); cam.updateMatrixWorld()}
+  ortho.position.set(X,Y,Z).add(V(9,6.35,11.07).lerp(V(15.62,0,0),vNow[5]).setLength(15.62-14.2*vNow[5]));ortho.lookAt(X,Y,Z); // the last number of a view: 0 looks down from the corner, 1 stands in front of the left wall
+  cam.updateProjectionMatrix(); cam.updateMatrixWorld(); if(phase==='title')hang()}
+// the button lies over the board, wherever the board is on the screen
+function hang(){const b=$('#pin-up'),xs=[],ys=[];for(const y of[-1,1])for(const z of[-1,1]){const p=V(BP.x+.05,BP.y+y*(BH/2+.04),BP.z+z*(BW/2+.04)).project(cam);xs.push((p.x+1)/2*innerWidth);ys.push((1-p.y)/2*innerHeight)}
+  const l=Math.min(...xs),t=Math.min(...ys),w=Math.max(...xs)-l,h=Math.max(...ys)-t,W=Math.max(w,48),H=Math.max(h,48),top=t-(H-h)/2;Object.assign(b.style,{left:l-(W-w)/2+'px',top:top+'px',width:W+'px',height:H+'px'});
+  b.classList.toggle('over',top+H+44>$('#title .row').getBoundingClientRect().top)}
+// how large the board is once the guest stands in front of it: the frame in the picture and the frame on the page meet
+function near(){const w=Math.min(innerWidth-32,(innerHeight-48)*BW/BH*1.04,1000), z=innerHeight/w*(BW+.07)/2, b=$('#board').style; b.setProperty('--bw',w+'px');b.setProperty('--bh',w*(BH+.07)/(BW+.07)+'px'); VIEW.board=[BP.x,BP.y,BP.z,z,z*innerWidth/innerHeight,1]}
 function resize(){const w=Math.ceil(innerWidth/P),h=Math.ceil(innerHeight/P);
   renderer.setPixelRatio(1);renderer.setSize(w,h,false);const s=$('#view').style;s.width=w*P+'px';s.height=h*P+'px';
   rtC.setSize(w,h);rtN.setSize(w,h);post.uniforms.res.value.set(w,h)}
@@ -538,6 +575,7 @@ function foodArt(rcp,name){const u=foodShot(rcp),m=document.createElement('img')
 /* ---------- the moment ---------- */
 const dur=()=>phase[0]==='k'?cur.len[path().indexOf(phase)]:0;
 const path=()=>cur&&cur.path||['k1'], after=p=>path()[path().indexOf(p)+1]||'serve';
+const CARD=3.1; // how long the chosen dish is shown before the work begins
 let spoke=0, phase='title', t0=0, clock=0, inK=false, toned='', camX=0, camFrom=0;
 // camera resting places: x, y, z, half-height (wide), half-width (tall)
 const VIEW={far:[-.1,1.85,-.95,5.0,5.0],counter:[.28,1.25,-.1,1.95,1.45],order:[.2,.35,-.1,2.5,1.7],room:[.1,1.45,-1.5,2.9,2.4],hatch:[1.05,1.35,-2.5,1.75,1.4]};
@@ -545,16 +583,16 @@ let vA=VIEW.far,vB=VIEW.far,vNow=VIEW.far,vT=-9,vD=1; function look(k,d=3){vA=vN
 const layer=id=>document.querySelectorAll('.layer').forEach(e=>e.classList.toggle('on',e.id===id));
 function say(who,text,e){layer('talk');const me=who==='나',k=Math.min(text.length,Math.floor(Math.max(0,e)*11));$('#say').classList.toggle('me',me);if($('#who').textContent!==who)$('#who').textContent=who;
   const v=text.slice(0,k)||'\u00a0';if($('#line').textContent!==v)$('#line').textContent=v;return k<text.length}
-function go(p){camFrom=camX;phase=p;t0=clock; $('#backdoor').style.display=p==='title'?'none':'block'; $('#talk').classList.remove('ready');$('#talk').classList.toggle('ask',p==='wait');
+function go(p){camFrom=camX;phase=p;t0=clock; $('#backdoor').style.display=['title','board'].includes(p)?'none':'block'; $('#talk').classList.remove('ready');$('#talk').classList.toggle('ask',p==='wait');
   if(p==='k1')camX=camFrom=cur.at[0];
-  if(p==='title'){look('far',3);layer('title');recall(null);count();back(false);$('#date').textContent=later?`${later===1?'하루':later+'일'} 뒤, ${today().getMonth()+1}월 ${today().getDate()}일`:''}
+  if(p==='title'){look('far',3);mark();layer('title');recall(null);count();back(false);$('#date').textContent=later?`${later===1?'하루':later+'일'} 뒤, ${today().getMonth()+1}월 ${today().getDate()}일`:''}
   else if(p==='hello'){look('counter',2.6);layer('');spoke=clock;enter()}
   else if(p==='order'){look('order',.9);recall(null);$('#mood').value='';clearMenu();hint('');think(false);$('#ask').textContent=evening.asked?'한 줄로 들려주세요.':'오늘은 어떤 날이었어요?';$('#mood').disabled=$('#tell').disabled=false;layer('order');if(innerWidth>700)$('#mood').focus()}
   else if(p==='ok'){look('counter',.9);recall(null)} else if(p==='walk'){look('room',1.6);layer('')}
   else if(p[0]==='k'){layer('cook');const ks=path();$('#chips').replaceChildren(...ks.map((k,i)=>{const b=el('span','',`${i+1} ${cur.acts[i].name}`);b.append(el('i'));return b}));$('#chips').style.gridTemplateColumns=`repeat(${ks.length},1fr)`}
-  else if(p==='pick'){camX=camFrom=cur.at[0];$('#out-art').replaceChildren(foodArt(cur.id,cur.name));$('#out-name').textContent=evening.title||cur.name;$('#out-taste').textContent=cur.taste;layer('out')}
+  else if(p==='pick'){camX=camFrom=cur.at[0];$('#out-art').replaceChildren(foodArt(cur.id,cur.name));$('#out-name').textContent=evening.title||cur.name;$('#out-taste').textContent=cur.taste;$('#out').classList.remove('bye');layer('out')}
   else if(p==='serve'){layer('');recall(null);evening.word=handed()} else if(p==='wait'){layer('')} else if(p==='eat'){layer('');recall(evening.ready?evening.remembered:null)} else if(p==='receipt'){vNow=VIEW.counter;look('room',4);recall(null);print()}
-  else if(p==='wall'){look(innerWidth<900?'order':'counter',1.2);wall()}}
+  else if(p==='board'){near();look('board',1.5);layer('');const at=t0;setTimeout(()=>{if(phase==='board'&&t0===at)board()},1450)}}
 
 /* ---------- talking with the keeper (cafe/server.py) ---------- */
 let later=0; const today=()=>new Date(Date.now()+later*864e5); // later: days skipped with the knob behind the kitchen, for showing the memory at work
@@ -614,7 +652,7 @@ async function order(){if(phase!=='order')return;const mine=evening;setDish(chos
   mine.ready=true}
 $('#order form').onsubmit=e=>{e.preventDefault();chosen?order():tell()};
 $('#mood').oninput=()=>{if(!busy&&!$('#hint').classList.contains('care'))hint('')};
-$('#enter').onclick=()=>go('hello'); $('#skip').onclick=()=>go('serve'); $('#out').onclick=()=>{if(phase==='pick')go('k1')}; $('#eat').onclick=()=>{if(phase==='wait')go('eat')};
+$('#enter').onclick=()=>go('hello'); $('#skip').onclick=()=>go('serve'); $('#out').onclick=()=>{if(phase==='pick')t0=Math.min(t0,clock-CARD)}; $('#eat').onclick=()=>{if(phase==='wait')go('eat')};
 
 /* a remembered evening drops in as an old receipt */
 function recall(m){const r=$('#recall');r.classList.remove('on');if(!m)return;const q=m.dish||{}, d=DISH[q.id]||Object.values(DISH).find(x=>x.id&&x.name===(q.name||q)); // a past day comes with the dish itself (greeting) or only its name (menu, eating)
@@ -624,8 +662,8 @@ function recall(m){const r=$('#recall');r.classList.remove('on');if(!m)return;co
 const log=new Map(), BY={'AI':'ai','벡터DB':'db'}, WORD={said:'실제로 한 말',guess:'짐작',need:'필요한 것',memory_query:'기억 찾는 말',when_query:'요리 찾는 말',taste_query:'맛 찾는 말',event:'오늘 이름',feeling:'기분'};
 function back(on){$('#back').classList.toggle('on',on);$('#backdoor').setAttribute('aria-expanded',String(on));$('#backdoor').textContent=on?'닫기':'주방 뒤편'}
 $('#backdoor').onclick=()=>back(!$('#back').classList.contains('on'));
-function knobs(){const w=el('div','knobs'),a=el('button','','하루 뒤로');a.type='button';a.onclick=()=>{later++;go('title')};w.append(a);
-  if(GUEST==='demo'){const b=el('button','','처음으로');b.type='button';b.onclick=async()=>{later=0;try{await api('forget',{all:true})}catch{}go('title')};w.append(b)}return w}
+function knobs(){const w=el('div','knobs'),a=el('button','','하루 뒤로');a.type='button';a.onclick=()=>{later++;evening=NEW();go('title')};w.append(a);
+  if(GUEST==='demo'){const b=el('button','','처음으로');b.type='button';b.onclick=async()=>{later=0;try{await api('forget',{all:true})}catch{}evening=NEW();go('title')};w.append(b)}return w}
 function trail(name,steps){if(name==='문을 열었을 때')log.clear();log.set(name,steps);const B=$('#back');B.replaceChildren(knobs());
   for(const [title,list] of log){if(!list.length)continue;const h=el('h2','',title);h.style.cssText='color:#ffd978;font-size:17px;margin:14px 0 6px';B.append(h);
     for(const q of list){const g=el('section'),t=el('h2');t.append(el('i',BY[q.by]||'',q.by),document.createTextNode(q.name),el('small','',q.ms>=100?(q.ms/1000).toFixed(1)+'초':''));g.append(t);
@@ -639,8 +677,9 @@ function trail(name,steps){if(name==='문을 열었을 때')log.clear();log.set(
 
 /* handing it over: one short word, true of the dish. the remark comes later, after the first bite */
 const handed=()=>cur.hot?evening.ready&&/뜨겁/.test(evening.line)?'…나왔습니다.':'…뜨겁습니다.':/차갑/.test(cur.taste)?'…차갑습니다.':/따뜻/.test(cur.taste)?'…따뜻합니다.':'…나왔습니다.';
-/* eating: the guest's first bite, then the keeper's one remark */
-const EAT=()=>[[0,1.6],[1.6,5.2,'나',cur.bite],evening.late?[5.2,5.8,'주인장','……']:[5.2,5.8],[5.8,12.2,'주인장',evening.line],[12.2,13]];
+/* eating: the guest's first bite, the keeper's one remark, a second bite once it is said, then a word to see the guest off */
+const AGAIN=12.2, BYE=AGAIN+3.1, DARK=BYE+2.2;
+const EAT=()=>[[0,1.6],[1.6,5.2,'나',cur.bite],evening.late?[5.2,5.8,'주인장','……']:[5.2,5.8],[5.8,AGAIN,'주인장',evening.line],[AGAIN,BYE],[BYE,DARK,'주인장','…또 오세요.'],[DARK,DARK+.6]];
 $('#say').onclick=()=>{const e=clock-t0;if(phase==='eat'){const g=EAT().find(q=>e>=q[0]&&e<q[1]);if(g)t0-=g[1]-e}else if(phase==='wait')t0=clock-9;else if(phase==='serve'){if(e>2.4)go('wait')}else if(phase==='hello'&&evening.hello)nextHello();else if(phase==='ok')go('walk')};
 
 /* receipt */
@@ -670,7 +709,7 @@ async function turn(box,id){if(box.dataset.busy)return;box.dataset.busy=1;const 
     (open?back:front).querySelector(open?'.unturn':'.see').focus({preventScroll:true}); await swing(-90,0,240)}
   catch{front.querySelector('.see').textContent='레시피를 불러오지 못했습니다'}
   delete box.dataset.busy}
-function print(){const mine=evening;mine.wall=undefined;api('wall',{visit:mine.visit}).then(d=>{mine.wall=d.note;if(mine===evening)trail('벽의 쪽지',d.trace)}).catch(()=>{mine.wall=null}); // looked up while the guest writes the diary line
+function print(){const mine=evening;mine.wall=undefined;api('wall',{visit:mine.visit}).then(d=>{mine.wall=d.note;if(mine===evening){trail('벽의 쪽지',d.trace);mark()}}).catch(()=>{mine.wall=null}); // looked up while the guest writes the diary line
   const b=$('#keep');b.disabled=false;b.textContent='간직하기';delete b.dataset.leave;
   const R=$('#slip'), box=paper({date:stamp(today()),said:evening.said,dish:cur.id,name:evening.title||cur.name,line:evening.line},true);R.replaceChildren(box);layer('receipt');R.scrollTop=0;setTimeout(()=>{if(phase==='receipt'&&!box.querySelector('.slip').hidden)R.scrollTo({top:R.scrollHeight,behavior:'smooth'})},1700)}
 async function slipNote(t){const x=$('#slip .turn');if(x.firstChild.hidden)await turn(x,cur.id); // the note is on the front
@@ -680,27 +719,38 @@ $('#receipt form').onsubmit=async e=>{e.preventDefault();const b=$('#keep');if(b
   try{d=await api('keep',{visit:mine.visit,diary:$('#diary').value.replace(/\s+/g,' ').trim()})}catch(x){gone=x.status===410}
   if(mine!==evening)return; // the guest already left and came back in
   b.disabled=false;
-  if(d&&d.id){if(!d.wall)return openBook();b.disabled=true;await until(()=>mine.wall!==undefined,5000);if(mine===evening&&phase==='receipt')go('wall');return}
+  if(d&&d.id){mine.kept=d.id;mine.open=d.wall;return openBook()} // open: after words that call for 109, no note is picked out and none is taken
   if(d&&d.kind==='care'){$('#diary').value='';$('#diary').placeholder='';return slipNote(d.line)}
   if(gone){b.textContent='문밖으로 나가기';b.dataset.leave=1;return slipNote('자리를 비운 지 오래되어 이 영수증은 간직하지 못합니다.')}
   slipNote('아직 간직하지 못했습니다. 적은 말은 그대로 있으니 잠시 뒤에 다시 눌러 주세요.')};
 
-/* before going home: one note from a guest who had a day like this, and a blank one to leave */
-function foot(line,...buttons){const f=el('div','foot px'),l=el('span','',line),b=el('div');l.setAttribute('role','status');b.append(...buttons);f.append(el('span','tag','주인장'),l,b);return f}
+/* the notice board: notes other guests left. nobody is led here, only a guest who clicks the board on the wall sees it */
 function press(c,t,f){const b=el('button',c,t);b.type='button';b.onclick=f;return b}
-const home=()=>press('big','집에 간다',openBook);
-function wall(){const n=evening.wall,box=$('#wall'),write=press('plain',n?'나도 한 장 남기기':'한 장 남기기',pen);box.replaceChildren();
-  if(n){const m=el('div','memo'),d=n.dish&&Object.values(DISH).find(x=>x.name===n.dish);m.append(el('small','','비슷한 하루를 보낸 손님이 남긴 쪽지'),el('p','',n.text));if(d)m.append(foodArt(d.id,''),el('small','',`그날의 요리: ${d.name}`));box.append(m)}
-  box.append(foot(n?'…벽에 이런 쪽지가 있더군요.':'…벽에 쪽지 한 장, 남기고 가셔도 됩니다.',write,home()));layer('wall')}
-function pen(){const box=$('#wall'),mine=evening,m=el('div','memo'),t=el('textarea');t.maxLength=60;t.placeholder='비슷한 하루를 보낼 손님에게';t.setAttribute('aria-label','벽에 붙일 쪽지');
-  m.append(el('small','','벽에 붙일 쪽지'),t,el('small','','쪽지와 오늘 요리가 이름 없이 다른 손님에게 보입니다. 가게에서 먼저 읽고 붙입니다. 오늘 하신 말은 보여 주지 않고, 비슷한 하루를 찾는 데만 씁니다.'));
-  const done=line=>{f.replaceWith(foot(line,home()));t.readOnly=true};
-  const send=press('big','벽에 붙인다',async()=>{const text=t.value.trim(),say=x=>{f.children[1].textContent=x};if(!text){t.focus();return}send.disabled=true;let d=null,gone=false;
+const PAPERS=['#fdf1cf','#f6d5bf','#fbe3a0'], match=()=>evening.kept&&evening.open&&evening.wall||null; // match: the note of a guest who had a day like this
+function mark(){const n=!!match()&&!evening.seen,b=$('#pin-up');b.classList.toggle('new',n);b.setAttribute('aria-label',n?'게시판, 비슷한 하루를 보낸 손님의 쪽지가 있습니다':'게시판')}
+async function notes(){try{const all=(await (await fetch('/api/board')).json()).notes;pinned.forEach((n,i)=>n.visible=i<all.length);return all}catch{return null}}
+function scrap(n,like,i){const m=el('article',like?'scrap like':'scrap'),d=n.dish&&Object.values(DISH).find(x=>x.name===n.dish);m.style.setProperty('--d',Math.min(i,8)*.07+'s');if(!like)m.style.setProperty('--c',PAPERS[i%3]);
+  if(like)m.append(el('small','','비슷한 하루를 보낸 손님'));m.append(el('p','',n.text));if(d){const f=el('div');f.append(foodArt(d.id,''),el('span','',d.name));m.append(f)}return m}
+const shut=()=>{go('title');$('#pin-up').focus({preventScroll:true})};
+function frame(...inside){const c=el('div','cork'),h=el('header'),x=press('link','닫기',shut);h.append(el('h2','','손님들이 남긴 쪽지'),x);c.append(h,...inside);$('#board').replaceChildren(c);layer('board');x.focus({preventScroll:true})}
+async function board(){const all=await notes(); if(phase!=='board')return;
+  const like=match(), rest=(all||[]).filter(n=>!like||n.text!==like.text), box=el('div','notes'), f=el('footer'), N=innerWidth>760?3:2, cols=el('div','cols'), C=[...Array(N)].map(()=>el('div')), H=C.map(()=>0);
+  if(like)evening.seen=true; box.tabIndex=0; cols.style.setProperty('--n',N); cols.append(...C); if(like){if(N>2){C[0].append(scrap(like,true,0));H[0]=330}else box.append(scrap(like,true,0))}
+  rest.forEach((n,i)=>{const k=H.indexOf(Math.min(...H));C[k].append(scrap(n,false,i+(like?1:0)));H[k]+=110+30*Math.ceil(n.text.length/(N>2?14:9))}); // each note goes under the shortest column
+  if(like||rest.length)box.append(cols);else box.append(el('p','',all?'아직 붙은 쪽지가 없습니다.':'쪽지를 불러오지 못했습니다. 잠시 뒤에 다시 열어 주세요.'));
+  if(evening.done||!evening.kept)f.append(el('span','',evening.done||'한 끼를 드시고 영수증을 간직하면 한 장 남길 수 있습니다.'));else if(evening.open)f.append(press('big','한 장 남기기',pen));
+  frame(box,f)}
+function pen(){const w=el('div','pen'),m=el('div','scrap'),t=el('textarea'),l=el('label','','벽에 붙일 쪽지'),f=el('footer'),mine=evening,note=el('small','','쪽지와 오늘 요리가 이름 없이 다른 손님에게 보입니다. 가게에서 먼저 읽고 붙입니다. 오늘 하신 말은 보여 주지 않고, 비슷한 하루를 찾는 데만 씁니다.');
+  t.maxLength=60;t.id='sticky';l.htmlFor='sticky';t.placeholder='비슷한 하루를 보낼 손님에게';note.setAttribute('role','status');m.append(l,t,note);m.style.animation='none';w.append(m);
+  const send=press('big','벽에 붙인다',async()=>{const text=t.value.trim();if(!text){t.focus();return}send.disabled=true;let d=null,gone=false;
     try{d=await api('leave',{visit:mine.visit,text})}catch(x){gone=x.status===410}
-    if(mine!==evening||phase!=='wall')return;send.disabled=false;
-    if(d&&d.kind==='left')done('…잘 받았습니다.');else if(d&&d.kind==='care'){t.value='';m.remove();done(d.line)}else if(d)say(d.line);
-    else if(gone)done('…자리를 비운 지 오래되어 쪽지는 받지 못합니다.');else say('…아직 받지 못했습니다. 잠시 뒤에 다시 눌러 주세요.')});
-  const f=foot('…펜은 여기 있습니다.',press('plain','그만두기',wall),send);box.replaceChildren(m,f);if(innerWidth>700)t.focus()}
+    if(mine!==evening||phase!=='board'||!send.isConnected){if(d&&d.kind==='left')mine.done=LEFT;return}send.disabled=false;
+    if(d&&d.kind==='left'){mine.done=LEFT;board()}else if(d&&d.kind==='care'){mine.open=false;const p=el('p','',d.line);p.setAttribute('role','alert');w.replaceChildren(p);f.replaceChildren()}
+    else if(gone){mine.done='자리를 비운 지 오래되어 쪽지는 받지 못합니다.';board()}else note.textContent=d?d.line:'아직 받지 못했습니다. 잠시 뒤에 다시 눌러 주세요.'});
+  f.append(press('plain','그만두기',board),send);frame(w,f);if(innerWidth>700)t.focus()}
+const LEFT='남기신 쪽지는 가게에서 먼저 읽고 붙입니다.';
+$('#pin-up').onclick=()=>go('board'); for(const n of['pointerenter','pointerleave','focus','blur'])$('#pin-up').addEventListener(n,()=>corkFrame.color.set($('#pin-up').matches(':hover,:focus-visible')?'#a8743f':'#6b3d27'));
+addEventListener('keydown',e=>{if(e.key==='Escape'&&phase==='board')shut()});
 let picked=null; // the receipts chosen to be thrown away, while choosing
 function pile(){$('#bookname').textContent=picked?'지울 영수증을 골라 주세요':'모아 둔 영수증'; tally();
   $('#list').replaceChildren(...receipts.map(q=>{const d=q.dish||{}, date=stamp(new Date(q.at)), name=d.title||(q.event?`${q.event}의 ${d.name}`:d.name), n=paper({date,said:q.said,dish:d.id,name,line:q.line,diary:q.diary},false);
@@ -712,7 +762,7 @@ $('#openbook').onclick=openBook; $('#closebook').onclick=()=>{if(picked){picked=
 $('#rid').onclick=()=>{if(!picked){picked=new Set();pile();return}$('#sure p').textContent=`영수증 ${picked.size}장과 그날의 기억이 함께 지워집니다. 되돌릴 수 없습니다.`;$('#sure').showModal();$('#sure-no').focus()};
 $('#sure-no').onclick=()=>$('#sure').close();
 $('#sure-yes').onclick=async()=>{const b=$('#sure-yes');b.disabled=true;
-  try{for(const id of [...picked]){receipts=(await api('forget',{id})).receipts;picked.delete(id)}$('#sure').close();picked=null;await count();pile()}
+  try{for(const id of [...picked]){receipts=(await api('forget',{id})).receipts;picked.delete(id);if(id===evening.kept)evening=NEW()}$('#sure').close();picked=null;await count();pile()}
   catch{$('#sure p').textContent='지우지 못했습니다. 잠시 뒤에 다시 눌러 주세요.';pile()}
   b.disabled=false};
 function aim(g,a,b){g.position.copy(a);g.quaternion.setFromUnitVectors(up,b.clone().sub(a).normalize())}
@@ -764,12 +814,12 @@ const EATZ=.38; // the guest pulls the bowl closer
 const PATH=[[0,0,-.95],[1.1,-.87,-1.45],[2.7,-.87,-3.5],[4.1,1.1,-3.62]];
 function act(t){
   let e=t-t0; const nx=p=>{go(p);e=0};
-  if(phase==='hello'&&evening.hello&&clock-spoke>evening.hello.length/11+(evening.next?1.4:2.6)){nextHello();e=t-t0} else if(phase==='ok'&&e>2.8)nx('walk'); else if(phase==='walk'&&e>7)nx('pick'); else if(phase==='pick'&&e>3.4)nx('k1');
+  if(phase==='hello'&&evening.hello&&clock-spoke>evening.hello.length/11+(evening.next?1.4:2.6)){nextHello();e=t-t0} else if(phase==='ok'&&e>2.8)nx('walk'); else if(phase==='walk'&&e>7)nx('pick'); else if(phase==='pick'&&e>CARD){$('#out').classList.add('bye');if(e>CARD+.5)nx('k1')}
   else if(dur()&&e>dur())nx(after(phase)); else if(phase==='serve'&&e>5)nx('wait');
   else if(phase==='eat'){if(!evening.ready&&e>5.6){if(clock-evening.since>120){evening.line||='…천천히 드세요.';evening.ready=true}else{t0=clock-5.6;e=5.6;evening.late=true}} // the remark is still being written: the keeper stays silent a little longer
-    else if(evening.late){evening.late=false;recall(evening.remembered)} if(e>13)nx('receipt')}
+    else if(evening.late){evening.late=false;recall(evening.remembered)} if(e>DARK+.55)nx('receipt')}
   inK=phase==='pick'||phase[0]==='k'; const eat=phase==='eat', give=phase==='serve', seat=eat||give||phase==='wait', tn=inK||seat?'cook':'snow'; if(tn!==toned){toned=tn;setTone(tn)}
-  post.uniforms.fade.value=Math.max(phase==='walk'?span(e,6.5,6.95):0,phase==='pick'?1-span(e,0,.45):0,dur()&&after(phase)==='serve'?span(e,dur()-.45,dur()-.05):0,phase==='serve'?1-span(e,0,.45):0,phase==='receipt'?1-span(e,0,.4):0);
+  post.uniforms.fade.value=Math.max(phase==='walk'?span(e,6.5,6.95):0,phase==='pick'?1-span(e,0,.45):0,dur()&&after(phase)==='serve'?span(e,dur()-.45,dur()-.05):0,phase==='serve'?1-span(e,0,.45):0,phase==='eat'?span(e,DARK,DARK+.5):0,phase==='receipt'?1-span(e,0,.5):0);
   if(inK){kitchen(t,phase==='pick'?0:e);return} // the chosen dish is pinned up over the kitchen, before the work begins
   const walk=phase==='walk', prep=walk&&e>4.3, served=seat;
   cutb.visible=true; steam.visible=served&&cur.hot; knife.visible=prep; bowl.visible=served; for(const n in tools)tools[n].visible=served&&tools[n]===tool; guest.visible=!seat; stools.visible=!seat;
@@ -790,17 +840,17 @@ function act(t){
   if(give){const q=plate.position;hR.lerp(V(q.x-TW/2-.02,1.1,q.z-.10),hold);hL.lerp(V(q.x+TW/2+.02,1.1,q.z-.10),hold)}
   body.scale.y=1+br; grab(R,hR,OUTR); grab(L,hL,OUTL);
   // the guest's own spoon, fork or chopsticks, seen from the seat: take it, dip, bring it to the mouth, put it back and let go. until then it lies on the tray beside the dish
-  const bites=eat?[e,e-10]:[], most=f=>Math.max(0,...bites.map(f)), on=most(q=>span(q,.1,.5)*(1-span(q,2.6,3.05))), dip=most(q=>span(q,.5,.75)*(1-span(q,.95,1.2))), lift=most(q=>span(q,1,1.6)*(1-span(q,1.95,2.5)));
+  const bites=eat?[e,e-AGAIN]:[], most=f=>Math.max(0,...bites.map(f)), on=most(q=>span(q,.1,.5)*(1-span(q,2.6,3.05))), dip=most(q=>span(q,.5,.75)*(1-span(q,.95,1.2))), lift=most(q=>span(q,1,1.6)*(1-span(q,1.95,2.5)));
   const slim=innerWidth<innerHeight, tall=/cup|glass|ice|tira/.test(cur.shell), used=most(q=>span(q,.4,.72)*(1-span(q,1.95,2.5)));
   const tip=SET.clone().add(V(.36,.016+.13*on,-.20).lerp(V(.05,(tall?now.small.top-.01:Math.min(.145,now.small.top*.8))-.035*dip,.04),used));
   const tail=V(.9,.28,.3).lerp(tall?V(.62,.72,.36):V(.74,.5,.4),on).lerp(V(.93,-.12,.12),lift); if(seat&&slim){tail.x*=.42;tail.z+=.5} // on a phone the hand comes from below, or it would be cut off
   tail.lerp(V(0,0,1),1-used); if(give)tip.add(bowl.position).sub(SET); // a spoon comes along in the dish
   setTool(tip.lerp(V(.50,1.48,slim?.84:1.02),lift),tail,seat?.9+.25*Math.max(on,used):1);
   myArm.visible=eat&&on>0; if(myArm.visible)grab(mine,V(1.0,.8,1.35).lerp(laid(tool.position,V(0,0,1).applyQuaternion(tool.quaternion),.085),on),V(1,-.7,0),V(.98,1.0,1.4));
-  const left=eat?1-.3*span(e,1,2)-.4*span(e,10.8,11.8):1; const {bits,wet}=now.small, down=wet?wet.userData.soft*(1-left):0; bits.forEach((m,i)=>{m.visible=i/bits.length<left+.02;m.position.y=m.userData.y-down}); if(wet)level(wet,1-.25*(1-left)); // the soup goes down and takes the pieces along
+  const left=eat?1-.3*span(e,1,2)-.4*span(e,AGAIN+.8,AGAIN+1.8):1; const {bits,wet}=now.small, down=wet?wet.userData.soft*(1-left):0; bits.forEach((m,i)=>{m.visible=i/bits.length<left+.02;m.position.y=m.userData.y-down}); if(wet)level(wet,1-.25*(1-left)); // the soup goes down and takes the pieces along
   part(sitter,'top').scale.y=1+br; part(sitter,'head').rotation.set(-.12,0,Math.round(Math.sin(t*.5))*.03);
   // face: down at work, up for the greeting and the one remark
-  const talkB=phase==='hello'||phase==='order'||phase==='ok'?1:eat?span(e,5.3,5.8)*(1-span(e,11.4,12)):give?1-span(e,4.4,5):0;
+  const talkB=phase==='hello'||phase==='order'||phase==='ok'?1:eat?span(e,5.3,5.8)*(1-span(e,AGAIN-.2,AGAIN+.4))+span(e,BYE-.4,BYE+.1):give?1-span(e,4.4,5):0;
   head.rotation.set(.3-.32*talkB-(give?.12*lean+.34*span(e,2.1,2.9):0),.3*talkB,-.03+.06*talkB); head.position.y=NECK+br;
   const blink=(t%4.3)<.17; eyes.forEach(o=>o.scale.y=blink?.12:.3+.7*talkB);
   let moving=false;
@@ -808,7 +858,7 @@ function act(t){
   if(phase==='ok')moving=say('주인장','…잠시만요.',e);
   if(give){if(e>2)moving=say('주인장',evening.word,e-2)}
   if(phase==='wait'){const T=$('#talk'),typing=say('나',cur.sight.replace('.. ','..\n'),e-.5);if(!typing&&e>.5&&!T.classList.contains('ready')){T.classList.add('ready');$('#eat').focus({preventScroll:true})}}
-  if(eat){const g=EAT().find(q=>e>=q[0]&&e<q[1]); if(g&&g[2]){const m=say(g[2],g[3],e-g[0]-.1);moving=m&&g[2]==='주인장'} else if(g)layer('')}
+  if(eat){const g=EAT().find(q=>e>=q[0]&&e<q[1]); if(g&&g[2]){const m=say(g[2],g[3],e-g[0]+.1);moving=m&&g[2]==='주인장'} else if(g)layer('')}
   mouth.scale.y=moving&&Math.floor(t*8)%2?3:1;}
 
 /* ---------- loop: 12 frames a second, like hand-drawn animation ---------- */
@@ -821,12 +871,12 @@ function draw(){
   renderer.setRenderTarget(null); renderer.render(qs,qc)}
 let last=0;
 function loop(ms){requestAnimationFrame(loop);const dt=ms-last;if(dt<80)return;last=ms;clock+=Math.min(dt,200)/1000;draw()}
-addEventListener('resize',()=>{fit();draw()});
+addEventListener('resize',()=>{fit();if(phase==='board'){near();vB=VIEW.board}draw()});
 window.__at=(p,sec,d)=>{if(d)setDish(d);if(p[0]==='k')camX=cur.at[+p[1]-1];go(p);camFrom=camX;t0=clock-sec;vT=clock-99;draw()};
 // who writes the keeper's lines and where the guest's words go, told before the first word
 const ABOUT={here:'주인장의 말은 AI가 씁니다. 적으신 말은 이 컴퓨터 밖으로 나가지 않습니다.',google:'주인장의 말은 AI가 씁니다. 적으신 말은 Google에 보내 답을 받으니 이름이나 연락처는 적지 마세요. 만 18세부터 이용할 수 있습니다.',outside:'주인장의 말은 AI가 씁니다. 적으신 말은 바깥 서버에 보내 답을 받으니 이름이나 연락처는 적지 마세요.'};
 {const m=await (await fetch('/api/meta')).json(); for(const d of m.dishes)DISH[d.id]=face(d); setDish(Object.keys(DISH)[0]); $('#about').textContent=ABOUT[m.where]||''}
-fit(); go('title'); vT=-99; window.__ok=true; requestAnimationFrame(loop);
+notes(); fit(); go('title'); vT=-99; window.__ok=true; requestAnimationFrame(loop);
 </script>
 </body>
 </html>

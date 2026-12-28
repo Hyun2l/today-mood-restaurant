@@ -112,6 +112,10 @@ class Restaurant:
         return {"trace": list(self.find_seat(guest, str(body.get("visit", ""))).steps)}
 
     def forget(self, guest: str, body: dict) -> dict:
+        with self._lock:                # 지운 날의 자리에서는 쪽지도 받지 않는다. 받으면 그날과 함께 지울 수 없는 쪽지가 남는다
+            for visit in self._seats.values():
+                if visit.guest == guest and (body.get("all") is True or str(body.get("id")) in visit.kept):
+                    visit.kept = []
         if body.get("all") is True:
             with self._demo_lock:       # 단골의 기록을 만드는 도중에 지우면 일부만 남는다
                 self.memory.forget_all(guest)
@@ -123,6 +127,10 @@ class Restaurant:
 
     def wall(self, guest: str, body: dict) -> dict:
         return self.keeper.wall(self.find_seat(guest, str(body.get("visit", ""))))
+
+    def board(self) -> dict:
+        """벽의 게시판. 붙인 쪽지를 최근 것부터 보낸다. 누가 언제 남겼는지는 보내지 않는다."""
+        return {"notes": [{"text": note["text"], "dish": note["dish"]} for note in self.notes.all("up")]}
 
     def leave(self, guest: str, body: dict) -> dict:
         return self.keeper.leave_note(self.find_seat(guest, str(body.get("visit", ""))), str(body.get("text", "")), self.now(body))
@@ -182,6 +190,8 @@ def make_handler(place: Restaurant):
                 elif url.path == "/api/recipe":                                      # 영수증 뒷면
                     dish = place.menu.get(int(parse_qs(url.query).get("dish", ["0"])[0]))
                     self.reply(dish.recipe if dish else {"error": "없는 요리"}, 200 if dish else 404)
+                elif url.path == "/api/board":
+                    self.reply(place.board())
                 elif url.path == "/api/receipts":
                     self.reply(place.receipts(self.guest_name(parse_qs(url.query).get("guest", [""])[0])))
                 else:

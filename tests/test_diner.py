@@ -1498,6 +1498,29 @@ def test_forgetting_a_day_takes_its_note_off_the_wall(make):
     assert place.notes.all("up") == []
 
 
+def test_board_shows_only_the_notes_put_up(make):
+    place = make()
+    place.keeper.leave_note(sit(place, "a", "비를 맞았다"), "아직 읽지 않은 쪽지", NOW)
+    assert place.board() == {"notes": []}
+    place.notes_desk("desk", {"lines": "먼저 붙인 쪽지\n나중에 붙인 쪽지 | 닭곰탕"})
+    assert place.board() == {"notes": [{"text": "나중에 붙인 쪽지", "dish": "닭곰탕"}, {"text": "먼저 붙인 쪽지", "dish": ""}]}      # 누가 언제 남겼는지는 보내지 않는다
+
+
+def test_no_note_is_taken_for_a_forgotten_day(make):
+    """모아 둔 영수증에서 오늘을 지운 뒤 게시판으로 가면, 지울 수 없는 쪽지가 남을 뻔했다."""
+    place = make()
+    for forget in ({"all": True}, {}):
+        visit = place.seat("a")
+        place.keeper.remark(visit, place.keeper.order(visit, "비를 맞았다", NOW)["pick"], NOW)
+        number = place.keeper.keep(visit, "", NOW)["id"]
+        place.forget("b", {"all": True})
+        assert visit.kept == [number]                                                # 남이 지운 것은 상관없다
+        place.forget("a", forget or {"id": number})
+        with pytest.raises(ValueError):
+            place.keeper.leave_note(visit, "우산 챙기세요", NOW)
+    assert place.notes.all("wait") == []
+
+
 def test_many_notes_are_put_up_at_once(make):
     place = make()
     left = place.notes_desk("desk", {"lines": "비를 맞았다 | 닭곰탕\n\n비를 맞았다\n시험을 망쳤다\n그냥 죽고 싶다\n밥 먹었다 | 없는요리"})
@@ -1548,9 +1571,13 @@ def test_server_speaks_json(make):
     assert post("/api/leave", visit=seat, text="우산 챙기세요")[1] == {"kind": "left"}
     assert [n["text"] for n in post("/api/notes")[1]["wait"]] == ["우산 챙기세요"]
     assert "/api/notes" in urllib.request.urlopen(root + "/notes").read().decode()
+    board = lambda: json.loads(urllib.request.urlopen(root + "/api/board").read())["notes"]                # 벽의 게시판
+    assert board() == [] and "/api/board" in page
+    post("/api/notes", up=place.notes.all("wait")[0]["id"])
+    assert board() == [{"text": "우산 챙기세요", "dish": place.menu[menu["pick"]].name}]
     receipts = json.loads(urllib.request.urlopen(root + "/api/receipts?guest=g1").read())["receipts"]
     assert receipts[0]["diary"] == "끝"
-    assert post("/api/forget", id=receipts[0]["id"])[1]["receipts"] == []
+    assert post("/api/forget", id=receipts[0]["id"])[1]["receipts"] == [] and board() == []
     assert post("/api/order", visit="nope", text="안녕")[0] == 410
     assert post("/api/enter", kind="text/plain")[0] == 400
     assert post("/api/enter", guest='x" or 1==1')[0] == 400
