@@ -1,3 +1,4 @@
+import http.client
 import json
 import re
 import threading
@@ -1822,3 +1823,27 @@ def test_public_lines_say_where_they_came_from():
         assert not any("|" in line or "Tatoeba" in line or safety.is_crisis(line) for line in said)
     for line in text.splitlines():
         assert " | " not in line or line.startswith("#") or re.search(r" \| Tatoeba \d+ \(.+\)$", line)
+
+
+# ---------- 팀에게 열기 ----------
+def test_shared_door_opens_only_with_the_key(make):
+    server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(make(), "team-key"))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+
+    def ask(path, method="GET", body=None, **headers):
+        line = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=10)
+        line.request(method, path, body, headers)
+        answer = line.getresponse()
+        return answer.status, dict(answer.getheaders()), answer.read().decode(errors="replace")
+
+    order = {"method": "POST", "body": '{"guest":"desk"}', "Content-Type": "application/json"}
+    for path in ("/", "/notes", "/api/meta", "/api/receipts?guest=demo", "/models/bear.glb", "/?key=wrong", "/?key=", "/?key=%ED%95%9C"):
+        status, _, page = ask(path)
+        assert status == 403 and "링크로 들어와" in page, path
+    assert ask("/", Cookie="door=wrong")[0] == ask("/", Cookie="door=")[0] == ask("/api/notes", **order)[0] == ask("/api/notes?key=team-key", **order)[0] == 403
+    status, headers, _ = ask("/?guest=mina&key=team-key")
+    assert status == 302 and headers["Location"] == "/?guest=mina" and "HttpOnly" in headers["Set-Cookie"]          # 주소창에 열쇠가 남지 않는다
+    assert [ask(path + "?key=team-key")[1]["Location"] for path in ("//evil.example/", "/\\evil.example")] == ["/evil.example/", "/evil.example"]          # 바깥 주소로 보내지 않는다
+    cookie = headers["Set-Cookie"].split(";")[0]
+    assert ask("/", Cookie=cookie)[0] == ask("/api/meta", Cookie=cookie)[0] == ask("/api/notes", Cookie=cookie, **order)[0] == 200
+    server.shutdown()
