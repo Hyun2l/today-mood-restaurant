@@ -166,6 +166,12 @@ class Restaurant:
         return {"wait": self.notes.all("wait"), "up": self.notes.all("up"), "left": left}
 
 
+class Door(ThreadingHTTPServer):
+    """화면 하나가 파일을 열 개 넘게 한꺼번에 받는다. 기본값 5로는 셋이 같이 들어오면 연결이 끊겨 화면이 열리지 않는다."""
+
+    request_queue_size = 128
+
+
 def make_handler(place: Restaurant, key: str = ""):
     actions = {"/api/enter": place.enter, "/api/order": place.order, "/api/remark": place.remark, "/api/keep": place.keep,
                "/api/progress": place.progress, "/api/forget": place.forget, "/api/wall": place.wall, "/api/seen": place.seen, "/api/board": place.board, "/api/leave": place.leave, "/api/notes": place.notes_desk}
@@ -315,7 +321,7 @@ def main() -> None:
     print(f"문을 열었습니다. http://{HOST}:{options.port}/  (발표용 단골: http://{HOST}:{options.port}/?guest={demo.GUEST})", flush=True)
     key, tunnel = os.environ.get(share.KEY_ENV, "") if options.inside else share.new_key() if options.share else "", None
     try:
-        door = ThreadingHTTPServer((HOST, options.port), make_handler(place, key))
+        door = Door((HOST, options.port), make_handler(place, key))
         tunnel = share.open_door(options.port, key) if options.share else None
         door.serve_forever()
     except KeyboardInterrupt:

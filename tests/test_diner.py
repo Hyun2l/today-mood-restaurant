@@ -30,7 +30,7 @@ from fakes import FakeEmbedder, FakeLLM
 from keeper import ENCORE, NOT_ENCORE, ASK_LINE, SERVES, Visit
 from llm import LLM, LLMError, fit, pick_json
 from recipe import goods, load_shots
-from server import Restaurant, make_handler
+from server import Door, Restaurant, make_handler
 from think import not_yet, name_day
 from words import ago, day_of, honored, josa, past_stem
 
@@ -2162,3 +2162,14 @@ def test_recipe_goods_are_names(make):
         for group in dish.recipe["goods"]:
             for name, _amount in group["items"]:
                 assert name[0] not in ":,. ", (dish.name, name)
+
+
+def test_many_guests_may_come_at_once(make):
+    """문을 여는 사이에 쉰 곳에서 한꺼번에 와도 줄을 세운다."""
+    server = Door(("127.0.0.1", 0), make_handler(make()))
+    lines = [http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=10) for _ in range(50)]
+    for line in lines:
+        line.request("GET", "/cooking.js")
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    assert [line.getresponse().status for line in lines] == [200] * 50
+    server.shutdown()
