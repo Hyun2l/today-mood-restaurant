@@ -3,7 +3,8 @@
 재료 글자에서 알레르기와 화면에 그릴 모양을 저절로 만든다. 그래서 요리를 더하려면 표에 한 줄만 적으면 된다.
 요리마다 흔히 아는 모습으로 담는 법은 looks.py에, 레시피의 조리 순서는 steps.py에 있고, 거기 없는 요리는 재료로 만든다.
 영수증 뒷면의 레시피는 recipe.py가 만들고, 거기 넣을 조리 장면은 data/shots.txt에 있다.
-더 다듬고 싶은 요리는 cards/에 카드를 쓴다. 카드에 적은 손님 말, 장면, 모양, 이름, 한마디가 먼저다.
+손님이 먹으며 하는 생각과 주인장이 내주는 말은 data/said.txt에 요리마다 한 줄씩 있다.
+더 다듬고 싶은 요리는 cards/에 카드를 쓴다. 카드에 적은 손님 말, 장면, 모양, 이름이 먼저다.
 """
 
 from __future__ import annotations
@@ -129,11 +130,9 @@ BREADY = rf"{BREAD}(?=이?[을를은는이가도만과와랑,류\s])"      # "�
 NO_BREAD = re.compile(rf"{BREADY}\S?\s(?:(?:오늘은?|이제|좀|다|꼭)\s)?(?:빼\s?(?:[주줘]|고\s)|말고(?!는)|패스|그만(?!\s?먹으[라래]))(?!.*(?:면|국수|우동|빵|파스타|피자|수제비))")          # "오늘은 라면 패스할게요". "빵 말고 면 주세요"는 밀가루를 빼 달라는 말이 아니다
 
 
-# 먹기 전에 눈에 보이는 것. 맛 설명에서 먼저 걸리는 말로 앞을 짓고, 김이 안 나는 요리는 그릇마다 다른 말로 끝낸다
+# data/said.txt에 말을 적지 않은 새 요리는 맛 설명에서 먼저 걸리는 말로 먹기 전 생각을 짓는다
 SEEN = [("뜨겁", "뜨거워"), ("뜨거", "뜨거워"), ("따뜻", "따뜻해"), ("차갑", "시원해"), ("바삭", "바삭해"), ("폭신", "폭신해"), ("촉촉", "촉촉해"), ("말랑", "말랑해"),
         ("쫀득", "쫀득해"), ("쫄깃", "쫄깃해"), ("부드럽", "부드러워"), ("맵", "매워"), ("매콤", "매콤해"), ("든든", "든든해"), ("달", "달콤해")]
-SPOTTED = {"glass": "잔에 물방울이 맺혔다", "ice": "얼음이 소복하다", "leaf": "잎이 파릇하다", "roll": "한 입에 쏙 들어가겠다", "bread": "속이 꽉 찼다", "cookie": "아직 온기가 있다",
-           "ball": "동글동글하다", "cake": "한 조각이 큼직하다", "tart": "색이 곱다", "cup": "숟가락이 폭 들어가겠다"}
 
 
 @dataclass
@@ -152,21 +151,25 @@ class Dish:
     days: list[str] = field(default_factory=list)
     scenes: list[str] = field(default_factory=list)
     look: dict = field(default_factory=dict)
-    title: str = ""                                          # 카드에 적은 이름과 한마디. AI가 없을 때 쓴다
-    lines: list[str] = field(default_factory=list)
+    title: str = ""                                          # 카드에 적은 이름. AI가 없을 때 쓴다
+    sight: str = ""                                          # 먹기 전 생각, 첫술 생각, 주인장이 내주는 말
+    bite: str = ""
+    line: str = "천천히 드세요."
     recipe: dict = field(default_factory=dict)               # 영수증 뒷면. 식약처 이름, 재료, 조리 순서와 순서마다 넣을 장면
 
     def public(self) -> dict:
         return {"id": self.id, "name": self.name, "kind": self.kind, "scenes": self.scenes, "look": self.look,
-                "path": self.path, "taste": self.taste.split(".")[0], "bite": self.taste.replace(". ", ".. ") + "..",
-                "sight": self.sight}
+                "path": self.path, "taste": self.taste.split(".")[0], "bite": self.bite, "sight": self.sight}
 
     @property
-    def sight(self) -> str:
-        """첫술을 뜨기 전에 손님이 하는 생각. '따뜻해 보이는 호박죽이다.. 김이 난다..'"""
+    def hot(self) -> bool:
+        """김이 오르는가. 푸딩처럼 불을 써도 식혀서 내는 요리가 있다."""
+        return bool(self.fire) and "차갑" not in self.taste
+
+    def imagine(self) -> tuple[str, str]:
+        """적어 둔 말이 없는 요리의 먹기 전 생각과 첫술 생각. '따뜻해 보이는 호박죽이다.. 김이 난다..'"""
         looks = next((seen for word, seen in SEEN if word in self.taste), "맛있어")
-        rest = "김이 난다" if self.fire else SPOTTED.get(self.kind, "보기만 해도 산뜻하다" if "차갑" in self.taste else "양이 넉넉하다")
-        return f"{looks} 보이는 {josa(self.name, '이다/다')}.. {rest}.."
+        return f"{looks} 보이는 {josa(self.name, '이다/다')}.." + (" 김이 난다.." if self.hot else ""), self.taste.replace(". ", ".. ") + ".."
 
     @property
     def path(self) -> list[str]:
@@ -616,13 +619,27 @@ def load_days(numbers: dict[str, int], path: Path = DATA / "days.txt") -> dict[i
     return days
 
 
+def load_said(path: Path = DATA / "said.txt") -> dict[str, list[str]]:
+    """요리 이름 -> [먹기 전 생각, 첫술 생각, 주인장이 내주는 말]"""
+    said: dict[str, list[str]] = {}
+    for number, raw in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        name, *words = (cell.strip() for cell in line.split("|"))
+        if name in said or len(words) != 3 or not all(words):
+            raise ValueError(f"{path.name} {number}번째 줄: '요리 이름 | 먹기 전 생각 | 첫술 생각 | 주인장의 말'로 적는다. 요리는 한 번만 적는다")
+        said[name] = words
+    return said
+
+
 def load_cards(folder: Path = ROOT / "cards") -> dict[int, dict]:
     return {int(p.stem): json.loads(p.read_text(encoding="utf-8")) for p in sorted(folder.glob("*.json"))}
 
 
 def load_menu(table: Path = DATA / "menu.txt", recipes: Path = DATA / "recipes.json") -> dict[int, Dish]:
     source = {item["rcp_seq"]: item for item in json.loads(recipes.read_text(encoding="utf-8"))}
-    cards, shots = load_cards(), load_shots()
+    cards, shots, said = load_cards(), load_shots(), load_said()
     menu: dict[int, Dish] = {}
     for number, raw in enumerate(table.read_text(encoding="utf-8").splitlines(), 1):
         line = raw.strip()
@@ -651,15 +668,17 @@ def load_menu(table: Path = DATA / "menu.txt", recipes: Path = DATA / "recipes.j
             first, middle, last = card["scenes"]
             dish.scenes = [first, *([middle] if len(acts) == 3 else dish.scenes[1:-1]), last]
         dish.look = {k: v for k, v in dish.look.items() if k not in ("add", "pot", "pan")} | {                 # 셋은 조리 순서를 정할 때만 쓴다
-            "cut": (cut * 2)[:2], "hot": bool(dish.fire), "acts": [{k: v for k, v in a.items() if k != "say"} for a in acts]}
+            "cut": (cut * 2)[:2], "hot": dish.hot, "acts": [{k: v for k, v in a.items() if k != "say"} for a in acts]}
         if card:
-            dish.days, dish.title, dish.lines = list(card.get("days", [])), card.get("title", ""), list(card.get("keeper", []))
+            dish.days, dish.title = list(card.get("days", [])), card.get("title", "")
+        dish.sight, dish.bite, dish.line = said.pop(name, None) or (*dish.imagine(), dish.line)
         picked = shots.pop(name, {})
         dish.recipe = {"name": name, "source": doc["dish_name"], "goods": goods(doc["ingredients"]),
                        "steps": [{"text": text, "shots": picked.get(n, [])} for n, text in enumerate(doc["steps"], 1)]}
         menu[dish.id] = dish
-    if shots:
-        raise ValueError(f"shots.txt: 요리표에 없는 이름이다 {', '.join(shots)}")
+    for file, left in (("shots.txt", shots), ("said.txt", said)):
+        if left:
+            raise ValueError(f"{file}: 요리표에 없는 이름이다 {', '.join(left)}")
     numbers = {dish.name: dish.id for dish in menu.values()}
     for path in (DATA / "days.txt", DATA / "days_public.txt"):
         for number, lines in load_days(numbers, path).items():

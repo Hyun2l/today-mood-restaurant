@@ -728,17 +728,18 @@ $('#receipt form').onsubmit=async e=>{e.preventDefault();const b=$('#keep');if(b
 function press(c,t,f){const b=el('button',c,t);b.type='button';b.onclick=f;return b}
 const PAPERS=['#fdf1cf','#f6d5bf','#fbe3a0'], match=()=>evening.kept&&evening.open&&evening.wall||null; // match: the note of a guest who had a day like this
 function mark(){const n=!!match()&&!evening.seen,b=$('#pin-up');b.classList.toggle('new',n);b.setAttribute('aria-label',n?'게시판, 비슷한 하루를 보낸 손님의 쪽지가 있습니다':'게시판')}
-async function notes(){try{const all=(await (await fetch('/api/board')).json()).notes;pinned.forEach((n,i)=>n.visible=i<all.length);return all}catch{return null}}
+async function notes(){try{const got=await api('board',{});pinned.forEach((n,i)=>n.visible=i<got.notes.length);return got}catch{return null}}
 function scrap(n,like,i){const m=el('article',like?'scrap like':'scrap'),d=n.dish&&Object.values(DISH).find(x=>x.name===n.dish);m.style.setProperty('--d',Math.min(i,8)*.07+'s');if(!like)m.style.setProperty('--c',PAPERS[i%3]);
   if(like)m.append(el('small','','비슷한 하루를 보낸 손님'));m.append(el('p','',n.text));if(d){const f=el('div');f.append(foodArt(d.id,''),el('span','',d.name));m.append(f)}return m}
 const shut=()=>{go('title');$('#pin-up').focus({preventScroll:true})};
 function frame(...inside){const c=el('div','cork'),h=el('header'),x=press('link','닫기',shut);h.append(el('h2','','손님들이 남긴 쪽지'),x);c.append(h,...inside);$('#board').replaceChildren(c);layer('board');x.focus({preventScroll:true})}
-async function board(){const all=await notes(); if(phase!=='board')return;
+async function board(){const got=await notes(), all=got&&got.notes; if(phase!=='board')return;
   const like=match(), rest=(all||[]).filter(n=>!like||n.text!==like.text), box=el('div','notes'), f=el('footer'), N=innerWidth>760?3:2, cols=el('div','cols'), C=[...Array(N)].map(()=>el('div')), H=C.map(()=>0);
-  if(like)evening.seen=true; box.tabIndex=0; cols.style.setProperty('--n',N); cols.append(...C); if(like){if(N>2){C[0].append(scrap(like,true,0));H[0]=330}else box.append(scrap(like,true,0))}
+  if(like&&!evening.seen){evening.seen=true;api('seen',{visit:evening.visit}).catch(()=>{})} box.tabIndex=0; cols.style.setProperty('--n',N); cols.append(...C); if(like){if(N>2){C[0].append(scrap(like,true,0));H[0]=330}else box.append(scrap(like,true,0))}
   rest.forEach((n,i)=>{const k=H.indexOf(Math.min(...H));C[k].append(scrap(n,false,i+(like?1:0)));H[k]+=110+30*Math.ceil(n.text.length/(N>2?14:9))}); // each note goes under the shortest column
   if(like||rest.length)box.append(cols);else box.append(el('p','',all?'아직 붙은 쪽지가 없습니다.':'쪽지를 불러오지 못했습니다. 잠시 뒤에 다시 열어 주세요.'));
-  if(evening.done||!evening.kept)f.append(el('span','',evening.done||'한 끼를 드시고 영수증을 간직하면 한 장 남길 수 있습니다.'));else if(evening.open)f.append(press('big','한 장 남기기',pen));
+  const done=evening.done||got&&got.left&&'오늘은 이미 한 장 남기셨습니다. 쪽지는 하루에 한 장입니다.';
+  if(done||!evening.kept)f.append(el('span','',done||'한 끼를 드시고 영수증을 간직하면 한 장 남길 수 있습니다.'));else if(evening.open)f.append(press('big','한 장 남기기',pen));
   frame(box,f)}
 function pen(){const w=el('div','pen'),m=el('div','scrap'),t=el('textarea'),l=el('label','','벽에 붙일 쪽지'),f=el('footer'),mine=evening,note=el('small','','쪽지와 오늘 요리가 이름 없이 다른 손님에게 보입니다. 가게에서 먼저 읽고 붙입니다. 오늘 하신 말은 보여 주지 않고, 비슷한 하루를 찾는 데만 씁니다.');
   t.maxLength=60;t.id='sticky';l.htmlFor='sticky';t.placeholder='비슷한 하루를 보낼 손님에게';note.setAttribute('role','status');m.append(l,t,note);m.style.animation='none';w.append(m);
