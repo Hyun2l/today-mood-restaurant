@@ -1,6 +1,7 @@
-"""벽의 쪽지. 손님이 이름 없이 남긴 한 줄을 벡터DB에 두고, 비슷한 하루를 보낸 다른 손님에게 보여 준다.
+"""벽의 쪽지. 손님이 이름 없이 남긴 한 줄을 벡터DB에 두고, 벽의 게시판에서 다른 손님에게 보여 준다.
+비슷한 하루를 보낸 손님에게는 맞는 쪽지를 골라 맨 앞에 둔다.
 
-기억(memory.py)은 본인에게만, 쪽지는 남에게 보인다. 그래서 따로 받고, 사람이 읽고 붙인 것(up)만 찾는다.
+기억(memory.py)은 본인에게만, 쪽지는 남에게 보인다. 그래서 따로 받고, 사람이 읽고 붙인 것(up)만 보여 주고 찾는다.
 쪽지마다 두세 줄을 넣는다. 쪽지 글과, 남긴 손님이 그날 한 말의 벡터다. "오늘은 일찍 자요"만으로는 어떤 날이었는지 모르기 때문이다.
 그날 한 말은 벡터로만 두고 글자는 적지 않는다.
 """
@@ -39,7 +40,7 @@ class Notes:
         store.ensure(NAME, FIELDS)
         self._last_id = 0
         self._lock = RLock()
-        self._shown: dict[str, set[int]] = {}       # 같은 쪽지를 같은 손님에게 두 번 보이지 않는다. 서버를 끄면 잊는다
+        self._shown: dict[str, set[int]] = {}       # 같은 쪽지를 같은 손님에게 두 번 골라 주지 않는다. 서버를 끄면 잊는다
 
     def _add(self, state: str, guest: str, receipt: int, day: date, text: str, told: list[str], data: dict) -> None:
         texts = list(dict.fromkeys([text, *(t.strip() for t in told if t.strip())]))
