@@ -23,6 +23,18 @@ if [ ! -f .venv/ready ]; then
   touch .venv/ready
 fi
 
-(until curl -s -o /dev/null "$URL"; do sleep 1; done; open "$URL") &
-echo "창을 닫으면 식당도 닫힙니다."
-.venv/bin/python cafe/server.py --port "$PORT" || stop "문을 열지 못했습니다."
+read -r -p "팀에게도 열까요? 열려면 y, 혼자 쓰려면 그냥 엔터: " TEAM
+SHARE=()
+case "$TEAM" in
+  y|Y|ㅛ)
+    if ! command -v cloudflared >/dev/null; then
+      command -v brew >/dev/null || stop "cloudflared가 필요합니다. https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/downloads/ 에서 받아 주세요."
+      echo "링크를 만드는 cloudflared를 받습니다."
+      brew install -q cloudflared || stop "cloudflared를 받지 못했습니다."
+    fi
+    SHARE=(--share)
+    echo "잠시 뒤 팀에게 보낼 링크가 나옵니다. 여는 사람도 그 링크로 들어갑니다." ;;
+  *) (until curl -s -o /dev/null "$URL"; do sleep 1; done; open "$URL") & ;;
+esac
+echo "창을 닫으면 식당도 닫힙니다. 코드나 데이터를 저장하면 저절로 다시 켜집니다."
+.venv/bin/python cafe/server.py --port "$PORT" --watch ${SHARE[@]+"${SHARE[@]}"} || stop "문을 열지 못했습니다."
