@@ -74,7 +74,7 @@ flowchart LR
 코드를 몰라도 됩니다. 메모장으로 고치고 서버를 다시 켜면 벡터DB까지 새로 만들어집니다.
 
 - **요리:** `cafe/data/menu.txt`에 한 줄을 더합니다. 재료, 알레르기, 써는 장면, 완성 그림은 식약처 레시피의 재료 글자에서 저절로 나옵니다.
-- **손님 말:** `cafe/data/days.txt`의 `[요리 이름]` 아래에 한 줄씩 더합니다.
+- **손님 말:** `cafe/data/days.txt`의 `[요리 이름]` 아래에 한 줄씩 더합니다. 공개 자료에서 가져온 말은 `cafe/data/days_public.txt`에 나온 곳과 함께 적습니다.
 - **더 다듬고 싶은 요리:** `cafe/cards/<식약처 번호>.json`에 카드를 씁니다. 카드에 적은 장면, 모양, 이름, 한마디가 먼저 쓰입니다.
 
 ## 파일
@@ -103,4 +103,5 @@ flowchart LR
 - 컨셉, 손님이 겪는 흐름, 곰 주인장과 3D 도트 화면: 장연재 (`design/mockup-v5`)
 - 요리 서른한 가지와 손님 말 362문장, 요리 카드, 알레르기 표, 위기 말 차단, 시험 문장: 김현호 (PR #1)
 - 레시피: 식품의약품안전처 조리식품의 레시피 DB (이용허락범위 제한 없음)
+- 공개 자료의 손님 말 370문장: [songys/Chatbot_data](https://github.com/songys/Chatbot_data)(MIT) 289문장, [Tatoeba](https://tatoeba.org)(CC BY 2.0 FR) 81문장
 - 임베딩: [dragonkue/BGE-m3-ko](https://huggingface.co/dragonkue/BGE-m3-ko), 벡터DB: [Milvus Lite](https://github.com/milvus-io/milvus-lite), 화면: [three.js](https://threejs.org)(MIT), 글꼴: [갈무리](https://github.com/quiple/galmuri)(OFL). 인터넷이 없어도 화면이 뜨도록 뒤의 둘은 `cafe/static/vendor/`에 넣어 두었습니다
