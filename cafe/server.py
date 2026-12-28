@@ -3,13 +3,18 @@
     python cafe/server.py       http://127.0.0.1:8765
                                 http://127.0.0.1:8765/?guest=demo   2주 동안 드나든 단골로 들어가기(발표용)
                                 http://127.0.0.1:8765/notes          손님들이 남긴 쪽지를 읽고 벽에 붙이는 곳(가게용)
+    python cafe/server.py --share   팀이 함께 들어올 링크도 만든다 (share.py)
+    python cafe/server.py --watch   코드나 데이터를 저장하면 저절로 다시 켠다 (watch.py)
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
+import signal
+import sys
 import time
 from datetime import datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -19,6 +24,8 @@ from urllib.parse import parse_qs, urlsplit
 
 import config
 import demo
+import share
+import watch
 from dishes import load_menu
 from embed import Embedder
 from keeper import Keeper, Visit
@@ -150,14 +157,14 @@ class Restaurant:
         return {"wait": self.notes.all("wait"), "up": self.notes.all("up"), "left": left}
 
 
-def make_handler(place: Restaurant):
+def make_handler(place: Restaurant, key: str = ""):
     actions = {"/api/enter": place.enter, "/api/order": place.order, "/api/remark": place.remark, "/api/keep": place.keep,
                "/api/progress": place.progress, "/api/forget": place.forget, "/api/wall": place.wall, "/api/seen": place.seen, "/api/board": place.board, "/api/leave": place.leave, "/api/notes": place.notes_desk}
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, fmt: str, *args) -> None:
             if "/api/progress" not in self.path:
-                print(f"{datetime.now():%H:%M:%S} {fmt % args}", flush=True)
+                print(f"{datetime.now():%H:%M:%S} {re.sub(r'key=[^& ]+', 'key=...', fmt % args)}", flush=True)
 
         def send(self, status: int, body: bytes, kind: str, cache: str = "no-store") -> None:
             self.send_response(status)
@@ -176,7 +183,28 @@ def make_handler(place: Restaurant):
                 raise ValueError("손님 이름은 영문, 숫자, - 와 _ 만 쓴다")
             return raw
 
+        def let_in(self) -> bool:
+            """팀에게 열어 두었을 때는 열쇠가 든 링크로 들어온 브라우저만 받는다."""
+            if not key and not self.headers.get("Cf-Ray"):          # 열쇠 없이 켠 식당은 바깥 주소로 온 손님을 받지 않는다
+                return True
+            if key and share.has_cookie(self.headers.get("Cookie") or "", key):
+                return True
+            opened = share.unlock(self.path, key) if key and self.command == "GET" else None
+            if opened:
+                self.send_response(302)
+                self.send_header("Location", opened[0])
+                self.send_header("Set-Cookie", opened[1])
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+            else:
+                self.close_connection = True
+                self.send(403, share.CLOSED.encode(), "text/html; charset=utf-8")
+            return False
+
         def do_GET(self) -> None:
+            if not self.let_in():
+                return
             url = urlsplit(self.path)
             try:
                 if url.path in ("/", "/index.html"):
@@ -201,6 +229,8 @@ def make_handler(place: Restaurant):
                 self.reply({"error": str(error)}, 400)
 
         def do_POST(self) -> None:
+            if not self.let_in():
+                return
             action = actions.get(urlsplit(self.path).path)
             if action is None:
                 self.reply({"error": "없는 경로"}, 404)
@@ -224,20 +254,56 @@ def make_handler(place: Restaurant):
     return Handler
 
 
+def keep_open(port: int, shared: bool) -> None:
+    """저장할 때마다 식당을 다시 켠다. 바깥 링크는 처음 한 번만 만든다."""
+    key, tunnel = share.new_key() if shared else "", None
+
+    def opened() -> bool:
+        nonlocal tunnel
+        if not shared:
+            return True
+        if not share.locked(port):
+            return False
+        if tunnel is None:
+            tunnel = share.open_door(port, key)
+        elif tunnel.words:
+            print(f"다시 열었습니다. 링크는 그대로입니다.\n{tunnel.words}", flush=True)
+        return True
+
+    try:
+        watch.run([sys.executable, __file__, "--port", str(port), "--inside"], {**os.environ, share.KEY_ENV: key}, opened)
+    finally:
+        if tunnel:
+            tunnel.terminate()
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="오늘의 기분 식당")
     parser.add_argument("--port", type=int, default=PORT)
+    parser.add_argument("--share", action="store_true", help="팀이 함께 들어올 링크를 만든다")
+    parser.add_argument("--watch", action="store_true", help="코드나 데이터를 저장하면 저절로 다시 켠다")
+    parser.add_argument("--inside", action="store_true", help=argparse.SUPPRESS)        # watch가 켠 식당. 이 말을 모르는 옛 브랜치는 켜지지 않아, 열쇠 없이 바깥에 열리지 않는다
     options = parser.parse_args()
+    if options.watch:
+        keep_open(options.port, options.share)
+        return
+    if options.inside:
+        signal.signal(signal.SIGTERM, signal.default_int_handler)       # watch가 끄라고 하면 벡터DB를 닫고 끝낸다
     settings = config.load()
     print("재료를 꺼내는 중입니다. 처음 한 번은 모델을 받느라 몇 분 걸립니다.", flush=True)
     place = Restaurant(settings)
     print(f"요리 {len(place.menu)}개, 주인장 AI: {settings.model if settings.has_llm else '없음 (.env에 키를 적거나 LM Studio에 모델을 올리면 켜집니다)'}", flush=True)
     print(f"문을 열었습니다. http://{HOST}:{options.port}/  (발표용 단골: http://{HOST}:{options.port}/?guest={demo.GUEST})", flush=True)
+    key, tunnel = os.environ.get(share.KEY_ENV, "") if options.inside else share.new_key() if options.share else "", None
     try:
-        ThreadingHTTPServer((HOST, options.port), make_handler(place)).serve_forever()
+        door = ThreadingHTTPServer((HOST, options.port), make_handler(place, key))
+        tunnel = share.open_door(options.port, key) if options.share else None
+        door.serve_forever()
     except KeyboardInterrupt:
         print("문을 닫습니다.")
     finally:
+        if tunnel:
+            tunnel.terminate()
         place.store.close()
 
 

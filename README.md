@@ -31,6 +31,29 @@ python cafe/server.py
 
 `.env`와 손님 기록(`cafe/data/store/`)은 저장소에 올라가지 않습니다.
 
+## 팀이 함께 쓰기
+
+한 사람이 자기 맥에서 식당을 열면, 링크를 받은 사람은 설치 없이 들어와 같은 게시판을 보고 기록을 남깁니다.
+
+맥에서는 `식당 열기.command`를 두 번 누르고, "팀에게도 열까요?"에 `y`를 적습니다. 링크를 만드는 `cloudflared`가 없으면 Homebrew로 받습니다. 다른 컴퓨터에서는 `cloudflared`를 받고 아래를 실행합니다.
+
+```bash
+python cafe/server.py --watch --share
+```
+
+- 화면에 나온 링크를 팀에게 보냅니다. 링크에 열쇠가 들어 있으니 팀 밖에 올리지 않습니다.
+- 새로 켤 때마다 링크가 바뀝니다. 창을 닫거나 맥이 꺼지면 링크도 닫힙니다.
+- 누구 컴퓨터에서든 열 수 있지만, 기록은 연 사람의 컴퓨터(`cafe/data/store/`)에 따로 쌓입니다. 그래서 한 번에 한 사람만 엽니다. 같은 브라우저로 새 링크에 들어오면 새 손님이 되므로, 이어 쓰려면 링크 뒤에 `&guest=정한이름`을 붙입니다.
+- 손님이 적은 말은 주인장 AI(Gemini 등)로 나갑니다. 이름이나 민감한 일은 적지 않습니다.
+
+## 고치고 바로 보기
+
+`식당 열기.command`나 `python cafe/server.py --watch`로 켜면 됩니다. 팀에게 열어 두었을 때도 링크는 그대로입니다.
+
+- **화면(`cafe/static/`):** 저장하고 새로고침합니다.
+- **코드, 요리표, 손님 말, 대사, `.env`:** 저장하면 서버가 저절로 다시 켜집니다. 그때 식사 중이던 손님은 처음부터 다시 합니다.
+- **다른 사람의 브랜치:** 켜 둔 채 브랜치를 바꾸면 그 버전으로 다시 켜집니다. `--watch`가 없던 옛 브랜치는 켜지지 않으니 main을 합친 뒤에 봅니다.
+
 ## 발표할 때
 
 - http://127.0.0.1:8765/?guest=demo 로 들어가면 2주 동안 여덟 번 다녀간 단골이 됩니다. 꾸며 낸 기록이며, 그날 날짜에 맞춰 저절로 만들어집니다.
@@ -94,6 +117,8 @@ flowchart LR
 | `cafe/recipe.py`, `cafe/data/shots.txt` | 영수증 뒷면의 레시피. 재료 글을 나누고, 조리 순서마다 넣을 조리 장면을 고릅니다 |
 | `cafe/llm.py`, `cafe/embed.py`, `cafe/store.py` | 언어 모델, 임베딩, Milvus Lite |
 | `cafe/server.py`, `cafe/static/index.html` | 서버와 화면 |
+| `cafe/share.py` | 팀이 함께 들어올 링크 만들기 |
+| `cafe/watch.py` | 저장하면 서버 다시 켜기 |
 | `cafe/static/cooking.js` | 조리 동작 아홉 가지 |
 | `design/blender/` | 화면에 나오는 3D 모형의 블렌더 원본과 만드는 코드. 음식은 `food/build.sh`로 다시 만듭니다 |
 | `cafe/evaluate.py`, `cafe/data/test_sentences.json` | 추론 전과 뒤를 같은 문장으로 견주기 |

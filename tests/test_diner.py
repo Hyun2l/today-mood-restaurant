@@ -1,5 +1,7 @@
+import http.client
 import json
 import re
+import sys
 import threading
 import time
 import urllib.error
@@ -16,8 +18,10 @@ import llm as llm_module
 import looks
 import safety
 import steps
+import share
 import store as store_module
 import think as think_module
+import watch
 from check import mixed, heard_problem, politely, problem, tidy
 from dishes import allergens_said, load_menu, never_eats
 from embed import Embedder
@@ -1822,3 +1826,76 @@ def test_public_lines_say_where_they_came_from():
         assert not any("|" in line or "Tatoeba" in line or safety.is_crisis(line) for line in said)
     for line in text.splitlines():
         assert " | " not in line or line.startswith("#") or re.search(r" \| Tatoeba \d+ \(.+\)$", line)
+
+
+# ---------- 팀에게 열기 ----------
+def test_shared_door_opens_only_with_the_key(make):
+    server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(make(), "team-key"))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+
+    def ask(path, method="GET", body=None, **headers):
+        line = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=10)
+        line.request(method, path, body, headers)
+        answer = line.getresponse()
+        return answer.status, dict(answer.getheaders()), answer.read().decode(errors="replace")
+
+    order = {"method": "POST", "body": '{"guest":"desk"}', "Content-Type": "application/json"}
+    for path in ("/", "/notes", "/api/meta", "/api/receipts?guest=demo", "/models/bear.glb", "/?key=wrong", "/?key=", "/?key=%ED%95%9C"):
+        status, _, page = ask(path)
+        assert status == 403 and "링크로 들어와" in page, path
+    assert ask("/", Cookie="door=wrong")[0] == ask("/", Cookie="door=")[0] == ask("/api/notes", **order)[0] == ask("/api/notes?key=team-key", **order)[0] == 403
+    status, headers, _ = ask("/?guest=mina&key=team-key")
+    assert status == 302 and headers["Location"] == "/?guest=mina" and "HttpOnly" in headers["Set-Cookie"]          # 주소창에 열쇠가 남지 않는다
+    assert [ask(path + "?key=team-key")[1]["Location"] for path in ("//evil.example/", "/\\evil.example")] == ["/evil.example/", "/evil.example"]          # 바깥 주소로 보내지 않는다
+    cookie = headers["Set-Cookie"].split(";")[0]
+    assert ask("/", Cookie=cookie)[0] == ask("/api/meta", Cookie=cookie)[0] == ask("/api/notes", Cookie=cookie, **order)[0] == 200
+    server.shutdown()
+
+
+def test_open_diner_refuses_guests_from_the_outside_address(make):
+    server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(make()))         # 열쇠 없이 켠 식당
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    for path, headers, status in (("/", {}, 200), ("/", {"Cf-Ray": "1"}, 403), ("/?key=", {"Cf-Ray": "1"}, 403)):
+        line = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=10)
+        line.request("GET", path, headers=headers)
+        assert line.getresponse().status == status
+    assert not share.locked(server.server_port)          # 잠기지 않은 식당에는 바깥 주소를 붙이지 않는다
+    server.shutdown()
+
+
+def test_watch_restarts_after_a_save_and_waits_after_a_crash(tmp_path):
+    (tmp_path / "cafe").mkdir()
+    code, log = tmp_path / "cafe" / "diner.py", tmp_path / "log"
+    line = "open({!r}, 'a').write('{}\\n')\n"
+    stay = "import time\ntime.sleep(60)\n"
+    code.write_text(line.format(str(log), "one") + stay)
+
+    class Done(Exception):
+        pass
+
+    def until(word):
+        end = time.time() + 15
+        while time.time() < end and word not in (log.read_text() if log.exists() else ""):
+            time.sleep(0.05)
+        assert word in log.read_text()
+
+    def edits():
+        until("one")
+        code.write_text(line.format(str(log), "crash") + "raise SystemExit(1)\n")
+        until("crash")
+        time.sleep(1.2)
+        assert log.read_text().split() == ["one", "crash"]          # 꺼진 채로 되풀이해서 켜지 않는다
+        code.write_text(line.format(str(log), "two") + stay)
+
+    editor = threading.Thread(target=edits)
+    editor.start()
+
+    def opened():
+        if "two" in (log.read_text() if log.exists() else ""):
+            raise Done
+        return False
+
+    with pytest.raises(Done):
+        watch.run([sys.executable, str(code)], {}, opened, tmp_path)
+    editor.join()
+    assert log.read_text().split() == ["one", "crash", "two"]
