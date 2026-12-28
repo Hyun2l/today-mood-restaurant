@@ -569,7 +569,7 @@ def test_long_nonsense_is_read_quickly():
 def test_words():
     assert josa("당근", "을/를") == "당근을" and josa("두부", "을/를") == "두부를" and josa("무", "과/와") == "무와"
     today = date(2026, 12, 22)
-    assert [ago(today - timedelta(days=n), today) for n in (1, 2, 5, 9, 15, 40)] == ["어제", "그저께", "5일 전", "지난주", "2주 전", "지난달"]
+    assert [ago(today - timedelta(days=n), today) for n in (1, 2, 5, 8, 9, 15, 40)] == ["어제", "그저께", "5일 전", "지난주", "9일 전", "2주 전", "지난달"]          # 화요일에 아흐레 전은 지지난주 일요일이다
 
 
 def test_pick_json_survives_chatter():
@@ -692,7 +692,7 @@ def test_memory_finds_similar_day_and_keeps_guests_apart(make):
     place = make()
     demo.seed(place.memory, place.menu, NOW.date())
     hits = place.memory.recall("demo", ["우산을 잃어버리고 비를 맞은 날"], NOW.date())
-    assert hits[0]["event"] == "우산을 잃어버리고 비를 맞은 날" and hits[0]["ago"] == "지난주"
+    assert hits[0]["event"] == "우산을 잃어버리고 비를 맞은 날" and hits[0]["ago"] == "12일 전"
     assert place.memory.recall("other", ["우산을 잃어버리고 비를 맞은 날"], NOW.date()) == []
 
 
@@ -924,7 +924,7 @@ def test_whole_evening(make):
 
     def remark(user):
         number = json.loads(user)["지난날"][0]["번호"]
-        return {"drafts": [{"line": "…뜨겁습니다. 천천히 드세요.", "memory": ""}, {"line": "…힘내세요.", "memory": ""}, {"line": "…지난주에도 우산이 없으셨지요.", "memory": number}], "best": 3, "why": "알아봐 준다", "mood": "지친 날"}
+        return {"drafts": [{"line": "…뜨겁습니다. 천천히 드세요.", "memory": ""}, {"line": "…힘내세요.", "memory": ""}, {"line": "…12일 전에도 우산이 없으셨지요.", "memory": number}], "best": 3, "why": "알아봐 준다", "mood": "지친 날"}
 
     place = make(greet=[{"line": "…면접이 오늘이라 하셨지요. 앉으세요."}], listen=[thought()], choose=[choose], remark=[remark])
     demo.seed(place.memory, place.menu, NOW.date())
@@ -937,7 +937,7 @@ def test_whole_evening(make):
     assert menu["kind"] == "menu" and menu["pick"] == 2991 and len(menu["dishes"]) == 3
     assert [s["name"] for s in menu["trace"]] == ["속뜻 풀기", "지난날 떠올리기", "요리 찾기", "주인장이 정하기"]
     said = place.keeper.remark(visit, 2991, NOW)
-    assert said["line"].startswith("…지난주에도 우산이 없으셨지요. ") and said["title"] == "또 비 맞은 날의 닭곰탕" and said["memory"]["ago"] == "지난주"
+    assert said["line"].startswith("…12일 전에도 우산이 없으셨지요. ") and said["title"] == "또 비 맞은 날의 닭곰탕" and said["memory"]["ago"] == "12일 전"
     kept = place.keeper.keep(visit, "양말은 괜찮았다", NOW)
     assert kept["id"] and place.memory.visits("demo")[0]["diary"] == "양말은 괜찮았다"
     seen = len(place.memory.visits("demo"))
@@ -1110,7 +1110,7 @@ def test_everything_works_without_ai(make):
     assert "면접" in place.keeper.greet(visit, NOW)["line"]
     menu = place.keeper.order(visit, "우산을 잃어버리고 비를 맞았다", NOW)
     assert menu["kind"] == "menu" and len(menu["dishes"]) == 3
-    assert "지난주" in place.keeper.remark(visit, menu["pick"], NOW)["line"]
+    assert "12일 전" in place.keeper.remark(visit, menu["pick"], NOW)["line"]
     assert place.keeper.keep(visit, "", NOW)["id"]
     assert place.keeper.order(Visit("a"), "환율 얼마야", NOW)["kind"] == "decline"
 
@@ -1770,7 +1770,7 @@ def test_the_same_dish_comes_again(make):
     for answers in ({}, {"listen": [{**request}]}, {"listen": [{**request}], "choose": [other]}):
         place = make(**answers)
         regular(place, (9, "비 맞았다", "비 맞은 날", 2991), (1, "내일 면접이라 떨린다", "면접을 앞둔 날", 1055))
-        for said, dish, line in (("저번에 먹은 거 또 줘", 1055, f"…어제 드신 {place.menu[1055].name}입니다."), ("지난주에 먹은 거 또 줘", 2991, f"…지난주에 드신 {place.menu[2991].name}입니다.")):
+        for said, dish, line in (("저번에 먹은 거 또 줘", 1055, f"…어제 드신 {place.menu[1055].name}입니다."), ("지난주에 먹은 거 또 줘", 2991, f"…9일 전에 드신 {place.menu[2991].name}입니다.")):          # 손님은 아흐레 전도 지난주라고 부른다
             visit = Visit("a")
             menu = place.keeper.order(visit, said, NOW)
             assert menu["kind"] == "menu" and menu["pick"] == dish and len({d["id"] for d in menu["dishes"]}) == 3 and menu["memory"]["dish"] == place.menu[dish].name
@@ -1811,7 +1811,7 @@ def test_the_day_of_the_old_dish_is_not_today(make):
         visit = Visit("a")
         assert place.keeper.order(visit, said, NOW)["kind"] == "menu"
         line = place.keeper.remark(visit, 2991, NOW)
-        assert line["title"].startswith(title or place.menu[2991].title or place.menu[2991].name) and line["line"].endswith(f"지난주에 드신 {place.menu[2991].name}입니다.")
+        assert line["title"].startswith(title or place.menu[2991].title or place.menu[2991].name) and line["line"].endswith(f"9일 전에 드신 {place.menu[2991].name}입니다.")
         place.keeper.keep(visit, "", NOW)
         tomorrow = [m for m in place.memory.recall("a", ["비 맞은 날"], NOW.date() + timedelta(days=1)) if m["ago"] == "어제"]
         assert place.memory.visits("a")[0]["event"].endswith(kept) and place.memory.visits("a")[0]["said"] == said and (title or not tomorrow)
@@ -2116,3 +2116,49 @@ def test_day_kept_ahead_of_time_is_not_brought_up_yet(make):
 
 def test_last_month_is_another_month():
     assert [ago(date(2026, 12, 1), date(2026, 12, 29)), ago(date(2026, 11, 20), date(2026, 12, 29))] == ["4주 전", "지난달"]
+
+
+def test_meal_is_kept_even_if_the_remark_was_lost(make):
+    """한마디를 묻는 말이 오다가 끊겨도 영수증은 간직한다. 내놓지 않은 요리는 받지 않는다."""
+    place = make()
+    visit = place.enter("g", {})["visit"]
+    pick = place.order("g", {"visit": visit, "text": "비 맞았다"})["pick"]
+    with pytest.raises(LookupError):
+        place.keep("g", {"visit": visit, "dish": 999999})
+    assert place.keep("g", {"visit": visit, "dish": pick, "diary": "좋았다"})["id"]
+    (kept,) = place.receipts("g")["receipts"]
+    assert kept["dish"]["id"] == pick and kept["line"] and kept["diary"] == "좋았다"
+
+
+def test_remark_asked_twice_is_the_same(make):
+    place = make()
+    visit = place.enter("g", {})["visit"]
+    menu = place.order("g", {"visit": visit, "text": "비 맞았다"})
+    first = place.remark("g", {"visit": visit, "dish": menu["pick"]})
+    assert place.remark("g", {"visit": visit, "dish": menu["pick"]}) == first
+    place.order("g", {"visit": visit, "text": "시험 끝났다"})
+    assert place.find_seat("g", visit).told is None          # 다시 주문하면 앞의 말은 버린다
+
+
+def test_models_are_not_sent_again_when_unchanged(make):
+    server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(make()))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+
+    def get(**headers):
+        line = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=10)
+        line.request("GET", "/models/bear.glb", headers=headers)
+        answer = line.getresponse()
+        return answer.status, answer.getheader("Last-Modified"), len(answer.read())
+
+    status, made, size = get()
+    assert status == 200 and made and size > 1000
+    assert get(**{"If-Modified-Since": made}) == (304, made, 0)
+    assert get(**{"If-Modified-Since": "Mon, 01 Jan 2024 00:00:00 GMT"})[0] == 200
+    server.shutdown()
+
+
+def test_recipe_goods_are_names(make):
+    for dish in make().menu.values():
+        for group in dish.recipe["goods"]:
+            for name, _amount in group["items"]:
+                assert name[0] not in ":,. ", (dish.name, name)

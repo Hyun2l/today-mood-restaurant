@@ -33,8 +33,8 @@ def ago(then: date, today: date) -> str:
         return "그저께"
     if days < 7:
         return f"{days}일 전"
-    if days < 14:
-        return "지난주"
+    if days < 14:          # 월요일에 열이틀 전은 지난주가 아니다
+        return "지난주" if days <= today.weekday() + 7 else f"{days}일 전"
     if days < 28:
         return f"{days // 7}주 전"
     if days < 60:

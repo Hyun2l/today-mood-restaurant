@@ -144,6 +144,11 @@ DECLINE_LINE = "…그건 잘 모릅니다. 오늘 하루 이야기를 해 주�
 NOTHING_LINE = "…드실 수 있는 요리가 지금은 없습니다. 못 드시는 것을 다시 말씀하시려면 밖에 나갔다가 들어와 주세요."
 
 
+def loosely(ago: str) -> set[str]:
+    """손님은 여드레에서 열사흘 전도 지난주라고 부른다. 주인장은 "9일 전"이라고 바르게 말한다."""
+    return {"지난주"} if re.fullmatch(r"(?:[7-9]|1[0-3])일 전", ago) else set()
+
+
 @dataclass
 class Visit:
     """손님이 문을 열고 나갈 때까지의 한 자리."""
@@ -160,6 +165,7 @@ class Visit:
     dish: int = 0
     title: str = ""
     line: str = ""
+    told: dict | None = None                # 들려준 한마디. 답이 끊겨 화면이 다시 물으면 같은 말을 돌려준다
     kept: list[str] = field(default_factory=list)        # 간직한 기억의 번호. 한 줄을 고쳐 다시 적으면 맨 뒤가 지금 것이다
     diary: str = ""                         # 그때 적은 오늘의 한 줄
     avoid: set[str] = field(default_factory=set)         # 이 자리에서 들은 못 먹는 재료. "우유 알레르기 있는데 메뉴 추천해 주세요"처럼 하루 이야기로 남지 않는 말에서도 듣는다
@@ -334,7 +340,7 @@ class Keeper:
             dishes = self._three([d["id"] for d in ranked[:1]], ranked)
             pick = dishes[0]
             trace.add("점수로 고르기", "코드", out=" · ".join(self.kitchen.menu[d].name for d in dishes))
-        visit.offered = dishes
+        visit.offered, visit.dish, visit.told = dishes, 0, None
         if visit.related is None:       # AI가 가려 주지 못했다
             visit.related = [m["id"] for m in visit.memories.values() if m["sure"] and (alike(visit.said, m["event"]) or SOON.search(m["event"]) and not SOON.search(visit.said))]
         shown = visit.again.get(pick) or visit.linked()
@@ -346,7 +352,7 @@ class Keeper:
         days = [{"id": v["id"], "ago": ago(date.fromisoformat(v["day"]), today), "event": v["event"] or v["said"], "dish": (v.get("dish") or {}).get("name", ""),
                  "dish_id": (v.get("dish") or {}).get("id")} for v in self.memory.visits(visit.guest, today)[:3]] + list(visit.memories.values())
         when = times_in(visit.said)
-        for day in sorted(days, key=lambda day: bool(when) and not when & times_in(day["ago"])):          # "어제 먹은 거"면 어제가 앞이다
+        for day in sorted(days, key=lambda day: bool(when) and not when & (times_in(day["ago"]) | loosely(day["ago"]))):          # "어제 먹은 거"면 어제가 앞이다
             dish = self.kitchen.menu.get(day["dish_id"])
             if dish and not avoid & set(dish.allergens):
                 visit.again.setdefault(dish.id, day)
@@ -426,12 +432,17 @@ class Keeper:
         return chosen
 
     # ---------- 요리하는 동안 ----------
-    def remark(self, visit: Visit, dish_id: int, now: datetime) -> dict:
-        trace = Trace(visit)
-        dish = self.kitchen.menu[dish_id]
-        event = visit.thought.get("event", "")
+    def choose(self, visit: Visit, dish_id: int) -> Dish:
+        """고른 요리를 자리에 적는다. 한마디를 묻는 말이 오다가 끊겼으면 간직할 때 적는다."""
+        dish, event = self.kitchen.menu[dish_id], visit.thought.get("event", "")
         visit.dish, visit.title = dish.id, f"{event}의 {dish.name}" if event else dish.title or dish.name
         visit.line = "…천천히 드세요."       # 한마디가 끝내 오지 않으면 화면이 대신 보여 주는 말. 영수증에도 같은 말이 남아야 한다
+        return dish
+
+    def remark(self, visit: Visit, dish_id: int, now: datetime) -> dict:
+        if visit.told and visit.dish == dish_id:
+            return visit.told
+        trace, dish, event = Trace(visit), self.choose(visit, dish_id), visit.thought.get("event", "")
         used, line, past = None, "", visit.again.get(dish.id)
         serve = f"{'아까' if past['ago'] == '오늘' else past['ago'] if past['ago'] in ('어제', '그저께') else past['ago'] + '에'} 드신 {dish.name}입니다." if past else ""
         if visit.encore and not event:                    # 요리만 시켰으니 되짚을 이야기가 없다
@@ -449,7 +460,8 @@ class Keeper:
             line = self._plain_memory(visit.said, used) if used else f"…{dish.line}"
             trace.add("정해 둔 한마디", "코드", out=line)
         visit.line = line
-        return {"line": line, "title": visit.title, "memory": used and {k: used[k] for k in ("id", "ago", "event", "dish")}, "trace": trace.steps}
+        visit.told = {"line": line, "title": visit.title, "memory": used and {k: used[k] for k in ("id", "ago", "event", "dish")}, "trace": trace.steps}
+        return visit.told
 
     def _write(self, visit: Visit, dish: Dish, now: datetime, trace: Trace, serve: str = "") -> tuple[str, dict | None]:
         thought = visit.thought

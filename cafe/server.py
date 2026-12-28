@@ -17,6 +17,7 @@ import signal
 import sys
 import time
 from datetime import datetime, timedelta
+from email.utils import formatdate
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Lock
@@ -114,7 +115,10 @@ class Restaurant:
 
     def keep(self, guest: str, body: dict) -> dict:
         with self._keep_lock:           # 두 번 눌려 한꺼번에 와도 하루는 한 번만 적는다
-            return self.keeper.keep(self.find_seat(guest, str(body.get("visit", ""))), str(body.get("diary", "")), self.now(body))
+            visit = self.find_seat(guest, str(body.get("visit", "")))
+            if not visit.dish and body.get("dish") in visit.offered:
+                self.keeper.choose(visit, body["dish"])
+            return self.keeper.keep(visit, str(body.get("diary", "")), self.now(body))
 
     def progress(self, guest: str, body: dict) -> dict:
         return {"trace": list(self.find_seat(guest, str(body.get("visit", ""))).steps)}
@@ -171,8 +175,10 @@ def make_handler(place: Restaurant, key: str = ""):
             if "/api/progress" not in self.path:
                 print(f"{datetime.now():%H:%M:%S} {re.sub(r'key=[^& ]+', 'key=...', fmt % args)}", flush=True)
 
-        def send(self, status: int, body: bytes, kind: str, cache: str = "no-store") -> None:
+        def send(self, status: int, body: bytes, kind: str, cache: str = "no-store", made: str = "") -> None:
             self.send_response(status)
+            if made:
+                self.send_header("Last-Modified", made)
             self.send_header("Content-Type", kind)
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", cache)
@@ -219,8 +225,14 @@ def make_handler(place: Restaurant, key: str = ""):
                 elif url.path == "/cooking.js":                                      # 조리 동작
                     self.send(200, (STATIC / "cooking.js").read_bytes(), FILES["vendor"][".js"])
                 elif (found := re.fullmatch(r"/(vendor|models)/[\w-][\w.-]*(\.\w+)", url.path)) and found[2] in FILES[found[1]] and (STATIC / url.path[1:]).is_file():
-                    cache = "max-age=86400" if found[1] == "vendor" else "no-store"      # 모델은 고치면 바로 보여야 한다
-                    self.send(200, (STATIC / url.path[1:]).read_bytes(), FILES[found[1]][found[2]], cache)
+                    file, kind = STATIC / url.path[1:], FILES[found[1]][found[2]]
+                    made = formatdate(file.stat().st_mtime, usegmt=True)
+                    if found[1] == "vendor":
+                        self.send(200, file.read_bytes(), kind, "max-age=86400")
+                    elif self.headers.get("If-Modified-Since") == made:      # 모델은 고치면 바로 보여야 하니 늘 묻고, 그대로면 다시 보내지 않는다
+                        self.send(304, b"", kind, "no-cache", made)
+                    else:
+                        self.send(200, file.read_bytes(), kind, "no-cache", made)
                 elif url.path == "/api/meta":
                     self.reply({"ai": place.settings.model if place.keeper.llm else "", "where": place.settings.where, "dishes": [d.public() for d in place.menu.values()]})
                 elif url.path == "/api/recipe":                                      # 영수증 뒷면
