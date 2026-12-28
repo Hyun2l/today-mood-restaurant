@@ -22,7 +22,7 @@ from check import mixed, heard_problem, politely, problem, tidy
 from dishes import allergens_said, load_menu, never_eats
 from embed import Embedder
 from fakes import FakeEmbedder, FakeLLM
-from keeper import ENCORE, NOT_ENCORE, ASK_LINE, PLAIN_LINES, SERVES, Visit
+from keeper import ENCORE, NOT_ENCORE, ASK_LINE, SERVES, Visit
 from llm import LLM, LLMError, fit, pick_json
 from recipe import goods, load_shots
 from server import Restaurant, make_handler
@@ -970,16 +970,35 @@ def test_greeting_remembers_then_asks(make):
     assert late["welcome"] == "…오랜만에 오셨네요. 앉으세요." and late["line"] == "…2주 전에는 시험을 망친 날이라 하셨지요. 오늘은 기분이 어떠신가요."
 
 
-def test_every_dish_has_a_thought_before_the_first_bite():
-    """먹기 전에 손님이 요리를 보고 하는 생각. 화면에 김이 오르는 요리에만 김이 난다고 한다."""
-    menu = {d.name: d.public() for d in load_menu().values()}
-    assert menu["호박죽"]["sight"] == "따뜻해 보이는 호박죽이다.. 김이 난다.."
-    assert menu["고구마라떼"]["sight"].startswith("따뜻해 보이는 고구마라떼다..")
+def test_words_over_a_dish_fit_how_hot_it_is():
+    """팥빙수를 두고 "식기 전에 드세요"라고 하던 것을 막는다. 화면의 김, 손님의 생각, 주인장의 말이 모두 같은 온도여야 한다."""
+    warm, cold = re.compile("뜨겁|뜨끈|따뜻|따끈|식기 전|식혀 가며|김이 |김을 "), re.compile("차갑|차가|차게|얼음|녹기 전|시원하겠|시원할|시원해 보")
+    menu = {d.name: d for d in load_menu().values()}
+    said = dishes.load_said()
+    assert set(said) == set(menu)
     for dish in menu.values():
-        sight = dish["sight"]
-        assert dish["name"] in sight and sight.endswith("..") and len(sight) <= 40, sight
-        assert ("김이 난다" in sight) == dish["look"]["hot"], sight
-        assert not ("차갑" in dish["bite"] and ("따뜻" in sight or "뜨거" in sight)), sight
+        words = " ".join([dish.taste, dish.sight, dish.bite, dish.line])
+        assert dish.look["hot"] == dish.hot and ("김이 " in dish.sight) == dish.hot, dish.name
+        assert not (cold if dish.hot else warm).search(words) or dish.name == "단호박피자", words          # 오븐에서 나와 따뜻하지만 김은 그리지 않는다
+        assert dish.sight.endswith("..") and dish.bite.endswith("..") and len(dish.sight) <= 40 and len(dish.bite) <= 40, words
+        assert len("…" + dish.line) <= 20 and problem("…" + dish.line) == "" and not re.search("국물부터|먼저 드", dish.line), dish.line      # 첫술을 뜬 뒤에 하는 말이다
+    assert not any((warm.search(line) or cold.search(line)) for lines in SERVES.values() for line in lines)          # 어느 요리에나 붙는다
+    assert not menu["단호박푸딩"].hot and "차갑" in menu["단호박푸딩"].public()["taste"]                                # 쪄서 식혀 내는 요리다
+
+
+def test_dish_without_its_own_words_still_has_some(monkeypatch):
+    monkeypatch.setattr(dishes, "load_said", dict)
+    menu = {d.name: d for d in load_menu().values()}
+    assert (menu["호박죽"].sight, menu["호박죽"].bite) == ("따뜻해 보이는 호박죽이다.. 김이 난다..", "따뜻하고 달큰한 죽.. 걸쭉하고 부드럽다..")
+    assert menu["팥빙수"].sight == "시원해 보이는 팥빙수다.." and menu["팥빙수"].line == "천천히 드세요."
+
+
+def test_wrong_line_in_the_words_table_is_told(tmp_path):
+    path = tmp_path / "said.txt"
+    for text in ("닭죽 | 하나 | 둘", "닭죽 | 하나 | 둘 | ", "닭죽 | 하나 | 둘 | 셋\n닭죽 | 하나 | 둘 | 셋"):
+        path.write_text(text, encoding="utf-8")
+        with pytest.raises(ValueError, match="said.txt"):
+            dishes.load_said(path)
 
 
 def test_promised_day_is_never_skipped(make):
@@ -1440,7 +1459,10 @@ def test_note_is_shown_only_after_someone_read_it(make):
     shown = place.keeper.wall(reader)
     assert shown["note"] == {"text": "오늘은 일찍 자요", "dish": place.menu[writer.dish].name}
     assert place.keeper.wall(reader) == shown
-    assert place.keeper.wall(sit(place, "c", "조별 과제를 혼자 다 했다"))["note"] is None         # 같은 손님에게 두 번 보이지 않는다
+    again = sit(place, "c", "조별 과제를 혼자 다 했다")
+    assert place.keeper.wall(again)["note"] == shown["note"]                                # 게시판을 열지 않고 갔으면 아직 보지 않은 쪽지다
+    place.keeper.seen(again)
+    assert place.keeper.wall(sit(place, "c", "조별 과제를 혼자 다 했다"))["note"] is None         # 한 번 보면 다시 골라 주지 않는다
     assert place.keeper.wall(sit(place, "a", "조별 과제를 혼자 다 했다"))["note"] is None         # 본인 쪽지는 보이지 않는다
 
 
@@ -1489,7 +1511,7 @@ def test_note_with_contact_is_refused(make):
 def test_forgetting_a_day_takes_its_note_off_the_wall(make):
     place = make()
     for days in (0, 1):
-        place.keeper.leave_note(sit(place, "a", "비를 맞았다", NOW + timedelta(days=days)), f"쪽지 {days}", NOW)
+        place.keeper.leave_note(sit(place, "a", "비를 맞았다", NOW + timedelta(days=days)), f"쪽지 {days}", NOW + timedelta(days=days))
     for note in place.notes.all("wait"):
         place.notes.approve(note["id"])
     place.forget("a", {"id": place.memory.visits("a")[0]["id"]})
@@ -1501,9 +1523,28 @@ def test_forgetting_a_day_takes_its_note_off_the_wall(make):
 def test_board_shows_only_the_notes_put_up(make):
     place = make()
     place.keeper.leave_note(sit(place, "a", "비를 맞았다"), "아직 읽지 않은 쪽지", NOW)
-    assert place.board() == {"notes": []}
+    assert place.board("b", {})["notes"] == []
     place.notes_desk("desk", {"lines": "먼저 붙인 쪽지\n나중에 붙인 쪽지 | 닭곰탕"})
-    assert place.board() == {"notes": [{"text": "나중에 붙인 쪽지", "dish": "닭곰탕"}, {"text": "먼저 붙인 쪽지", "dish": ""}]}      # 누가 언제 남겼는지는 보내지 않는다
+    both = [{"text": "나중에 붙인 쪽지", "dish": "닭곰탕"}, {"text": "먼저 붙인 쪽지", "dish": ""}]
+    assert place.board("b", {}) == {"notes": both, "left": False}                          # 누가 언제 남겼는지는 보내지 않는다
+    waiting = place.notes.all("wait")[0]["id"]
+    for _ in range(2):                                                                     # 두 번 눌러도 한 번 붙는다
+        place.notes_desk("desk", {"up": waiting})
+    assert [n["text"] for n in place.board("b", {})["notes"]] == ["아직 읽지 않은 쪽지", "나중에 붙인 쪽지", "먼저 붙인 쪽지"]      # 먼저 적었어도 방금 붙였으니 맨 앞이다
+    assert place.board("a", {})["notes"] == both                                           # 다른 손님의 쪽지를 보는 곳이다
+
+
+def test_one_note_a_day(make):
+    place, real = make(), datetime.now()
+    first, second = (sit(place, "a", "비를 맞았다", real) for _ in range(2))
+    assert place.board("a", {})["left"] is False
+    assert place.keeper.leave_note(first, "우산 챙기세요", real)["kind"] == "left" and place.board("a", {})["left"] is True
+    assert place.keeper.leave_note(second, "양말도 챙기세요", real)["kind"] == "refuse"
+    assert place.keeper.leave_note(first, "우산 챙기세요", real)["kind"] == "left"              # 답이 끊겨 다시 누른 것은 이미 받았다
+    assert len(place.notes.all("wait")) == 1 and place.board("b", {})["left"] is False
+    tomorrow = real + timedelta(days=1)
+    assert place.board("a", {"later": 1})["left"] is False
+    assert place.keeper.leave_note(sit(place, "a", "비를 맞았다", tomorrow), "양말도 챙기세요", tomorrow)["kind"] == "left"
 
 
 def test_no_note_is_taken_for_a_forgotten_day(make):
@@ -1571,8 +1612,8 @@ def test_server_speaks_json(make):
     assert post("/api/leave", visit=seat, text="우산 챙기세요")[1] == {"kind": "left"}
     assert [n["text"] for n in post("/api/notes")[1]["wait"]] == ["우산 챙기세요"]
     assert "/api/notes" in urllib.request.urlopen(root + "/notes").read().decode()
-    board = lambda: json.loads(urllib.request.urlopen(root + "/api/board").read())["notes"]                # 벽의 게시판
-    assert board() == [] and "/api/board" in page
+    board = lambda: post("/api/board", guest="g2")[1]["notes"]                                    # 다른 손님이 보는 벽의 게시판
+    assert board() == [] and "api('board'" in page and "api('seen'" in page and post("/api/seen", visit=seat)[0] == 200
     post("/api/notes", up=place.notes.all("wait")[0]["id"])
     assert board() == [{"text": "우산 챙기세요", "dish": place.menu[menu["pick"]].name}]
     receipts = json.loads(urllib.request.urlopen(root + "/api/receipts?guest=g1").read())["receipts"]
@@ -1679,7 +1720,7 @@ def test_what_the_bear_serves_fits_the_day(make):
         line = place.keeper.remark(visit, 2991, NOW)["line"]
         assert line.startswith(heard + " ") and problem(line) == ""
         serve = line.removeprefix(heard + " ")
-        assert serve in SERVES[mood] or mood == "기쁜 날" and "…" + serve in PLAIN_LINES["bowl"]
+        assert serve in SERVES[mood] or mood == "기쁜 날" and serve == place.menu[2991].line
     assert all(len("…" + line) <= 20 and problem("…" + line) == "" for lines in SERVES.values() for line in lines)
 
 

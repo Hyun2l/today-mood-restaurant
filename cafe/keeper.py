@@ -115,7 +115,7 @@ def order_schema(tools: list[str]) -> dict:
     }
 
 
-# 알아주는 말 뒤에 붙는 내주는 말. 모두 손으로 썼다. AI는 오늘이 어떤 날인지만 가린다
+# 알아주는 말 뒤에 붙는 내주는 말. 어느 요리에나 맞는 말만 적는다. 요리마다 다른 말은 data/said.txt에 있다. AI는 오늘이 어떤 날인지만 가린다
 SERVES = {
     "기쁜 날": ["넉넉히 담았습니다.", "제일 좋은 걸로 냈습니다.", "모자라면 더 드리겠습니다."],
     "지친 날": ["천천히 드세요.", "편히 드시다 가세요.", "넉넉히 담았습니다."],
@@ -135,13 +135,6 @@ GREET_SCHEMA = {"type": "object", "properties": {"line": TEXT}, "required": ["li
 
 ASK_LINE = "…조금만 더 말해 주세요. 오늘 무슨 일이 있었나요?"
 DECLINE_LINE = "…그건 잘 모릅니다. 오늘 하루 이야기를 해 주시면 한 그릇 끓이지요."
-PLAIN_LINES = {
-    "bowl": ["…국물부터 드시지요.", "…뜨겁습니다. 천천히 드세요."], "cup": ["…두 손으로 드세요. 따뜻합니다."],
-    "rice": ["…밥은 더 있습니다."], "plate": ["…식기 전에 드시지요."], "steak": ["…막 구웠습니다. 뜨겁습니다."],
-    "fry": ["…막 볶았습니다. 뜨겁습니다."], "jeon": ["…바삭할 때 드세요."], "leaf": ["…아삭합니다."], "roll": ["…손으로 드셔도 됩니다."], "onigiri": ["…손으로 드셔도 됩니다."],
-    "bread": ["…두 손으로 드세요."], "cake": ["…한 조각 크게 잘랐습니다."], "tart": ["…한 조각 크게 잘랐습니다."], "cookie": ["…아직 따뜻합니다."], "ball": ["…한 입에 드세요."],
-    "glass": ["…시원할 겁니다."], "ice": ["…천천히 드세요. 머리가 띵합니다."],
-}
 
 
 @dataclass
@@ -168,6 +161,7 @@ class Visit:
     heard: list[str] = field(default_factory=list)       # 이 자리에서 한 말. 간직하지 않는 말에서도 다음에 와도 뺄 재료를 읽는다
     troubled: bool = False                  # 위기 말이 나온 자리. 남의 쪽지를 보여 주지도, 쪽지를 받지도 않는다
     wall: dict | None = None                # 이 자리에서 고른 쪽지. 다시 물어도 같은 것을 돌려준다
+    pinned: str = ""                        # 고른 쪽지의 번호
     steps: list[dict] = field(default_factory=list)      # 지금 하고 있는 일. 화면이 물어보면 보여 준다
     born: float = field(default_factory=time.monotonic)
 
@@ -436,7 +430,7 @@ class Keeper:
             trace.add("정해 둔 한마디", "코드", out=line)
         if not line:
             used = None if visit.encore and not event else visit.linked()
-            line = f"…{used['ago']}{'도' if used['ago'] in ('어제', '그저께') else '에도'} 비슷한 날이 있었지요." if used else random.choice(dish.lines or PLAIN_LINES.get(dish.kind, ["…천천히 드세요."]))
+            line = f"…{used['ago']}{'도' if used['ago'] in ('어제', '그저께') else '에도'} 비슷한 날이 있었지요." if used else f"…{dish.line}"
             trace.add("정해 둔 한마디", "코드", out=line)
         visit.line = line
         return {"line": line, "title": visit.title, "memory": used and {k: used[k] for k in ("id", "ago", "event", "dish")}, "trace": trace.steps}
@@ -472,7 +466,7 @@ class Keeper:
 
     def _serve(self, visit: Visit, dish: Dish, mood: str, heard: str) -> str:
         """그날에 맞는 묶음에서 하나. 요 며칠 한 말과 방금 쓴 낱말은 되풀이하지 않는다."""
-        lines = SERVES[mood] + ([] if mood == "슬픈 날" else [line.lstrip("…") for line in dish.lines or PLAIN_LINES.get(dish.kind, [])])
+        lines = SERVES[mood] + ([] if mood == "슬픈 날" else [dish.line])
         lately = " ".join(str(v.get("line") or "") for v in self.memory.visits(visit.guest)[:3])
         fresh = [line for line in lines if line not in lately and not ("오늘" in line and "오늘" in heard)]
         return random.choice(fresh or lines)
@@ -522,6 +516,12 @@ class Keeper:
             visit.wall = self._pick_note(visit)
         return visit.wall
 
+    def seen(self, visit: Visit) -> dict:
+        """게시판을 열어 고른 쪽지를 봤다. 이때부터 다시 골라 주지 않는다. 보지 않고 간 손님에게는 다음에 또 골라 준다."""
+        if visit.pinned:
+            self.notes.mark_shown(visit.guest, visit.pinned)
+        return {}
+
     def _pick_note(self, visit: Visit) -> dict:
         trace = Trace(visit)
         found = self.notes.near(visit.guest, [visit.said, visit.thought.get("event", "")])
@@ -539,7 +539,7 @@ class Keeper:
         elif found:
             chosen = next((n for n in found if n["sure"]), None)
         if chosen:
-            self.notes.mark_shown(visit.guest, chosen["id"])
+            visit.pinned = chosen["id"]
         return {"note": chosen and {"text": chosen["text"], "dish": chosen["dish"]}, "trace": trace.steps}
 
     def leave_note(self, visit: Visit, text: str, now: datetime) -> dict:
@@ -552,5 +552,6 @@ class Keeper:
         wrong = refuse(text)
         if wrong:
             return {"kind": "refuse", "line": wrong}
-        self.notes.leave(visit.guest, visit.kept[-1], now.date(), text, visit.said, visit.thought.get("event", ""), self.kitchen.menu[visit.dish].name)
+        if not self.notes.leave(visit.guest, visit.kept[-1], now.date(), text, visit.said, visit.thought.get("event", ""), self.kitchen.menu[visit.dish].name):
+            return {"kind": "refuse", "line": "쪽지는 하루에 한 장만 남길 수 있습니다."}
         return {"kind": "left"}
