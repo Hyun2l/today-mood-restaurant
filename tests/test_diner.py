@@ -14,6 +14,7 @@ import pytest
 import config
 import demo
 import dishes
+import grade
 import kitchen as kitchen_module
 import llm as llm_module
 import looks
@@ -32,7 +33,7 @@ from keeper import ENCORE, NOT_ENCORE, ASK_LINE, SERVES, Visit
 from llm import LLM, LLMError, fit, pick_json
 from recipe import goods, load_shots
 from server import Door, Restaurant, make_handler
-from think import not_yet, name_day
+from think import not_yet, name_day, plain as plain_words
 from words import ago, day_of, honored, josa, past_stem
 
 NOW = datetime(2026, 12, 22, 19, 30)
@@ -1854,6 +1855,31 @@ def test_broad_meaning_finds_a_day_the_words_miss(make):
     assert place(kitchen.find([words], day=[mean])) == 0 < place(kitchen.find([words]))
     best = kitchen.find([words], day=[mean])[0]
     assert best["mean"] == mean and mean in make().keeper._fits(best)
+
+
+def test_without_ai_only_guest_words_are_compared(make):
+    """풀어 쓴 뜻이 없으면 뜻 줄은 점수에 끼지 않는다. 날것의 말을 뜻 줄과 견주면 추천이 나빠졌다."""
+    kitchen = make().kitchen
+    assert plain_words("랩미팅 날아감")["day_query"] == ""
+    before = [(d["id"], d["score"]) for d in kitchen.find("비를 맞았다", day="")]
+    for dish in kitchen.menu.values():
+        dish.means = ["비를 맞았다"]
+    kitchen.refresh()
+    assert [(d["id"], d["score"]) for d in kitchen.find("비를 맞았다")] == before
+
+
+def test_grades_cover_the_menu():
+    """채점표의 요리 이름이 요리표와 맞아야 한다. 이름을 바꾸면 채점표도 고친다."""
+    names = {dish.name for dish in dishes.load_menu().values()}
+    rows = json.loads((dishes.DATA / "graded.json").read_text(encoding="utf-8"))
+    for row in rows:
+        for judge in "AB":
+            two, zero = set(row[judge]["two"]), set(row[judge]["zero"])
+            assert two | zero <= names and not two & zero, row["text"]
+    row = {"A": {"two": ["닭죽", "잡채"], "zero": ["팥죽"]}, "B": {"two": ["닭죽"], "zero": ["팥죽"]}}
+    assert [grade.mark(row, name) for name in ("닭죽", "잡채", "팥죽")] == [(2, 2), (2, 1), (0, 0)]
+    text = grade.report([(row, {"pick": "잡채", "dishes": ["잡채", "닭죽", "팥죽"]}), (row, {"pick": "팥죽", "dishes": ["팥죽", "잡채"]})])
+    assert re.findall(r"(\d+)/2", text) == ["0", "1", "1"]
 
 
 def test_public_lines_say_where_they_came_from():

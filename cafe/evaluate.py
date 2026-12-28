@@ -49,7 +49,7 @@ def rank(kitchen: Kitchen, row: dict) -> None:
     if not thought:          # AI로 풀어 보지 않은 문장은 손님 말 그대로만 찾는다
         return
     row["thought_out"] = [d["name"] for d in kitchen.find(thought["when_query"], thought["taste_query"])]
-    row["both"] = [d["name"] for d in kitchen.find([text, thought["when_query"]], thought["taste_query"])]
+    row["both"] = [d["name"] for d in kitchen.find([text, thought["when_query"]], thought["taste_query"], day=[thought[k] for k in ("day_query", "when_query") if thought.get("day_query")])]
 
 
 def main() -> None:

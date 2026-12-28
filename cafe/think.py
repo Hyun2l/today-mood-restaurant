@@ -155,5 +155,5 @@ def plain(text: str) -> dict:
         kind = "request"
     elif len(re.findall(r"[가-힣]", text)) < 2:
         kind = "unclear"
-    return {"said": text, "guess": "", "need": "", "memory_query": text, "when_query": text, "day_query": text, "taste_query": "", "event": "", "feeling": "",
+    return {"said": text, "guess": "", "need": "", "memory_query": text, "when_query": text, "day_query": "", "taste_query": "", "event": "", "feeling": "",
             "kind": kind, "plan": None, "taste_note": ""}

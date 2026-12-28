@@ -285,7 +285,7 @@ class Keeper:
             visit.memories[memory["id"]] = memory
         trace.add("지난날 떠올리기", "벡터DB", query=thought["memory_query"], hits=[[m["ago"], m["event"], m["score"]] for m in visit.memories.values()])
         # 손님 말 그대로와 풀어 쓴 말, 넓게 옮긴 뜻으로 함께 찾는다. AI가 어긋나게 풀어도 손님 말이 버팀목이 된다(실험.md 1번)
-        found = {d["id"]: d for d in self.kitchen.find([visit.said, thought["when_query"]], thought["taste_query"], avoid, recent, day=[thought["day_query"], thought["when_query"]])}
+        found = {d["id"]: d for d in self.kitchen.find([visit.said, thought["when_query"]], thought["taste_query"], avoid, recent, day=thought["day_query"] and [thought["day_query"], thought["when_query"]])}
         if visit.encore:
             self._eaten(visit, avoid, today)
             trace.add("전에 먹은 요리 찾기", "코드", out=" · ".join(f"{day['ago']} {day['dish']}" for day in visit.again.values()) or "적어 둔 것이 없다")
@@ -372,7 +372,7 @@ class Keeper:
                     found.update({number: dish for number, dish in self._candidates(visit).items() if number not in found})
                 continue
             if move["tool"] == "find_dish":
-                more = self.kitchen.find(move["query"] or thought["when_query"], move["taste"] or thought["taste_query"], avoid, recent, 6)
+                more = self.kitchen.find(move["query"] or thought["when_query"], move["taste"] or thought["taste_query"], avoid, recent, 6, day=[move["query"] or thought["when_query"]])
                 fresh = [d for d in more if d["id"] not in found]
                 found.update({d["id"]: d for d in fresh})
                 trace.add("주인장이 요리를 더 찾기", "AI", reason=move["reason"], query=f"{move['query']} / {move['taste']}".strip(" /"), hits=[[d["name"], d["near"], d["score"]] for d in fresh])
