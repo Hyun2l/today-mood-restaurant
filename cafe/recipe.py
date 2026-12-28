@@ -20,7 +20,7 @@ _INSIDE = re.compile(rf"^([^(]+\((?:(?!\d).)+?)[,\s]+((?:각\s*)?{_NUMBER}{_UNIT
 _HEAD = re.compile(r"\[\s*(\d+\s*인분[^\]]*|주재료|양념|크루통|크루퉁)\]|(?:\[소스\s*소개\]|[•●·\-])\s*(?:([^:,\d(]{1,14}?)\s*:)?|(?:(?<=\s)|(?<=^))([가-힣 ]{2,12}?)\s*:")
 _LEAD = re.compile(r"^(?:재료 (?=\S)|(\S*(?:육수|양념장?)) (?=\S)|(.{2,12}?) > )")                      # 쌍점 없이 붙여 쓴 묶음 이름
 
-_TYPOS = {"[양념]l고추장": "[양념] 고추장", "미니,버거빵": "미니 버거빵"}                              # 원문의 잘못 찍힌 글자. 두면 엉뚱한 줄이 생긴다
+_TYPOS = {"설탕시럼 설탕과": "설탕시럼: 설탕과", "[양념]l고추장": "[양념] 고추장", "미니,버거빵": "미니 버거빵"}                              # 원문의 잘못 찍힌 글자. 두면 엉뚱한 줄이 생긴다
 
 
 def _items(piece: str) -> list[list[str]]:
@@ -38,7 +38,7 @@ def _items(piece: str) -> list[list[str]]:
 
 def goods(text: str) -> list[dict]:
     """재료 글 -> 묶음마다 [이름, 분량]. 분량을 못 찾으면 이름 칸에 그대로 둔다."""
-    text = " ".join(text.split())
+    text = " ".join(text.split()).lstrip(": ")
     for wrong, right in _TYPOS.items():
         text = text.replace(wrong, right)
     marks = [(0, 0, "")] + [(m.start(), m.end(), (m[1] or m[2] or m[3] or "").strip()) for m in _HEAD.finditer(text)] + [(len(text), len(text), "")]

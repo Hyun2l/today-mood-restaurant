@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from datetime import date
 
 
@@ -32,12 +33,12 @@ def ago(then: date, today: date) -> str:
         return "그저께"
     if days < 7:
         return f"{days}일 전"
-    if days < 14:
-        return "지난주"
+    if days < 14:          # 월요일에 열이틀 전은 지난주가 아니다
+        return "지난주" if days <= today.weekday() + 7 else f"{days}일 전"
     if days < 28:
         return f"{days // 7}주 전"
     if days < 60:
-        return "지난달"
+        return "지난달" if (today.month - then.month) % 12 == 1 else f"{days // 7}주 전"
     if days < 365:
         return f"{days // 30}달 전"
     return "작년" if today.year - then.year == 1 else "오래전"
@@ -61,6 +62,8 @@ def join(first: int, middle: int, last: int = 0) -> str:
 def past_stem(word: str) -> str:
     """'떨어졌, 받았, 했'에서 '떨어지, 받, 하'를 얻는다. 소리만으로 가릴 수 없는 말(들었, 걸었, 지었)은 빈 글자다."""
     if not word or split(word[-1])[2] != 20 or word[-2:] in ("들었", "걸었", "물었", "지었", "부었", "나았", "이었") and len(word) == 2:
+        return ""
+    if word[-1] in "있겠" or re.search(r"(?:실었|깨달았|도왔|고왔|[파노]랬|[그이저]랬|어땠|하얬|빨갰|까맸|퍼렜)$", word):          # 지나간 말이 아니거나, 규칙대로 바뀌지 않는다
         return ""
     head, last = word[:-1], word[-1]
     first, middle, _ = split(last)

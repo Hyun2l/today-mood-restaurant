@@ -16,10 +16,17 @@ from concurrent.futures import Future
 
 MODES = ("schema", "object", "plain")
 RETRY_SECONDS = 2           # 붐빈다고 하면(429, 503) 이만큼 쉬고 한 번만 더 부른다
+SILENT_SECONDS = 20         # 답이 없으면 이만큼은 다시 부르지 않는다
+FIRST_SHARE = 0.55          # 예비 모델이 남아 있으면 앞 모델은 남은 시간의 이만큼만 기다린다
+REST = {"하루": 3600, "붐빔": 60, "없음": 24 * 3600}          # 막힌 모델을 이만큼(초) 건너뛴다. 하루 한도는 언제 풀리는지 몰라 한 시간마다 다시 본다
 
 
 class LLMError(RuntimeError):
-    pass
+    """rest는 이 모델을 건너뛸 시간(초). 0이면 모델 탓이 아니거나 모르는 것이고, None이면 다른 모델을 불러도 소용없다."""
+
+    def __init__(self, text: str, rest: float | None = 0) -> None:
+        super().__init__(text)
+        self.rest = rest
 
 
 def pick_json(text: str) -> dict:
@@ -92,6 +99,13 @@ def fetch(request: urllib.request.Request, seconds: float) -> bytes:
         try:
             with urllib.request.urlopen(request, timeout=seconds) as response:
                 answer.set_result(response.read())
+        except urllib.error.HTTPError as error:
+            if error.code == 429:
+                try:
+                    error.why = error.read(20000).decode("utf-8", "ignore")          # 어느 한도에 걸렸는지 적혀 있다
+                except (OSError, http.client.HTTPException):
+                    pass
+            answer.set_exception(error)
         except Exception as error:
             answer.set_exception(error)
 
@@ -100,11 +114,14 @@ def fetch(request: urllib.request.Request, seconds: float) -> bytes:
 
 
 class LLM:
-    def __init__(self, base_url: str, model: str, api_key: str = "", effort: str = "", timeout: float = 15) -> None:
+    def __init__(self, base_url: str, model: str, api_key: str = "", effort: str = "", timeout: float = 15, spare: tuple[str, ...] = ()) -> None:
         self.url = base_url.rstrip("/") + "/chat/completions"
         self.model, self.timeout, self.effort = model, timeout, effort
         self._key = api_key
         self._mode = 0          # 이 서버에서 통하는 방식을 한 번 찾으면 기억한다
+        self.spare = tuple(name for name in spare if name != model)
+        self._resting: dict[str, float] = {}          # 막힌 모델 -> 다시 불러 볼 때
+        self._silent = 0.0      # 아무 모델도 답하지 않았으면 이때까지는 부르지 않는다. 와이파이가 멎었을 때 부를 때마다 15초씩 기다리지 않는다
 
     def ask(self, system: str, user: str, schema: dict, name: str, temperature: float = 0.4, max_tokens: int = 700) -> dict:
         problem, until = "", time.monotonic() + self.timeout         # 다시 부르는 것까지 모두 이때 안에 끝낸다
@@ -118,10 +135,30 @@ class LLM:
         raise LLMError(problem)
 
     def _send(self, system: str, user: str, schema: dict, name: str, temperature: float, max_tokens: int, until: float) -> str:
+        """쓸 수 있는 모델을 차례로 부른다. 무료 한도는 모델마다 따로 세므로, 하나가 막혀도 다음 모델은 답할 수 있다."""
+        now, everyone = time.monotonic(), (self.model, *self.spare)
+        if now < self._silent:
+            raise LLMError("방금 모델에 닿지 못해 잠시 부르지 않는다")
+        ready = [model for model in everyone if self._resting.get(model, 0) <= now] or [min(everyone, key=lambda model: self._resting[model])]
+        for i, model in enumerate(ready):
+            last, now = i == len(ready) - 1, time.monotonic()
+            try:
+                return self._call(model, last, system, user, schema, name, temperature, max_tokens, until if last else now + (until - now) * FIRST_SHARE)
+            except LLMError as error:
+                if error.rest and self.spare:
+                    self._resting[model] = time.monotonic() + error.rest
+                    print(f"  AI {model}: {error}." + ("" if last else f" {ready[i + 1]}에게 맡깁니다."), flush=True)
+                if last or error.rest is None or until - time.monotonic() < self.timeout * 0.1:
+                    if isinstance(error.__cause__, TimeoutError):
+                        self._silent = time.monotonic() + SILENT_SECONDS
+                    raise
+        raise AssertionError
+
+    def _call(self, model: str, last: bool, system: str, user: str, schema: dict, name: str, temperature: float, max_tokens: int, until: float) -> str:
         waited, stumbled, step = False, False, self._mode
         while True:
             mode = MODES[step]
-            body: dict = {"model": self.model, "temperature": temperature, "max_tokens": max_tokens}
+            body: dict = {"model": model, "temperature": temperature, "max_tokens": max_tokens + (0 if model == self.model else 1000)}          # 예비 모델은 답하기 전에 생각을 적느라 칸이 모자랄 수 있다
             shape = ""
             if mode == "schema":
                 body["response_format"] = {"type": "json_schema", "json_schema": {"name": name, "schema": schema}}
@@ -149,12 +186,15 @@ class LLM:
                     continue
                 after = error.headers.get("Retry-After") or ""              # 초 대신 날짜로 알려 주는 곳도 있다
                 rest = min(4, int(after)) if after.isdigit() else RETRY_SECONDS
-                if error.code in (429, 503) and not waited and time.monotonic() + rest < until:         # 쉬고 나면 시간이 없을 때는 바로 그만둔다
+                whole_day = error.code == 429 and "PerDay" in getattr(error, "why", "")
+                if error.code in (429, 503) and last and not whole_day and not waited and time.monotonic() + rest < until:         # 쉬고 나면 시간이 없을 때는 바로 그만둔다
                     waited = True
                     time.sleep(rest)
                     continue
-                raise LLMError(f"모델 서버가 {error.code}로 답했다") from None
+                blocked = None if error.code in (401, 403) else REST["하루"] if whole_day else REST["없음"] if error.code == 404 else REST["붐빔"]
+                raise LLMError("오늘 쓸 수 있는 횟수를 다 썼다" if whole_day else f"모델 서버가 {error.code}로 답했다", blocked) from None
             except (OSError, http.client.HTTPException) as error:
-                raise LLMError(f"모델에 닿지 못했다({type(error).__name__})") from None
+                slow = isinstance(error, TimeoutError)
+                raise LLMError(f"모델에 닿지 못했다({type(error).__name__})", REST["붐빔"] if slow else 0) from (TimeoutError() if slow else None)
             except (KeyError, IndexError, TypeError, ValueError) as error:      # 원래 오류 글에는 키가 섞일 수 있어 이름만 옮긴다
                 raise LLMError(f"모델과 말이 통하지 않았다({type(error).__name__})") from None
