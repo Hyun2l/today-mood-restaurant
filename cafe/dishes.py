@@ -612,7 +612,7 @@ def load_days(numbers: dict[str, int], path: Path = DATA / "days.txt") -> dict[i
         elif here is None:
             raise ValueError(f"{path.name} {number}번째 줄: 먼저 [요리 이름]을 적는다")
         else:
-            days.setdefault(here, []).append(line)
+            days.setdefault(here, []).append(line.split(" | ")[0].strip())          # | 뒤는 공개 자료의 나온 곳이다
     return days
 
 
@@ -660,6 +660,8 @@ def load_menu(table: Path = DATA / "menu.txt", recipes: Path = DATA / "recipes.j
         menu[dish.id] = dish
     if shots:
         raise ValueError(f"shots.txt: 요리표에 없는 이름이다 {', '.join(shots)}")
-    for number, lines in load_days({dish.name: dish.id for dish in menu.values()}).items():
-        menu[number].days += lines
+    numbers = {dish.name: dish.id for dish in menu.values()}
+    for path in (DATA / "days.txt", DATA / "days_public.txt"):
+        for number, lines in load_days(numbers, path).items():
+            menu[number].days += lines
     return menu

@@ -1741,3 +1741,16 @@ def test_the_day_of_the_old_dish_is_not_today(make):
         place.keeper.keep(visit, "", NOW)
         tomorrow = [m for m in place.memory.recall("a", ["비 맞은 날"], NOW.date() + timedelta(days=1)) if m["ago"] == "어제"]
         assert place.memory.visits("a")[0]["event"].endswith(kept) and place.memory.visits("a")[0]["said"] == said and (title or not tomorrow)
+
+
+def test_public_lines_say_where_they_came_from():
+    """공개 자료의 말은 나온 곳을 떼고 찾는 데 쓴다. 한 요리에 20문장을 넘기지 않고, 위기 말은 담지 않는다."""
+    path = dishes.DATA / "days_public.txt"
+    text, menu = path.read_text(encoding="utf-8"), dishes.load_menu()
+    lines = dishes.load_days({dish.name: dish.id for dish in menu.values()}, path)
+    assert "MIT License" in text and "creativecommons.org/licenses/by/2.0" in text
+    for number, said in lines.items():
+        assert len(said) <= 20 and set(said) <= set(menu[number].days)
+        assert not any("|" in line or "Tatoeba" in line or safety.is_crisis(line) for line in said)
+    for line in text.splitlines():
+        assert " | " not in line or line.startswith("#") or re.search(r" \| Tatoeba \d+ \(.+\)$", line)
