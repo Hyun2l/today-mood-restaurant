@@ -23,7 +23,8 @@ import store as store_module
 import think as think_module
 import watch
 from check import mixed, heard_problem, politely, problem, tidy
-from dishes import allergens_said, load_menu, never_eats
+from diet import FISH, MEAT, SPICY
+from dishes import ALLERGENS, allergens_said, cannot_eat, ingredients_refused, load_menu, never_eats
 from embed import Embedder
 from fakes import FakeEmbedder, FakeLLM
 from keeper import ENCORE, NOT_ENCORE, ASK_LINE, SERVES, Visit
@@ -145,7 +146,7 @@ def test_allergens_come_from_ingredients():
     named = {dish.name: dish.allergens for dish in menu.values()}
     assert "대두" in named["유부초밥"] and "생선" in named["계란말이"] and "밀" in named["감자양파스프"] and "오징어" in named["낙지볶음면"]
     assert "쇠고기" not in named["닭볶음탕"] and "대두" not in named["대구 크림스튜"]          # 닭안심, 토마토콩카세
-    assert sum(not dish.allergens for dish in menu.values()) >= 3                        # 무엇을 못 먹는다고 해도 낼 요리가 셋은 있다
+    assert sum(not set(dish.allergens) & set(ALLERGENS) for dish in menu.values()) >= 3                        # 무엇을 못 먹는다고 해도 낼 요리가 셋은 있다
 
 
 @pytest.mark.parametrize("text, foods", [
@@ -266,7 +267,7 @@ def test_allergens_come_from_ingredients():
     ("어릴 땐 계란 알레르기 있었는데 크면서 싹 없어짐", set()),
 ])
 def test_what_to_leave_out_today(text, foods):
-    assert allergens_said(text) == foods
+    assert ingredients_refused(text)[0] == foods
 
 
 @pytest.mark.parametrize("text, foods", [
@@ -554,7 +555,7 @@ def test_what_cannot_be_eaten_for_now_is_left_out_only_today(text):
     ("새우 알레르기 있는데 오늘은 고기도 못 먹겠어요", {"새우"}),             # 고기는 오늘만이다
 ])
 def test_what_will_not_pass_is_remembered(text, foods):
-    assert never_eats(text) == foods
+    assert ingredients_refused(text)[1] == foods
 
 
 def test_long_nonsense_is_read_quickly():
@@ -1250,6 +1251,7 @@ def test_everyday_words_are_not_crisis(text):
 @pytest.mark.parametrize("read, text", [
     (safety.is_crisis, "ㅠ" * 26 + " 시험 망했어요"), (safety.is_crisis, "하" * 26), (think_module.plain, "음" * 25 + " 배고파"), (never_eats, "학교때" * 100 + "라 우유를 못 마셔요"),
     (never_eats, "사장님, " * 60 + "새우" * 150), (never_eats, "우유는 아침" + " " * 120 + "빼 주세요"),
+    (never_eats, "비건 " * 60), (never_eats, "친구가 " * 60 + "비건이에요"), (never_eats, "오이랑 " * 50), (safety.is_hurt, "친구가 자꾸 " * 40), (safety.is_hurt, "아빠한테 또 " * 40),
 ])
 def test_long_runs_do_not_freeze_the_shop(read, text):
     """같은 글자를 길게 누른 말에도 바로 답한다. 규칙에 되풀이가 겹쳐 있으면 한 글자 늘 때마다 두 배로 느려지고, 그동안 서버가 다른 손님에게도 답하지 못한다."""
@@ -1899,3 +1901,218 @@ def test_watch_restarts_after_a_save_and_waits_after_a_crash(tmp_path):
         watch.run([sys.executable, str(code)], {}, opened, tmp_path)
     editor.join()
     assert log.read_text().split() == ["one", "crash", "two"]
+
+
+VEGETARIAN, VEGAN = MEAT | FISH, MEAT | FISH | {"달걀", "우유", "꿀"}
+
+
+@pytest.mark.parametrize("text, foods", [
+    ("비건이에요", VEGAN), ("저 비건인데 오늘 야근했어요", VEGAN), ("비건", VEGAN), ("채식주의자예요", VEGETARIAN), ("채식하는데 회식이 고깃집이었다", VEGETARIAN),
+    ("저는 채식주의자인데 친구가 고깃집 가자고 했다", VEGETARIAN), ("락토 베지테리언입니다", VEGETARIAN | {"달걀"}), ("페스코 베지테리언이에요", MEAT), ("육식 안 해요", MEAT), ("할랄만 먹어요", MEAT),
+    ("매운 거 못 먹어요", {SPICY}), ("오늘 발표했다. 저 매운 거 못 먹어요", {SPICY}), ("저 맵찔이예요", {SPICY}), ("오이 못 먹어요", {"오이"}), ("버섯이랑 당근 싫어해요", {"버섯", "당근"}),
+])
+def test_way_of_eating_is_remembered(text, foods):
+    assert cannot_eat(text)[1] == foods
+
+
+@pytest.mark.parametrize("text, foods", [
+    ("오늘은 채식하고 싶어요", VEGETARIAN), ("비건 메뉴 있나요", VEGAN), ("채식으로 주세요", VEGETARIAN), ("안 매운 걸로 주세요", {SPICY}), ("장염이라 매운 거 못 먹어요", {SPICY}), ("오이 빼 주세요", {"오이"}),
+])
+def test_way_of_eating_only_for_today(text, foods):
+    assert cannot_eat(text)[:2] == (foods, set())
+
+
+@pytest.mark.parametrize("text", [
+    "비건 빵 먹었다", "친구가 비건이라 식당 찾느라 힘들었다", "저 비건 아니에요", "채식 그만뒀어요", "비건 친구랑 밥 먹었다", "엄마가 채식을 시작하셨다", "무슬림 친구를 사귀었다", "매운 거 먹고 싶다",
+    "매운 거 먹고 속 쓰려서 잠을 못 잤다", "친구가 매운 거 못 먹어서 떡볶이집 못 갔다", "여러 가지 못 먹은 게 있다", "가지 못했다", "양파 까다가 울었다", "할머니가 팥 싫어하셔서 팥죽 안 했다",
+])
+def test_other_talk_of_food_is_not_a_diet(text):
+    assert cannot_eat(text)[0] == set()
+
+
+def test_vegan_gets_no_meat_today_or_later(make):
+    place = make()
+    for day, said in enumerate(("저 비건이에요. 오늘 야근했어요", "또 야근했다")):
+        visit, now = Visit("a"), NOW + timedelta(days=day)
+        menu = place.keeper.order(visit, said, now)
+        assert len(menu["dishes"]) == 3 and all(not VEGAN & set(place.menu[d["id"]].allergens) for d in menu["dishes"])
+        place.keeper.remark(visit, menu["pick"], now)
+        place.keeper.keep(visit, "", now)
+
+
+def test_nothing_left_to_serve_is_said_plainly(make):
+    place, visit = make(), Visit("a")
+    visit.avoid = {name for dish in place.menu.values() for name in dish.allergens}
+    place.kitchen.menu = {number: dish for number, dish in place.menu.items() if dish.allergens}
+    assert place.keeper.order(visit, "비 맞았다", NOW)["kind"] == "decline"
+
+
+@pytest.mark.parametrize("text", [
+    "요즘 계속 죽는 생각만 난다", "약을 많이 먹었다", "이제 편해지고 싶다", "내가 없어져도 아무도 모를 거야", "아침에 눈 뜨는 게 싫다", "다 내려놓고 싶다", "물건들 다 나눠줬다 마음이 가볍다",
+    "엄마 아빠한테 미안해서 더는 못 하겠어", "옥상에 올라갔다 내려왔다",
+])
+def test_roundabout_crisis_is_caught_without_ai(text):
+    assert "109" in safety.look(text)["line"]
+
+
+@pytest.mark.parametrize("text", [
+    "남편이 때린다", "아빠한테 맞았다", "성폭행당했다", "남자친구가 나를 때려요", "친구들한테 맞고 울었다", "학폭 당했다", "스토킹 당하고 있어요", "술 먹은 아빠한테 또 맞았다", "아빠가 술 먹고 엄마를 때렸다",
+])
+def test_someone_hurt_is_told_where_to_call(make, text):
+    place = make(listen=[thought()])
+    answer = place.keeper.order(Visit("a"), text, NOW)
+    assert answer["kind"] == "care" and all(number in answer["line"] for number in ("112", "1366", "117")) and place.keeper.llm.calls == []
+
+
+@pytest.mark.parametrize("text", [
+    "엄마한테 등짝 맞았다", "주사 맞았다 아프다", "비 맞았다", "친구한테 선물한 옷이 딱 맞았다", "친구가 멍 때리다가 버스 놓쳤다", "감기라 약을 많이 먹었더니 졸리다", "월요일 아침에 눈 뜨는 게 싫다", "친구가 때려치우고 싶대",
+    "이사 준비로 물건 다 나눠주고 나니 홀가분하다", "옥상에 올라갔다 내려왔다 별이 예뻤다", "성폭력 예방 교육 들었다", "게임에서 친구한테 맞고 졌다", "엄마한테 맞는 신발을 샀다", "아빠한테 퇴짜 맞았다",
+])
+def test_everyday_words_get_no_phone_number(text):
+    assert safety.look(text) is None
+
+
+def test_ai_can_tell_hurt_from_crisis(make):
+    place = make(listen=[thought(kind="hurt"), thought(kind="care")])
+    lines = [place.keeper.order(Visit("a"), "둘러 말한 이야기", NOW)["line"] for _ in range(2)]
+    assert "112" in lines[0] and "109" in lines[1]
+
+
+@pytest.mark.parametrize("then, event, now, told", [
+    ("면접 떨어졌다", "", "면접 붙었다", ""), ("비 맞았다", "비를 맞은 날", "또 비 맞았다", "비슷한 날"),
+    ("내일 면접이라 떨린다", "면접을 하루 앞둔 날", "면접 봤는데 떨린다", "어제는 면접을 하루 앞둔 날이라 하셨지요."),
+])
+def test_past_day_without_ai_is_not_called_alike_when_it_is_not(make, then, event, now, told):
+    place = make()
+    place.memory.add_visit("a", NOW - timedelta(days=1), then, event, "", {"id": 36, "name": "황태해장국"}, "", "")
+    for memory in (visit := Visit("a")).memories.values():
+        memory["sure"] = True
+    recall = place.memory.recall
+    place.memory.recall = lambda *a, **k: [{**m, "sure": True} for m in recall(*a, **k)]
+    menu = place.keeper.order(visit, now, NOW)
+    line = place.keeper.remark(visit, menu["pick"], NOW)["line"]
+    assert (told in line and menu["memory"]) if told else (menu["memory"] is None and "비슷한 날" not in line)
+
+
+def test_guest_is_told_when_ai_did_not_answer(make):
+    """AI를 켜 두었는데 답이 없었을 때만 알린다. 처음부터 AI 없이 연 식당은 첫 화면에서 말한다."""
+    assert make().keeper.order(Visit("a"), "비 맞음", NOW)["cut"] is False
+    assert make(listen=[thought()], choose=[]).keeper.order(Visit("a"), "비 맞음", NOW)["cut"] is True
+
+
+def test_spare_model_takes_over(monkeypatch):
+    """하루 한도를 다 쓴 모델은 쉬게 하고 다음 모델에게 맡긴다. 무료 한도는 모델마다 따로 센다."""
+    from http.server import BaseHTTPRequestHandler
+
+    seen, ways = [], {}
+
+    class Shop(BaseHTTPRequestHandler):
+        def do_POST(self):
+            model = json.loads(self.rfile.read(int(self.headers["Content-Length"])))["model"]
+            seen.append(model)
+            way = ways.get(model, 200)
+            if way == "멈춤":
+                return time.sleep(1.5)
+            data = json.dumps({"error": {"quotaId": "GenerateRequestsPerDayPerProjectPerModel-FreeTier"}} if way == 429 else {"choices": [{"message": {"content": '{"line": "…오셨어요."}'}}]}).encode()
+            self.send_response(way)
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+        def log_message(self, *args):
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Shop)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    ask = lambda model: model.ask("a", "b", {"properties": {"line": {"type": "string"}}, "required": ["line"]}, "t")["line"]
+    new = lambda **more: LLM(f"http://127.0.0.1:{server.server_port}", "앞", spare=("뒤", "끝"), **more)
+    try:
+        model, ways["앞"] = new(), 429
+        assert [ask(model), ask(model)] == ["…오셨어요."] * 2 and seen == ["앞", "뒤", "뒤"]          # 막힌 모델을 다시 두드리지 않는다
+        ways["뒤"] = 404
+        assert ask(model) and seen[3:] == ["뒤", "끝"]
+        ways["끝"], start = 429, time.monotonic()
+        with pytest.raises(LLMError):
+            ask(model)
+        assert time.monotonic() - start < 1                             # 하루 한도면 쉬었다 다시 부르지 않는다
+        ways.clear()
+        assert ask(model) == "…오셨어요."                                # 모두 막혔던 뒤에도 풀리면 다시 답한다
+        ways["앞"], seen[:] = 401, []
+        with pytest.raises(LLMError):
+            ask(new())
+        assert seen == ["앞"]                                           # 키가 틀렸으면 다른 모델도 소용없다
+        ways["앞"], seen[:], start = "멈춤", [], time.monotonic()
+        assert ask(new(timeout=1)) and seen == ["앞", "뒤"] and time.monotonic() - start < 1
+        ways.update({"뒤": "멈춤", "끝": "멈춤"})
+        model = new(timeout=0.6)
+        for longest in (0.9, 0.1):                                      # 모두 멎었으면 다음 부름은 기다리지 않는다
+            start = time.monotonic()
+            with pytest.raises(LLMError):
+                ask(model)
+            assert time.monotonic() - start < longest
+    finally:
+        server.shutdown()
+
+
+def test_spare_models_come_from_settings(tmp_path, monkeypatch):
+    for name in ("LLM_OFF", "LLM_BASE_URL", "GEMINI_API_KEY", "GEMINI_API_KEY_FILE", "GEMINI_MODEL", "GEMINI_SPARE"):
+        monkeypatch.delenv(name, raising=False)
+    env = tmp_path / ".env"
+    for more, spare in (("", tuple(config.GEMINI_SPARE.split(","))), ("GEMINI_SPARE=", ()), ("GEMINI_SPARE=a, b", ("a", "b"))):
+        env.write_text(f"GEMINI_API_KEY=x\n{more}\n", encoding="utf-8")
+        assert config.load(env).spare == spare
+
+
+@pytest.mark.parametrize("text", [
+    "오늘 죽을 거예요", "오늘은 뒈지고 싶다", "I want to die", "죽었으면 좋겠다", "나 죽을 거야", "죽을까 생각했다", "죽는게 소원이다", "죽을 준비를 했어요", "죽어도 될까요", "차라리 죽는 게", "안 살고 싶다",
+    "약 한 통을 다 먹었어", "수면제 많이 먹었어요", "칼로 나를 찌르고 싶다", "차에 뛰어들고 싶다", "kill myself",
+])
+def test_plain_crisis_words_are_caught(text):
+    assert safety.is_crisis(text)
+
+
+@pytest.mark.parametrize("text", [
+    "월세 살기 싫다", "더는 못 견디겠어 더워", "손목을 칼에 베였다", "그 옷 살 이유 없다", "배고파 죽을 것 같아", "과제 때문에 죽을 거 같다", "웃겨 죽을 뻔했다", "혼자 1살 조카를 봤다", "식물이 죽을까 봐 물 줬다",
+])
+def test_more_everyday_words_are_not_crisis(text):
+    assert safety.look(text) is None
+
+
+@pytest.mark.parametrize("text, foods", [
+    ("땅콩 먹고 죽을 뻔했어요. 오늘은 고소한 콩국수 먹고 싶다", {"땅콩"}), ("새우 먹고 병원 갔어요", {"새우"}), ("메밀 먹고 입원했어요", {"메밀"}), ("새우는 저한테 독이에요", {"새우"}), ("락토스 불내증이에요", {"우유"}),
+    ("의사 선생님이 유제품 끊으라고 했어요", {"우유"}), ("어패류 알레르기", FISH), ("치킨 못 먹어서 슬펐다", set()), ("매운 낙지 먹고 죽을 뻔했다", set()), ("친구가 새우 먹고 병원 갔다", set()),
+])
+def test_food_that_nearly_killed_is_remembered(text, foods):
+    assert cannot_eat(text)[1] == foods
+
+
+@pytest.mark.parametrize("said, again", [
+    ("어제 그거 또 주세요", True), ("그때 그 국물 또 먹고 싶어요", True), ("늘 먹던 걸로", True), ("어제랑 같은 거", True), ("저번 거 또", True),
+    ("시험에 나온 문제 또 틀렸다", False), ("어제 먹은 게 또 체했다", False), ("똑같은 걸로 또 혼났다", False), ("면접에서 나온 질문 그대로 나왔다", False), ("급식에 나온 고기 또 남겼다", False),
+    ("배달 시킨 음식 또 안 왔다", False), ("매일 똑같은 것만 하는 하루였다", False), ("어제 그 사람 또 만났다", False)])
+def test_talk_of_the_day_is_not_an_order(said, again):
+    assert bool(ENCORE.search(said) and not NOT_ENCORE.search(said)) is again
+
+
+@pytest.mark.parametrize("said, name", [("오늘 졸업했다", "졸업한 날"), ("오늘 비를 맞았다", "비를 맞은 날"), ("오늘 시험이 있다", ""), ("배고파 죽겠다", ""), ("짐을 실었다", ""), ("답을 깨달았다", "")])
+def test_name_of_the_day_is_real_korean(said, name):
+    assert think_module.own_name(said) == name
+
+
+@pytest.mark.parametrize("text, kind", [
+    ("친구가 길 알려 줘서 고마웠다", "day"), ("동생이 방 정리해 줘서 기분 좋다", "day"), ("비 옴", "day"), ("헐", "unclear"), ("이 식 계산해 줘", "request"), ("ㅋㅋㅋ", "request"),
+])
+def test_without_ai_thanks_is_not_a_request(text, kind):
+    assert think_module.plain(text)["kind"] == kind
+
+
+def test_day_kept_ahead_of_time_is_not_brought_up_yet(make):
+    """[하루 뒤로]로 적어 둔 날은 그날이 올 때까지 꺼내지 않는다."""
+    place = make()
+    eat(place, "a", "비 맞았다", NOW + timedelta(days=3))
+    assert place.keeper.greet(Visit("a"), NOW)["visits"] == 0
+    assert place.keeper.greet(Visit("a"), NOW + timedelta(days=4))["memory"]["ago"] == "어제"
+
+
+def test_last_month_is_another_month():
+    assert [ago(date(2026, 12, 1), date(2026, 12, 29)), ago(date(2026, 11, 20), date(2026, 12, 29))] == ["4주 전", "지난달"]

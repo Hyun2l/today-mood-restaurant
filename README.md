@@ -29,6 +29,8 @@ python cafe/server.py
 | Gemini | `.env.example`을 `.env`로 복사하고 `GEMINI_API_KEY`를 적습니다 |
 | 학교 GPU 서버 등 | `.env`에 `LLM_BASE_URL`과 `LLM_MODEL`을 적습니다 (OpenAI 형식이면 됩니다) |
 
+Gemini 무료 키는 모델마다 하루 500번까지입니다(2026-12-28에 `gemini-3.5-flash-lite`에서 확인). 한 끼에 서너 번 부르므로 하루 백 번쯤 먹으면 막힙니다. 막히면 예비 모델 둘(`GEMINI_SPARE`)로 저절로 넘어가고, 모두 막히면 메뉴 위에 AI가 답하지 못했다고 나옵니다. 하루 한도는 한국 시간 오후 4시(여름)나 5시(겨울)에 풀립니다. 발표 날에는 연습에 쓰지 않은 키로 켭니다. 여러 사람의 키를 묶어 돌려쓰지는 않습니다. [Google API 약관](https://developers.google.com/terms)이 정해 둔 한도를 피해 가지 말라고 합니다.
+
 `.env`와 손님 기록(`cafe/data/store/`)은 저장소에 올라가지 않습니다.
 
 ## 팀이 함께 쓰기
@@ -71,7 +73,7 @@ python cafe/server.py --watch --share
 ```mermaid
 flowchart LR
   A["손님 한 줄<br/>'또 비 맞았어'"] --> C{"코드<br/>위기 말인가"}
-  C -->|예| X["109 안내<br/>AI·기억에 안 보냄"]
+  C -->|예| X["109나 112 안내<br/>AI·기억에 안 보냄"]
   C -->|아니오| T["AI<br/>속뜻 풀기"]
   T --> M[("벡터DB<br/>손님 기억")]
   T --> D[("벡터DB<br/>요리 84가지")]
@@ -112,6 +114,7 @@ flowchart LR
 | `cafe/kitchen.py` | 요리 찾기 |
 | `cafe/check.py`, `cafe/safety.py` | 주인장 말 검사, 위기 말 막기 |
 | `cafe/dishes.py` | 요리표 읽기, 재료에서 그림과 알레르기 만들기 |
+| `cafe/diet.py` | 비건, 채식, 매운맛, 오이처럼 가려 먹는 말 알아듣기 |
 | `cafe/looks.py` | 요리마다 흔히 아는 모습으로 담는 법 |
 | `cafe/steps.py` | 요리마다 레시피의 조리 순서 |
 | `cafe/recipe.py`, `cafe/data/shots.txt` | 영수증 뒷면의 레시피. 재료 글을 나누고, 조리 순서마다 넣을 조리 장면을 고릅니다 |

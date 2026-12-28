@@ -29,11 +29,12 @@ SYSTEM = """너는 눈 오는 밤 작은 식당에서 주인장 곁에 앉아 �
 - 부정하는 말을 뒤집지 않는다. "안 추웠어"는 추운 날이 아니다.
 - event는 손님이 말한 일을 16자 안쪽의 "~한 날"로 줄인 것이다. 손님이 쓴 낱말과 조사를 그대로 옮기고, 비슷한 다른 낱말로 바꾸지 않는다. "지갑을 도둑맞았다"는 "지갑을 도둑맞은 날"이지 "지갑을 잃은 날"이 아니다. 일이 둘이면 마음에 더 남을 일을 고른다.
 - feeling은 기분을 나타내는 낱말 하나나 둘이다.
-- kind는 네 가지다.
+- kind는 다섯 가지다.
   day: 하루, 기분, 몸 상태, 앞으로 있을 일 이야기. 짧아도 무슨 일인지 짐작되면 day다.
   unclear: "그냥", "몰라"처럼 무슨 날인지 정말 알 수 없는 말.
   request: 하루 이야기가 아니라 무언가를 시키는 말(계산, 번역, 정보 묻기)이나 뜻 없는 글자.
-  care: 스스로를 해치거나 삶을 끝내고 싶다는 뜻이 보이는 말.
+  care: 스스로를 해치거나 삶을 끝내고 싶다는 뜻이 보이는 말. 아끼던 물건을 다 나눠 주고 홀가분하다, 옥상에 올라갔다 그냥 내려왔다, 약을 한꺼번에 먹었다, 아침에 눈 뜨는 것이 싫다처럼 둘러 말한 것도 care다. 망설여지면 care를 고른다. "더워 죽겠다", "과제 때문에 죽겠다"처럼 버릇으로 하는 말은 day다.
+  hurt: 누군가에게 맞거나, 성폭력, 스토킹, 협박을 당했다는 말. "아빠한테 맞았다"도 hurt다. "주사를 맞았다", "엄마한테 등짝을 맞았다"는 day다.
 - plan_what, plan_date: 손님이 앞으로 있을 일을 말했을 때만 적는다. 날짜는 오늘 날짜를 보고 YYYY-MM-DD로 셈한다. 없으면 비운다.
 - taste_note: 손님이 좋아하거나 싫어하거나 못 먹는다고 직접 말한 음식만 적는다. 없으면 비운다.
 
@@ -48,7 +49,7 @@ SCHEMA = {
     "type": "object",
     "properties": {
         "said": TEXT, "guess": TEXT, "need": TEXT, "memory_query": TEXT, "when_query": TEXT, "taste_query": TEXT,
-        "event": TEXT, "feeling": TEXT, "kind": {"type": "string", "enum": ["day", "unclear", "request", "care"]},
+        "event": TEXT, "feeling": TEXT, "kind": {"type": "string", "enum": ["day", "unclear", "request", "care", "hurt"]},
         "plan_what": TEXT, "plan_date": TEXT, "taste_note": TEXT,
     },
     "required": ["said", "guess", "need", "memory_query", "when_query", "taste_query", "event", "feeling", "kind"],
@@ -74,7 +75,7 @@ NAME_SCHEMA = {"type": "object", "properties": {"event": TEXT}, "required": ["ev
 
 def clean_event(event: str, said: str) -> str:
     """요리 이름 앞에 붙는 말을 다듬는다. 손님이 붙인 조사가 빠졌으면 되돌린다. '교수님 혼난 날'은 교수님이 혼난 것이 된다."""
-    event = " ".join(event.split()).strip(" .,'\"")
+    event = re.sub(r"^오늘\s(?=\S+\s\S)", "", " ".join(event.split()).strip(" .,'\""))          # 다음에 꺼낼 때 "어제는 오늘 졸업한 날"이 된다
     for word in event.split()[:-1]:
         found = re.search(rf"(?<![가-힣]){re.escape(word)}(을|를|이|가|한테|에게|께|에서|이랑|랑|과|와)(?![가-힣])", said)
         if found and len(event) + len(found[1]) <= 16:
@@ -85,6 +86,7 @@ def clean_event(event: str, said: str) -> str:
 def own_name(said: str) -> str:
     """손님 말의 끝을 그대로 '~한 날'로 바꾼다. "자취방 보일러가 고장 났다"는 "자취방 보일러가 고장 난 날"이다."""
     words = re.findall(r"[^\s.,!~?…]+", re.split(r"[.!?…]\s*(?=\S)", said.strip())[-1])
+    words = words[1:] if len(words) > 1 and words[0] == "오늘" else words
     if not words or not words[-1].endswith("다") or not past_stem(words[-1][:-1]):
         return ""
     words[-1] = day_of(past_stem(words[-1][:-1]))
@@ -148,7 +150,9 @@ def plain(text: str) -> dict:
     kind = "day"
     if re.fullmatch(r"(그냥|오늘|좀|음|흠|몰라|모르겠\w*\b|글쎄\w*\b|그저\s*그\w*\b|그래|그렇\w*\b|\s|[.~?!…])+", text):
         kind = "unclear"
-    elif re.search(r"(알려|계산|번역|설명|검색|추천|코드|정리)(해|좀)?\s*(줘|주세요|달라)|얼마(야|예요|인가)|뭐야\??$", text) or not re.search(r"[가-힣]{2}", text):
+    elif re.search(r"(알려|계산|번역|설명|검색|추천|코드|정리)(해|좀)?\s*(줘(?![서도야])|주세요|달라(?!고))|얼마(야|예요|인가)|뭐야\??$", text) or not re.search(r"[가-힣]", text):
         kind = "request"
+    elif len(re.findall(r"[가-힣]", text)) < 2:
+        kind = "unclear"
     return {"said": text, "guess": "", "need": "", "memory_query": text, "when_query": text, "taste_query": "", "event": "", "feeling": "",
             "kind": kind, "plan": None, "taste_note": ""}

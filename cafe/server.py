@@ -54,7 +54,7 @@ class Restaurant:
         self.notes = Notes(store, embedder)
         self.kitchen = Kitchen(store, embedder, self.menu)
         if llm is None and settings.has_llm:
-            llm = LLM(settings.base_url, settings.model, settings.api_key, settings.effort, settings.timeout)
+            llm = LLM(settings.base_url, settings.model, settings.api_key, settings.effort, settings.timeout, settings.spare)
         self.keeper = Keeper(llm, self.kitchen, self.memory, self.notes)
         self.store = store
         self._seats: dict[str, Visit] = {}
@@ -79,6 +79,7 @@ class Restaurant:
             visit = self._seats.get(number)
         if visit is None or visit.guest != guest:
             raise LookupError("자리를 찾지 못했다. 문을 다시 열고 들어온다")
+        visit.born = time.monotonic()
         return visit
 
     @staticmethod
@@ -119,6 +120,10 @@ class Restaurant:
         return {"trace": list(self.find_seat(guest, str(body.get("visit", ""))).steps)}
 
     def forget(self, guest: str, body: dict) -> dict:
+        with self._keep_lock:           # 적는 도중에 지우면 앞으로 있을 일만 남아, 지운 날을 다시 꺼낸다
+            return self._forget(guest, body)
+
+    def _forget(self, guest: str, body: dict) -> dict:
         with self._lock:                # 지운 날의 자리에서는 쪽지도 받지 않는다. 받으면 그날과 함께 지울 수 없는 쪽지가 남는다
             for visit in self._seats.values():
                 if visit.guest == guest and (body.get("all") is True or str(body.get("id")) in visit.kept):
@@ -146,7 +151,7 @@ class Restaurant:
         return self.keeper.leave_note(self.find_seat(guest, str(body.get("visit", ""))), str(body.get("text", "")), self.now(body))
 
     def notes_desk(self, guest: str, body: dict) -> dict:
-        """가게 사람이 쪽지를 읽고 붙이거나 버린다. 이 컴퓨터에서만 열린다."""
+        """가게 사람이 쪽지를 읽고 붙이거나 버린다. 이 컴퓨터에서, 또는 --share 링크를 받은 팀만 연다."""
         left = []
         if body.get("up"):
             self.notes.approve(str(body["up"]))
@@ -242,10 +247,12 @@ def make_handler(place: Restaurant, key: str = ""):
                 if not 0 < size <= 20_000:
                     raise ValueError("보낸 내용이 비었거나 너무 길다")
                 body = json.loads(self.rfile.read(size))
+                if not isinstance(body, dict):
+                    raise ValueError("칸이 있는 JSON으로 보내야 한다")
                 self.reply(action(self.guest_name(str(body.get("guest", ""))), body))
             except LookupError as error:
                 self.reply({"error": str(error)}, 410)
-            except (ValueError, KeyError, TypeError) as error:
+            except (ValueError, KeyError, TypeError, OverflowError) as error:
                 self.reply({"error": str(error)}, 400)
             except Exception as error:  # 화면이 멈추지 않게 까닭만 알리고 서버는 계속 돈다
                 print(f"{datetime.now():%H:%M:%S} 오류 {type(error).__name__}: {error}", flush=True)
@@ -264,7 +271,7 @@ def keep_open(port: int, shared: bool) -> None:
             return True
         if not share.locked(port):
             return False
-        if tunnel is None:
+        if tunnel is None or tunnel.poll() is not None:          # 인터넷이 끊겨 주소가 닫혔으면 새로 만든다. 링크가 바뀐다
             tunnel = share.open_door(port, key)
         elif tunnel.words:
             print(f"다시 열었습니다. 링크는 그대로입니다.\n{tunnel.words}", flush=True)

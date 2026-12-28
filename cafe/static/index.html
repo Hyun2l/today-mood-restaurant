@@ -643,7 +643,7 @@ async function tell(){
   if(d.kind!=='menu'){hint(d.line,d.kind==='care');$('#mood').value='';$('#mood').focus();return}
   evening.said=d.said; evening.event=d.event; document.activeElement&&document.activeElement.blur();
   d.dishes.forEach(x=>DISH[String(x.id)]=face(x));
-  $('#heard').textContent=`“${evening.said}”`; hint('');
+  $('#heard').textContent=`“${evening.said}”`; hint(d.cut?'지금은 AI가 답하지 못해, 미리 적어 둔 대로 골랐습니다.':'');
   $('#menu').replaceChildren(...d.dishes.map(x=>{const b=el('button',x.id===d.pick?'rec':'');b.type='button';b.dataset.id=x.id;b.append(el('b','','주인장 추천'),foodArt(x.id,''),el('span','',x.name),el('small','',x.taste));b.onclick=()=>choose(x.id);return b}));
   $('#order').classList.add('chosen');$('#tell').textContent='주문한다';choose(d.pick);recall(d.memory)}
 function choose(id){chosen=id;document.querySelectorAll('#menu button').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.id===id)))}
@@ -876,7 +876,7 @@ addEventListener('resize',()=>{fit();if(phase==='board'){near();vB=VIEW.board}dr
 window.__at=(p,sec,d)=>{if(d)setDish(d);if(p[0]==='k')camX=cur.at[+p[1]-1];go(p);camFrom=camX;t0=clock-sec;vT=clock-99;draw()};
 // who writes the keeper's lines and where the guest's words go, told before the first word
 const ABOUT={here:'주인장의 말은 AI가 씁니다. 적으신 말은 이 컴퓨터 밖으로 나가지 않습니다.',google:'주인장의 말은 AI가 씁니다. 적으신 말은 Google에 보내 답을 받으니 이름이나 연락처는 적지 마세요. 만 18세부터 이용할 수 있습니다.',outside:'주인장의 말은 AI가 씁니다. 적으신 말은 바깥 서버에 보내 답을 받으니 이름이나 연락처는 적지 마세요.'};
-{const m=await (await fetch('/api/meta')).json(); for(const d of m.dishes)DISH[d.id]=face(d); setDish(Object.keys(DISH)[0]); $('#about').textContent=ABOUT[m.where]||''}
+{const m=await (await fetch('/api/meta')).json(); for(const d of m.dishes)DISH[d.id]=face(d); setDish(Object.keys(DISH)[0]); $('#about').textContent=ABOUT[m.where]||'지금은 AI 없이 문을 열었습니다. 메뉴와 주인장의 말은 미리 적어 둔 대로 나옵니다.'}
 notes(); fit(); go('title'); vT=-99; window.__ok=true; requestAnimationFrame(loop);
 </script>
 </body>

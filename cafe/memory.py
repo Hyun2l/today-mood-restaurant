@@ -70,8 +70,9 @@ class Memory:
         rows = self.store.query(NAME, where, ["id", "visit", "day", "text", "data"])
         return sorted(({**row, "data": json.loads(row["data"])} for row in rows if row["id"] == row["visit"]), key=lambda row: (row["day"], row["id"]), reverse=True)
 
-    def visits(self, guest: str) -> list[dict]:
-        return [{"id": str(row["id"]), "day": to_date(row["day"]).isoformat(), **row["data"]} for row in self._rows(guest, "visit")]
+    def visits(self, guest: str, until: date | None = None) -> list[dict]:
+        """until 뒤의 날은 뺀다. [하루 뒤로]로 미리 적어 둔 날을 "아까는"이라고 꺼내지 않는다."""
+        return [{"id": str(row["id"]), "day": to_date(row["day"]).isoformat(), **row["data"]} for row in self._rows(guest, "visit") if until is None or row["day"] <= day_number(until)]
 
     def notes(self, guest: str, kind: str) -> list[dict]:
         return [{"id": str(row["id"]), "text": row["text"], "day": to_date(row["day"]).isoformat(), **row["data"]} for row in self._rows(guest, kind)]

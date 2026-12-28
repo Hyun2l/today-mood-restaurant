@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from config import DATA, ROOT
+from diet import diet, labels
 from looks import lay_out
 from recipe import goods, load_shots
 from steps import steps
@@ -100,13 +101,13 @@ PARTS = [Part(*row) for row in (
 )]
 
 # 묶어 부르는 말. 여기에 드는 재료를 모두 뺀다.
-MEAT, SEAFOOD = r"(?<![가-힣])고기|육류", r"해산물|해물"
+MEAT, SEAFOOD = r"(?<![가-힣])고기|육류", r"해산물|해물|어패류"
 ONE = r"(?=[\s을를은는이가도만과와랑에,/알못]|하고|$)"      # 밀, 게, 굴처럼 한 글자인 이름은 뒤에 이런 말이 올 때만 재료로 읽는다. "밀린 일", "게다가"가 있어서다
 
 # 현호 님이 만든 알레르기 표. 재료 글자에서 읽는다. (손님이 하는 말, 재료 글자)
 # 간장과 된장의 밀, 김치의 새우젓처럼 재료 글자에는 안 보여도 흔히 드는 것까지 적는다.
 ALLERGENS = {
-    "우유": (r"우유|유제품|유당|치즈|(?<!땅콩)버터|(?<![선썬])크림|요거트|요구르트|라떼|밀크", r"우유|밀크|버터|치즈|크림|요거트|요구르트"),
+    "우유": (r"우유|유제품|유당|락토스|치즈|(?<!땅콩)버터|(?<![선썬])크림|요거트|요구르트|라떼|밀크", r"우유|밀크|버터|치즈|크림|요거트|요구르트"),
     "밀": (rf"밀[가까]루|글루텐|(?<![가-힣])밀{ONE}", r"밀가루|박력분|파스타|스파게티|펜네|푸실리|국수|면|빵|바게트|크루[통퉁]|카스텔라|카레가루|어묵|고추장|된장|간장"),
     "메밀": (r"메밀|(?<![가-힣])소바", r"메밀"),
     "달걀": (r"달걀|계란|난류|마요네즈", r"달걀|계란|마요네즈|카스텔라"),
@@ -320,6 +321,7 @@ BLAMELESS, HARMLESS = [[re.compile(rf"(?:{why})\S*\s(?:(?!\S*(?:으면|시면|�
     (r"(?<![가-힣])(?:잤|자서|자고)|야식|국물", r"부[었어은]|붓"), (r"침대|소파|이불", "쓰러"), (r"운동|계단|뛰|달[리려]|등산|러닝", r"숨|쓰러"), (r"매[운워웠콤]|뜨거(?:운|워서|웠)", r"부[었어]|붓|따[가끔]|숨"), (r"(?<![가-힣])빵", r"목이?\s?[막메]"),          # "라면 먹고 잤더니 얼굴이 부었어요"
     (r"(?<![으시]면\s)(?:(?:머리|몸|샤워|목욕)\S?\s[못안]\s?[감씻하해]|[못안]\s?씻|건조(?:해서|하니|한데)|염색|풀독|(?:땀|옷|니트|스웨터|양말|목도리|이불|털|햇[빛볕])\S?\s(?:때문|탓|나서|차서|입|신|타서)|(?<![가-힣])귀[가도](?=.*(?:누[가구]|욕|얘기|흉|뒷담)))", r"가려[워운움웠]|가렵|간지[러럽]|근질|따[가끔]"),          # "머리를 못 감아서 가려웠어요"
 )))]
+CRAVED.append(re.compile(rf"{DISH}\s{FEW}{MISSED}(?=[\s.!?]+(?:아쉬|아쉽|속상|슬[퍼펐프]|서[운러]))"))          # "치킨 못 먹어서 슬펐다"
 CLAUSE = rf"{STOP}|(?:데|지만){SIGH}*\s+"                                                                                          # 앞말과 뒷말이 갈리는 곳
 
 
@@ -463,6 +465,24 @@ def refuses(hit: re.Match) -> bool:
 
 
 def cannot_eat(text: str) -> tuple[set[str], set[str], set[str]]:
+    """알레르기처럼 재료를 댄 말(ingredients_refused)과, 비건이나 매운맛처럼 먹는 방식을 말한 것(diet.py)을 같이 읽는다."""
+    today, always, passed = ingredients_refused(text)
+    now, never = diet(text)
+    always = always | never | nearly_died(text)
+    return today | now | always, always, passed - always
+
+
+DEADLY = re.compile(rf"(?P<food>{RISKY})\S{{0,2}}\s(?:(?:조금만?|모르고|실수로|잘못)\s)?(?:(?:먹고|먹었다가|먹으면|먹고\s나서)\s(?:\S+\s){{0,2}}?(?:죽을\s?뻔|죽(?:어요|는대?요|습니다|어$)|입원|병원[에을]?\s?(?:갔|실려|다녀)|실려)|(?:(?:저|나|내|제)\S{{0,3}}\s)?독(?:이[에야]|입니|이라)|섭취\s?(?:불가|금지))|의사\S*\s(?:\S+\s)?(?P<told>{FOOD})\S{{0,2}}\s(?:끊으라|먹지\s?말라|피하라)")
+TASTY = re.compile(r"매[운워웠콤]|맛있|배불|배\s?부|웃겨|비싸|(?:가격|값)")
+
+
+def nearly_died(text: str) -> set[str]:
+    """"땅콩 먹고 죽을 뻔했어요", "새우 먹고 입원했어요". 알레르기라는 말이 없어도 다시 내면 안 된다."""
+    return {name for line in re.split(r"[.!?\n]+", text) if not TASTY.search(line) for hit in DEADLY.finditer(line) if not re.search(rf"{PEOPLE}[이가은는도]?\s[^.]*$", line[:hit.start()])
+            for name, (said, _inside) in ALLERGENS.items() if re.compile(said).match(line, hit.start("food") if hit["food"] else hit.start("told"))}
+
+
+def ingredients_refused(text: str) -> tuple[set[str], set[str], set[str]]:
     """손님 말에서 (오늘 뺄 재료, 앞으로도 뺄 재료, 지나갈 까닭이 있어 그날만 못 먹는 재료)를 읽는다. "점심도 못 먹고 우유만 마셨다"를 듣고 우유를 빼면 안 된다."""
     text = re.sub(r"…|\.{2,}|[()~\"']", " ", text)
     if "회식" in text:          # 회식 이야기에 나오는 "사장님"은 직장 사장님이다
@@ -546,7 +566,8 @@ def allergens_noted(note: str, said: str) -> tuple[set[str], set[str]]:
     today, always, _passed = cannot_eat(note if "좋아" in note else f"{said}. {note}")
     once, never, _passed = cannot_eat(said)                                # 손님이 오늘만 빼 달라고 한 것을 AI가 "새우를 못 먹는다"로 줄여 적기도 한다. 알레르기라고 적은 것은 지우지 않는다
     allergic = never_eats(". ".join(ALLERGIC.findall(note))) or (named if re.search(ALLERGY, SNEEZE.sub(" ", ASIDE.sub(" ", note))) else set())          # "새우를 못 먹는다(알레르기)"처럼 이름과 떨어뜨려 적기도 한다
-    return today & named, (always & named) - (once - never - allergic)
+    (now, lasting), (only_now, _said_always) = diet(note), diet(said)          # "동물성은 안 먹어요"를 AI가 "비건"이라고 적기도 한다
+    return today & named | now, (always & named) - (once - never - allergic) | (lasting - (only_now - _said_always))
 
 
 def find_parts(ingredients: str, name: str = "") -> list[Part]:
@@ -660,7 +681,7 @@ def load_menu(table: Path = DATA / "menu.txt", recipes: Path = DATA / "recipes.j
         kind = KINDS[kind]
         dish = Dish(int(seq), name, kind, FIRES[fire], tint, taste, [w.strip() for w in when.split(",") if w.strip()],
                     doc["dish_name"], doc["method"], doc["ingredients"])
-        dish.allergens = sorted(set(allergens_in(doc["ingredients"])) | set((card or {}).get("allergens", [])))
+        dish.allergens = sorted(set(allergens_in(doc["ingredients"])) | set((card or {}).get("allergens", [])) | labels(taste, doc["ingredients"]))
         dish.look = make_look(name, kind, dish.fire, tint, parts) | (card or {}).get("look", {})
         cut, acts = steps(name, kind, dish.fire, dish.look)
         dish.scenes = make_scenes(kind, cut, acts)

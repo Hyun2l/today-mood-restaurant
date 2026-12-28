@@ -15,6 +15,7 @@ ENV_FILE = ROOT.parent / ".env"
 
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/openai"
 GEMINI_MODEL = "gemini-3.5-flash-lite"
+GEMINI_SPARE = "gemini-3.1-flash-lite,gemini-3-flash-preview"          # 앞 모델이 막히면 차례로 부른다. 무료 한도(하루 500번)를 모델마다 따로 센다
 LM_STUDIO = "http://127.0.0.1:1234"
 
 
@@ -25,6 +26,7 @@ class Settings:
     api_key: str
     effort: str
     store: Path
+    spare: tuple[str, ...] = ()
 
     @property
     def has_llm(self) -> bool:
@@ -89,6 +91,7 @@ def load(path: Path = ENV_FILE) -> Settings:
     if not key and env.get("GEMINI_API_KEY_FILE"):
         key = read_key(Path(env["GEMINI_API_KEY_FILE"]).expanduser())
     if key:
-        return Settings(GEMINI_URL, env.get("GEMINI_MODEL", GEMINI_MODEL), key, effort, store)
+        spare = tuple(name.strip() for name in env.get("GEMINI_SPARE", GEMINI_SPARE).split(",") if name.strip())
+        return Settings(GEMINI_URL, env.get("GEMINI_MODEL", GEMINI_MODEL), key, effort, store, spare)
     model = running_lm_studio()
     return Settings(f"{LM_STUDIO}/v1" if model else "", model, "", effort, store)
