@@ -3,8 +3,9 @@
     python cafe/server.py       http://127.0.0.1:8765
                                 http://127.0.0.1:8765/?guest=demo   2주 동안 드나든 단골로 들어가기(발표용)
                                 http://127.0.0.1:8765/notes          손님들이 남긴 쪽지를 읽고 벽에 붙이는 곳(가게용)
-    python cafe/server.py --share   팀이 함께 들어올 링크도 만든다 (share.py)
-    python cafe/server.py --watch   코드나 데이터를 저장하면 저절로 다시 켠다 (watch.py)
+    python cafe/server.py --share      팀이 함께 들어올 링크도 만든다 (share.py)
+    python cafe/server.py --watch      코드나 데이터를 저장하면 저절로 다시 켠다 (watch.py)
+    python cafe/server.py --trace-log  주방 뒤편의 단계별 기록을 store/traces에 남긴다 (기본 꺼짐)
 """
 
 from __future__ import annotations
@@ -35,6 +36,7 @@ from llm import LLM
 from memory import Memory
 from notes import Notes
 from store import Store
+from trace_log import TraceLogger
 
 STATIC = Path(__file__).resolve().parent / "static"
 FILES = {"vendor": {".js": "text/javascript; charset=utf-8", ".woff2": "font/woff2"},      # 인터넷이 없어도 화면이 뜨도록 같이 넣어 둔 것
@@ -44,7 +46,7 @@ SEAT_SECONDS = 60 * 60          # 한 시간 동안 조용한 자리는 치운�
 
 
 class Restaurant:
-    def __init__(self, settings: config.Settings, embedder=None, llm=None) -> None:
+    def __init__(self, settings: config.Settings, embedder=None, llm=None, trace_log: bool | None = None) -> None:
         self.settings = settings
         self.menu = load_menu()
         embedder = embedder or Embedder(settings.store / "menu_vectors.npz")
@@ -58,6 +60,8 @@ class Restaurant:
             llm = LLM(settings.base_url, settings.model, settings.api_key, settings.effort, settings.timeout, settings.spare)
         self.keeper = Keeper(llm, self.kitchen, self.memory, self.notes)
         self.store = store
+        enabled = (settings.trace_log or config.trace_log_enabled()) if trace_log is None else bool(trace_log)
+        self.tracer = TraceLogger(settings.store, enabled=enabled)
         self._seats: dict[str, Visit] = {}
         self._lock = Lock()
         self._demo_lock = Lock()
@@ -104,14 +108,21 @@ class Restaurant:
         text = str(body.get("text", "")).strip()
         if not text:
             raise ValueError("한 줄을 적어야 한다")
-        return self.keeper.order(self.find_seat(guest, str(body.get("visit", ""))), text, self.now(body))
+        visit = self.find_seat(guest, str(body.get("visit", "")))
+        answer = self.keeper.order(visit, text, self.now(body))
+        self.tracer.record("order", visit, answer)
+        return answer
 
     def remark(self, guest: str, body: dict) -> dict:
         visit = self.find_seat(guest, str(body.get("visit", "")))
         dish = int(body.get("dish", 0))
         if dish not in visit.offered:
             raise ValueError("내놓지 않은 요리다")
-        return self.keeper.remark(visit, dish, self.now(body))
+        cached = bool(visit.told and visit.dish == dish)
+        answer = self.keeper.remark(visit, dish, self.now(body))
+        if not cached:
+            self.tracer.record("remark", visit, answer)
+        return answer
 
     def keep(self, guest: str, body: dict) -> dict:
         with self._keep_lock:           # 두 번 눌려 한꺼번에 와도 하루는 한 번만 적는다
@@ -142,7 +153,12 @@ class Restaurant:
         return {"receipts": self.memory.visits(guest)}
 
     def wall(self, guest: str, body: dict) -> dict:
-        return self.keeper.wall(self.find_seat(guest, str(body.get("visit", ""))))
+        visit = self.find_seat(guest, str(body.get("visit", "")))
+        cached = visit.wall is not None
+        answer = self.keeper.wall(visit)
+        if not cached:
+            self.tracer.record("wall", visit, answer)
+        return answer
 
     def seen(self, guest: str, body: dict) -> dict:
         return self.keeper.seen(self.find_seat(guest, str(body.get("visit", ""))))
@@ -230,6 +246,8 @@ def make_handler(place: Restaurant, key: str = ""):
                     self.send(200, (STATIC / "notes.html").read_bytes(), "text/html; charset=utf-8")
                 elif url.path == "/cooking.js":                                      # 조리 동작
                     self.send(200, (STATIC / "cooking.js").read_bytes(), FILES["vendor"][".js"])
+                elif url.path == "/sound.js" and (STATIC / "sound.js").is_file():    # 효과음
+                    self.send(200, (STATIC / "sound.js").read_bytes(), "application/javascript; charset=utf-8")
                 elif (found := re.fullmatch(r"/(vendor|models)/[\w-][\w.-]*(\.\w+)", url.path)) and found[2] in FILES[found[1]] and (STATIC / url.path[1:]).is_file():
                     file, kind = STATIC / url.path[1:], FILES[found[1]][found[2]]
                     made = formatdate(file.stat().st_mtime, usegmt=True)
@@ -279,7 +297,7 @@ def make_handler(place: Restaurant, key: str = ""):
     return Handler
 
 
-def keep_open(port: int, shared: bool) -> None:
+def keep_open(port: int, shared: bool, trace_log: bool = False) -> None:
     """저장할 때마다 식당을 다시 켠다. 바깥 링크는 처음 한 번만 만든다."""
     key, tunnel = share.new_key() if shared else "", None
 
@@ -295,29 +313,39 @@ def keep_open(port: int, shared: bool) -> None:
             print(f"다시 열었습니다. 링크는 그대로입니다.\n{tunnel.words}", flush=True)
         return True
 
+    command = [sys.executable, __file__, "--port", str(port), "--inside"]
+    if trace_log:
+        command.append("--trace-log")
     try:
-        watch.run([sys.executable, __file__, "--port", str(port), "--inside"], {**os.environ, share.KEY_ENV: key}, opened)
+        watch.run(command, {**os.environ, share.KEY_ENV: key}, opened)
     finally:
         if tunnel:
             tunnel.terminate()
 
 
-def main() -> None:
+def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="오늘의 기분 식당")
     parser.add_argument("--port", type=int, default=PORT)
     parser.add_argument("--share", action="store_true", help="팀이 함께 들어올 링크를 만든다")
     parser.add_argument("--watch", action="store_true", help="코드나 데이터를 저장하면 저절로 다시 켠다")
+    parser.add_argument("--trace-log", action="store_true", help="주방 뒤편의 단계별 기록을 store/traces에 남긴다")
     parser.add_argument("--inside", action="store_true", help=argparse.SUPPRESS)        # watch가 켠 식당. 이 말을 모르는 옛 브랜치는 켜지지 않아, 열쇠 없이 바깥에 열리지 않는다
-    options = parser.parse_args()
+    return parser
+
+
+def main() -> None:
+    options = build_parser().parse_args()
     if options.watch:
-        keep_open(options.port, options.share)
+        keep_open(options.port, options.share, options.trace_log)
         return
     if options.inside:
         signal.signal(signal.SIGTERM, signal.default_int_handler)       # watch가 끄라고 하면 벡터DB를 닫고 끝낸다
     settings = config.load()
     print("재료를 꺼내는 중입니다. 처음 한 번은 모델을 받느라 몇 분 걸립니다.", flush=True)
-    place = Restaurant(settings)
+    place = Restaurant(settings, trace_log=True if options.trace_log else None)
     print(f"요리 {len(place.menu)}개, 주인장 AI: {settings.model if settings.has_llm else '없음 (.env에 키를 적거나 LM Studio에 모델을 올리면 켜집니다)'}", flush=True)
+    if place.tracer.enabled:
+        print(f"단계별 기록 저장 켜짐: {place.tracer.folder}", flush=True)
     print(f"문을 열었습니다. http://{HOST}:{options.port}/  (발표용 단골: http://{HOST}:{options.port}/?guest={demo.GUEST})", flush=True)
     key, tunnel = os.environ.get(share.KEY_ENV, "") if options.inside else share.new_key() if options.share else "", None
     try:
