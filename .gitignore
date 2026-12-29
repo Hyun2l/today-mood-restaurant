@@ -7,7 +7,9 @@ cache/
 # 손님 기록과 벡터DB. 저마다 자기 컴퓨터에 만들어진다. 올리지 않는다
 cafe/data/store/
 cafe/data/store_test/
+# API 키 파일. 올리지 않는다
 .env
+Gemini*.txt
 .claude/
 # 블렌더가 저장할 때마다 남기는 직전 백업
 *.blend[0-9]
