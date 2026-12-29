@@ -26,7 +26,7 @@ CONTACT = re.compile(r"https?:|www\.|\.(?:com|net|kr)\b|[\w.+-]+@|@\w{3,}|\d{2,3
 
 
 def refuse(text: str) -> str:
-    """붙일 수 없는 까닭. 위기 말은 여기서 보지 않는다. 그때는 거절이 아니라 109 안내가 나가야 한다."""
+    """붙일 수 없는 까닭. 위기 말은 여기서 보지 않는다. 그때는 거절이 아니라 109나 112 안내가 나가야 한다."""
     if len(text) < 2:
         return "쪽지를 적어 주세요."
     if len(text) > LONGEST:
@@ -68,7 +68,7 @@ class Notes:
             have = {note["text"] for state in ("up", "wait") for note in self.all(state)}
             for line in filter(None, (" ".join(raw.split()) for raw in lines.splitlines())):
                 text, _, dish = (part.strip() for part in line.partition("|"))
-                wrong = "위기 말로 보입니다" if safety.is_crisis(text) else refuse(text) or ("이미 있습니다" if text in have else "") or ("요리표에 없는 요리입니다" if dish and dish not in dishes else "")
+                wrong = "위기 말로 보입니다" if safety.look(text) else refuse(text) or ("이미 있습니다" if text in have else "") or ("요리표에 없는 요리입니다" if dish and dish not in dishes else "")
                 if wrong:
                     left.append(f"{line} → {wrong}")
                     continue

@@ -80,12 +80,6 @@ def parse_detail(html: bytes, meta: dict) -> dict:
     }
 
 
-def one(seq: str) -> dict:
-    meta = next(row for row in recipe_list() if row["rcp_seq"] == seq)
-    html = fetch(DETAIL_URL.format(seq=seq))
-    return parse_detail(html, meta)
-
-
 def main() -> None:
     rows = recipe_list()
     print(f"목록 {len(rows)}", flush=True)

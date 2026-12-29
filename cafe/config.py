@@ -5,7 +5,9 @@ from __future__ import annotations
 import json
 import os
 import re
+import sys
 import urllib.request
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -17,6 +19,8 @@ GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/openai"
 GEMINI_MODEL = "gemini-3.5-flash-lite"
 GEMINI_SPARE = "gemini-3.1-flash-lite,gemini-3-flash-preview"          # 앞 모델이 막히면 차례로 부른다. 무료 한도(하루 500번)를 모델마다 따로 센다
 LM_STUDIO = "http://127.0.0.1:1234"
+TRACE_LOG_ENV = "DINER_TRACE_LOG"
+_TRUTHY = frozenset({"1", "true", "yes", "on"})
 
 
 @dataclass(frozen=True)
@@ -27,6 +31,7 @@ class Settings:
     effort: str
     store: Path
     spare: tuple[str, ...] = ()
+    trace_log: bool = False
 
     @property
     def has_llm(self) -> bool:
@@ -51,11 +56,11 @@ class Settings:
 def read_env(path: Path = ENV_FILE) -> dict[str, str]:
     values: dict[str, str] = {}
     if path.is_file():
-        for raw in path.read_text(encoding="utf-8").splitlines():
+        for raw in path.read_text(encoding="utf-8-sig").splitlines():
             line = raw.strip()
             if line and not line.startswith("#") and "=" in line:
                 name, value = line.split("=", 1)
-                values[name.strip()] = value.strip().strip("\"'")
+                values[name.strip().removeprefix("export ").strip()] = re.sub(r"(?:^|\s+)#.*", "", value.strip()).strip("\"'")
     values.update(os.environ)
     return values
 
@@ -78,20 +83,30 @@ def running_lm_studio() -> str:
         return ""
 
 
+def trace_log_enabled(env: Mapping[str, str] | None = None) -> bool:
+    """단계별 기록 파일 저장 여부. 평소에는 꺼져 있고 DINER_TRACE_LOG가 1/true/yes/on일 때만 켠다."""
+    source = os.environ if env is None else env
+    return str(source.get(TRACE_LOG_ENV, "")).strip().lower() in _TRUTHY
+
+
 def load(path: Path = ENV_FILE) -> Settings:
     """AI를 고르는 순서: LLM_BASE_URL -> GEMINI_API_KEY -> 켜져 있는 LM Studio. 셋 다 없으면 AI 없이 돈다."""
     env = read_env(path)
     store = Path(env.get("DINER_STORE") or DATA / "store").expanduser()
     effort = env.get("LLM_EFFORT", "")
-    if env.get("LLM_OFF"):
-        return Settings("", "", "", "", store)
+    trace_log = trace_log_enabled(env)
+    if env.get("LLM_OFF", "").strip().lower() in _TRUTHY:
+        return Settings("", "", "", "", store, trace_log=trace_log)
     if env.get("LLM_BASE_URL"):
-        return Settings(env["LLM_BASE_URL"].rstrip("/"), env.get("LLM_MODEL", "local"), env.get("LLM_API_KEY", ""), effort, store)
+        return Settings(env["LLM_BASE_URL"].rstrip("/"), env.get("LLM_MODEL", "local"), env.get("LLM_API_KEY", ""), effort, store, trace_log=trace_log)
     key = env.get("GEMINI_API_KEY", "")
     if not key and env.get("GEMINI_API_KEY_FILE"):
-        key = read_key(Path(env["GEMINI_API_KEY_FILE"]).expanduser())
+        key_file = Path(env["GEMINI_API_KEY_FILE"]).expanduser()
+        key = read_key(key_file)
+        if not key:
+            print(f"키를 찾지 못해 AI 없이 켭니다. 키 파일을 확인해 주세요: {key_file}", file=sys.stderr)
     if key:
         spare = tuple(name.strip() for name in env.get("GEMINI_SPARE", GEMINI_SPARE).split(",") if name.strip())
-        return Settings(GEMINI_URL, env.get("GEMINI_MODEL", GEMINI_MODEL), key, effort, store, spare)
+        return Settings(GEMINI_URL, env.get("GEMINI_MODEL") or GEMINI_MODEL, key, effort, store, spare, trace_log=trace_log)
     model = running_lm_studio()
-    return Settings(f"{LM_STUDIO}/v1" if model else "", model, "", effort, store)
+    return Settings(f"{LM_STUDIO}/v1" if model else "", model, "", effort, store, trace_log=trace_log)

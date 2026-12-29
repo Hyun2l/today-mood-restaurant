@@ -31,7 +31,7 @@
 <script>
 const $=q=>document.querySelector(q), el=(t,x,c)=>{const n=document.createElement(t);if(x!=null)n.textContent=x;if(c)n.className=c;return n};
 async function call(body){
-  try{const r=await fetch('/api/notes',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({guest:'desk',...body})}),d=await r.json();if(!r.ok)throw 0;draw(d);return d}
+  try{const r=await fetch('/api/notes',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({guest:'desk',...body})}),d=await r.json();if(!r.ok)return void($('#said').textContent=`하지 못했습니다. ${d.error}`);$('#said').textContent='';draw(d);return d}
   catch{$('#said').textContent='하지 못했습니다. 서버가 켜져 있는지 보고 다시 눌러 주세요.'}}
 function row(n,waiting){const li=el('li'),p=el('p',n.text);p.append(el('small',[n.day,n.dish].filter(Boolean).join(' · ')));li.append(p);
   if(waiting){const b=el('button','붙이기');b.onclick=()=>call({up:n.id});li.append(b)}

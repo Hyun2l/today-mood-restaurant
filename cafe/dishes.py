@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from config import DATA, ROOT
-from diet import diet, labels
+from diet import ALLERGY, SOMEONE, diet, labels
 from looks import lay_out
 from recipe import goods, load_shots
 from steps import steps
@@ -120,6 +120,10 @@ ALLERGENS = {
     "오징어": (rf"오징어|낙지|문어|[주쭈]꾸미|한치|연체류|{SEAFOOD}", r"오징어|낙지|문어|[주쭈]꾸미|먹물"),
     "토마토": (r"토마토|케[첩찹]", r"토마토|케첩|케찹"),
     "복숭아": (r"복숭아", r"복숭아"),
+    "키위": (r"키위", r"키위"),
+    "바나나": (r"바나나", r"바나나"),
+    "망고": (r"망고", r"망고"),
+    "파인애플": (r"파인애플", r"파인애플"),
     "돼지고기": (rf"돼지(?:고기)?|삼겹|족발|제육|돈[가까]스|순대|소시지|베이컨|(?<![가-힣])햄(?!버거|스터|릿)|{MEAT}", r"돼지|돈육|베이컨|햄|삼겹"),
     "쇠고기": (rf"소고기|쇠고기|한우|{MEAT}", r"소고기|쇠고기|소불고기|(?<!닭)안심|L\.*A갈비|등심얇게"),
     "닭고기": (rf"닭(?!살\s)(?:고기)?|치킨|{MEAT}", r"닭"),
@@ -150,6 +154,7 @@ class Dish:
     ingredients: str
     allergens: list[str] = field(default_factory=list)
     days: list[str] = field(default_factory=list)
+    means: list[str] = field(default_factory=list)      # 결국 어떤 날에 어울리나. data/meaning.txt에서 읽는다
     scenes: list[str] = field(default_factory=list)
     look: dict = field(default_factory=dict)
     title: str = ""                                          # 카드에 적은 이름. AI가 없을 때 쓴다
@@ -178,6 +183,9 @@ class Dish:
         return [f"k{i}" for i in range(1, len(self.look["acts"]) + 1)]
 
 
+ONLY_IN_STEPS = {916: {"우유"}, 825: {"오이", "깻잎"}}          # 재료 글에는 없고 조리 순서에만 나오는 것. 미니버거의 버터, 잡채의 오이와 깻잎
+
+
 def allergens_in(ingredients: str) -> list[str]:
     return sorted(name for name, (_said, inside) in ALLERGENS.items() if re.search(inside, ingredients))
 
@@ -190,7 +198,6 @@ FOOD = "|".join(said for said, _inside in ALLERGENS.values())
 PAST = "[" + "".join(chr(c) for c in range(ord("가"), ord("힣") + 1) if (c - ord("가")) % 28 == 20 and chr(c) not in "있겠") + "]"      # 받침이 ㅆ인 글자. "못 먹었다", "못 먹고 잤다"처럼 지나간 일을 가려낸다
 WORDS = r"(?:[가-힣]+\s+){0,4}?"
 
-ALLERGY = r"(?:알(?:[레래러]르|[러레])[기긴깁지쥐]|알르레기|[앨엘]러지|불내증)"
 RASH = (r"(?:두드러기|발진|가려[워우운움웠]|가렵|간지[러럽]|간질|근질|따끔|따가|부어|부[었풀]|붓|시?[뻘빨][개갛게겋]|숨[이도을]?\s*(?:막|안|차|가쁘|못)|목[이도]?\s*막|호흡|쇼크|아나필락시스|쓰러(?!져\s*[자잤])|응급실)")
 UPSET = (r"(?:배탈|설사|화장실(?!\s*(?:청소|공사|수리))|(?<!멘)탈[이도]?\s*[나났]|(?<![가-힣])체[해하했할함한]|얹[혀혔히힌]|(?<![가-힣])토[해하했할함]|구토|메스|더부룩|꾸르?륵|부글|(?<!시)가스(?!비|\s*(?:점검|검침|요금))|부대[끼껴낀]|"
          r"배[가도]?\s*(?:너무\s*|자주\s*|살살\s*|많이\s*|계속\s*)?아[파프팠픈]|(?<!계)속[이도]?\s*(?:안\s*좋|쓰|아[파프팠픈]|뒤집|울렁))")
@@ -553,6 +560,11 @@ def never_eats(text: str) -> set[str]:
     return cannot_eat(text)[1]
 
 
+def allergy_missed(text: str) -> bool:
+    """알레르기가 있다는데 어느 재료인지 알아듣지 못했는가. 말없이 지나가면 손님은 뺀 줄 안다."""
+    return any((hit := re.search(rf"{ALLERGY}(?!\s?(?:검사|반응|주사))", line)) and not re.search(SOMEONE, line[:hit.start()]) for line in re.split(r"[.!?\n…]+", CURED.sub(" ", SNEEZE.sub(" ", ASIDE.sub(" ", text))))) and not cannot_eat(text)[0]
+
+
 def allergens_said(text: str) -> set[str]:
     return cannot_eat(text)[0]
 
@@ -640,6 +652,20 @@ def load_days(numbers: dict[str, int], path: Path = DATA / "days.txt") -> dict[i
     return days
 
 
+def load_means(numbers: dict[str, int], path: Path = DATA / "meaning.txt") -> dict[int, list[str]]:
+    """요리마다 '결국 어떤 날인가'를 넓은 말로 적은 줄을 요리 번호로 묶는다."""
+    means: dict[int, list[str]] = {}
+    for number, raw in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        name, _, days = (cell.strip() for cell in line.partition("|"))
+        if name not in numbers or numbers[name] in means or not days:
+            raise ValueError(f"{path.name} {number}번째 줄: '요리 이름 | 어떤 날, 어떤 날'로 적는다. 요리표에 있는 이름을 한 번만 적는다")
+        means[numbers[name]] = [day.strip() for day in days.split(",") if day.strip()]
+    return means
+
+
 def load_said(path: Path = DATA / "said.txt") -> dict[str, list[str]]:
     """요리 이름 -> [먹기 전 생각, 첫술 생각, 주인장이 내주는 말]"""
     said: dict[str, list[str]] = {}
@@ -681,7 +707,7 @@ def load_menu(table: Path = DATA / "menu.txt", recipes: Path = DATA / "recipes.j
         kind = KINDS[kind]
         dish = Dish(int(seq), name, kind, FIRES[fire], tint, taste, [w.strip() for w in when.split(",") if w.strip()],
                     doc["dish_name"], doc["method"], doc["ingredients"])
-        dish.allergens = sorted(set(allergens_in(doc["ingredients"])) | set((card or {}).get("allergens", [])) | labels(taste, doc["ingredients"]))
+        dish.allergens = sorted(set(allergens_in(doc["ingredients"])) | set((card or {}).get("allergens", [])) | labels(taste, doc["ingredients"]) | ONLY_IN_STEPS.get(int(seq), set()))
         dish.look = make_look(name, kind, dish.fire, tint, parts) | (card or {}).get("look", {})
         cut, acts = steps(name, kind, dish.fire, dish.look)
         dish.scenes = make_scenes(kind, cut, acts)
@@ -704,4 +730,6 @@ def load_menu(table: Path = DATA / "menu.txt", recipes: Path = DATA / "recipes.j
     for path in (DATA / "days.txt", DATA / "days_public.txt"):
         for number, lines in load_days(numbers, path).items():
             menu[number].days += lines
+    for number, lines in load_means(numbers).items():
+        menu[number].means = lines
     return menu

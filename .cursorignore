@@ -1,0 +1,16 @@
+# AI 에이전트가 읽거나 인덱싱하지 않도록 민감 파일과 로컬 데이터를 제외한다
+
+# API 키 파일 (.env.example은 제외하지 않는다)
+.env
+.env.local
+Gemini*.txt
+
+# 손님 기록과 벡터DB
+cafe/data/store/
+cafe/data/store_test/
+
+# 가상환경과 캐시
+.venv/
+__pycache__/
+.pytest_cache/
+cache/

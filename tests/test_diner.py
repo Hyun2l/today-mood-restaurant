@@ -14,6 +14,9 @@ import pytest
 import config
 import demo
 import dishes
+import grade
+import keeper as keeper_module
+import kitchen as kitchen_module
 import llm as llm_module
 import looks
 import safety
@@ -27,18 +30,18 @@ from diet import FISH, MEAT, SPICY
 from dishes import ALLERGENS, allergens_said, cannot_eat, ingredients_refused, load_menu, never_eats
 from embed import Embedder
 from fakes import FakeEmbedder, FakeLLM
-from keeper import ENCORE, NOT_ENCORE, ASK_LINE, SERVES, Visit
+from keeper import ENCORE, NOT_ENCORE, ASK_LINE, SERVES, Visit, order_schema
 from llm import LLM, LLMError, fit, pick_json
 from recipe import goods, load_shots
 from server import Door, Restaurant, make_handler
-from think import not_yet, name_day
+from think import not_yet, name_day, plain as plain_words
 from words import ago, day_of, honored, josa, past_stem
 
 NOW = datetime(2026, 12, 22, 19, 30)
 
 
 def thought(**change):
-    base = {"said": "비를 맞았다", "guess": "춥고 지쳤을 것이다", "need": "몸을 덥히기", "memory_query": "우산을 잃어버리고 비를 맞은 날", "when_query": "비를 맞거나 젖어서 추운 날",
+    base = {"said": "비를 맞았다", "guess": "춥고 지쳤을 것이다", "need": "몸을 덥히기", "memory_query": "우산을 잃어버리고 비를 맞은 날", "when_query": "비를 맞거나 젖어서 추운 날", "day_query": "몸이 젖어 추운 날",
             "taste_query": "아주 뜨겁고 맑은 국물", "event": "또 비 맞은 날", "feeling": "지침", "kind": "day", "plan_what": "", "plan_date": "", "taste_note": ""}
     return {**base, **change}
 
@@ -921,7 +924,12 @@ def test_whole_evening(make):
         number = json.loads(user)["지난날"][0]["번호"]
         return {"drafts": [{"line": "…뜨겁습니다. 천천히 드세요.", "memory": ""}, {"line": "…힘내세요.", "memory": ""}, {"line": "…12일 전에도 우산이 없으셨지요.", "memory": number}], "best": 3, "why": "알아봐 준다", "mood": "지친 날"}
 
-    place = make(listen=[thought()], choose=[choose], remark=[remark])
+    steps = [
+        {"reason": "비슷한 지난날을 찾는다", "tool": "recall", "query": "우산을 잃어버리고 비를 맞은 날", "taste": ""},
+        {"reason": "몸을 덥힐 요리를 찾는다", "tool": "find_dish", "query": "비를 맞거나 젖어서 추운 날", "taste": "아주 뜨겁고 맑은 국물"},
+        choose,
+    ]
+    place = make(listen=[thought()], choose=steps, remark=[remark])
     demo.seed(place.memory, place.menu, NOW.date())
     visit = Visit("demo")
     hello = place.keeper.greet(visit, NOW)
@@ -930,7 +938,7 @@ def test_whole_evening(make):
     assert place.memory.due_plan("demo", NOW.date()) is None       # 같은 일을 두 번 꺼내지 않는다
     menu = place.keeper.order(visit, "또 비 맞았어", NOW)
     assert menu["kind"] == "menu" and menu["pick"] == 2991 and len(menu["dishes"]) == 3
-    assert [s["name"] for s in menu["trace"]] == ["속뜻 풀기", "지난날 떠올리기", "요리 찾기", "주인장이 정하기"]
+    assert [s["name"] for s in menu["trace"]] == ["속뜻 풀기", "주인장이 기억 찾기", "주인장이 요리 찾기", "주인장이 정하기"]
     said = place.keeper.remark(visit, 2991, NOW)
     assert said["line"].startswith("…12일 전에도 우산이 없으셨지요. ") and said["title"] == "또 비 맞은 날의 닭곰탕" and said["memory"]["ago"] == "12일 전"
     kept = place.keeper.keep(visit, "양말은 괜찮았다", NOW)
@@ -956,25 +964,35 @@ def test_day_name_is_spelled_right():
 def test_remark_leaves_out_the_day_the_greeting_brought_up(make):
     """인사에서 꺼낸 어제 일은 한마디에서 또 꺼내지 않는다. AI가 있어도 없어도 그렇다."""
     def met():
-        return thought(said="친구를 만났다", event="친구를 만난 날", memory_query="친구를 만난 날")
+        return thought(said="친구를 만났다", event="친구를 만난 날", memory_query="친구를 만난 날", feeling="기쁨", mood="기쁜 날")
     def choose(user):
         return {"reason": "", "tool": "menu", "query": "", "taste": "", "dishes": [2991, 516, 708], "pick": 2991, "related": [json.loads(user)["지난날"][0]["번호"]]}
-    def remark(user):
-        assert "어제" not in user                                # 지난날로 건네지도 않는다
-        return {"drafts": [{"line": "…친구를 또 만나셨군요.", "memory": ""}] * 3, "best": 1, "why": "", "mood": "기쁜 날"}
-    for answers in ({"listen": [met(), met()], "remark": [remark]}, {"listen": [met(), met()], "remark": []}):
-        place = make(choose=[{"reason": "", "tool": "menu", "query": "", "taste": "", "dishes": [2991, 516, 708], "pick": 2991, "related": []}, choose],
-                     **(answers | {"remark": [{"drafts": [{"line": "…친구를 만나셨군요.", "memory": ""}] * 3, "best": 1, "why": "", "mood": "기쁜 날"}, *answers["remark"]]}))
+    find_step = {"reason": "요리 찾기", "tool": "find_dish", "query": "친구를 만난 날", "taste": "따뜻한 국물"}
+    recall_step = {"reason": "기억 찾기", "tool": "recall", "query": "친구를 만난 날"}
+    for with_ai in (True, False):
+        if with_ai:
+            place = make(
+                listen=[met(), met()],
+                choose=[find_step, {"reason": "", "tool": "menu", "query": "", "taste": "", "dishes": [2991, 516, 708], "pick": 2991, "related": []}, recall_step, find_step, choose],
+                remark=[{"drafts": [{"line": "…친구를 만나셨군요.", "memory": ""}] * 3, "best": 1, "why": "", "mood": "기쁜 날"}],
+            )
+        else:
+            place = make()
         seat = place.enter("a", {})
-        place.order("a", {"visit": seat["visit"], "text": "친구를 만났다"})
-        first = place.remark("a", {"visit": seat["visit"], "dish": 2991})["line"]
-        assert first.startswith("…친구를 만나셨군요. ")                   # 처음 온 손님에게는 들은 말을 알아준다
+        order1 = place.order("a", {"visit": seat["visit"], "text": "친구를 만났다"})
+        dish1 = 2991 if with_ai else order1["pick"]
+        first = place.remark("a", {"visit": seat["visit"], "dish": dish1})["line"]
+        if with_ai:
+            assert first.startswith("…친구를 만나셨군요. ")                   # 처음 온 손님에게는 들은 말을 알아준다
         place.keep("a", {"visit": seat["visit"], "diary": ""})
         seat = place.enter("a", {"later": 1})
-        assert seat["line"] == "…어제는 친구를 만난 날이라 하셨지요." and seat["memory"]["ago"] == "어제"
-        assert place.order("a", {"visit": seat["visit"], "later": 1, "text": "친구를 또 만났다"})["memory"]["ago"] == "어제"      # 메뉴판 옆에는 그대로 떠오른다
-        said = place.remark("a", {"visit": seat["visit"], "later": 1, "dish": 2991})
-        assert said["line"].lstrip("…") in SERVES["기쁜 날"] + [place.menu[2991].line] and said["memory"] is None, said["line"]      # 내주는 말만 짧게 한다
+        assert (seat["line"] == "…어제는 친구를 만난 날이라 하셨지요." if with_ai else seat["line"].startswith("…어제는 ")) and seat["memory"]["ago"] == "어제"
+        order2 = place.order("a", {"visit": seat["visit"], "later": 1, "text": "친구를 또 만났다"})
+        if with_ai:
+            assert order2["memory"]["ago"] == "어제"      # 메뉴판 옆에는 그대로 떠오른다
+        dish2 = 2991 if with_ai else order2["pick"]
+        said = place.remark("a", {"visit": seat["visit"], "later": 1, "dish": dish2})
+        assert said["line"].lstrip("…") in SERVES["기쁜 날"] + [place.menu[dish2].line] and said["memory"] is None, said["line"]      # 내주는 말만 짧게 한다
 
 
 def test_remark_is_short_when_the_past_does_not_come_up(make):
@@ -983,7 +1001,12 @@ def test_remark_is_short_when_the_past_does_not_come_up(make):
         return {"reason": "", "tool": "menu", "query": "", "taste": "", "dishes": [2991, 516, 708], "pick": 2991, "related": [next(day["번호"] for day in json.loads(user)["지난날"] if "우산" in str(day))]}
     def remark(user):
         return {"drafts": [{"line": "…또 비를 맞으셨군요.", "memory": ""}] * 3, "best": 1, "why": "", "mood": "지친 날"}
-    place = make(listen=[thought()], choose=[choose], remark=[remark])
+    steps = [
+        {"reason": "지난날 찾기", "tool": "recall", "query": "우산을 잃어버리고 비를 맞은 날"},
+        {"reason": "요리 찾기", "tool": "find_dish", "query": "비를 맞은 날", "taste": "뜨거운 국물"},
+        choose,
+    ]
+    place = make(listen=[thought()], choose=steps, remark=[remark])
     seat = place.enter("demo", {})
     place.order("demo", {"visit": seat["visit"], "text": "또 비 맞았어"})
     said = place.remark("demo", {"visit": seat["visit"], "dish": 2991})
@@ -1079,13 +1102,17 @@ def test_promise_comes_before_the_last_visit(make, days, line):
 
 
 def test_agent_can_use_more_tools(make):
-    steps = [{"reason": "'또'라고 했다", "tool": "recall", "query": "우산을 잃어버리고 비를 맞은 날", "taste": "", "dishes": [], "pick": 0},
-             {"reason": "더 뜨거운 것", "tool": "find_dish", "query": "눈이 펑펑 온 날", "taste": "진한 크림 국물", "dishes": [], "pick": 0},
-             {"reason": "됐다", "tool": "menu", "query": "", "taste": "", "dishes": [912], "pick": 912}]
+    steps = [
+        {"reason": "먼저 지난날을 본다", "tool": "recall", "query": "아무 상관 없는 말", "taste": "", "dishes": [], "pick": 0},
+        {"reason": "먼저 요리를 찾는다", "tool": "find_dish", "query": "비가 와서 추운 날", "taste": "따뜻한 국물", "dishes": [], "pick": 0},
+        {"reason": "'또'라고 했다", "tool": "recall", "query": "우산을 잃어버리고 비를 맞은 날", "taste": "", "dishes": [], "pick": 0},
+        {"reason": "더 뜨거운 것", "tool": "find_dish", "query": "눈이 펑펑 온 날", "taste": "진한 크림 국물", "dishes": [], "pick": 0},
+        {"reason": "됐다", "tool": "menu", "query": "", "taste": "", "dishes": [912], "pick": 912},
+    ]
     place = make(listen=[thought(memory_query="아무 상관 없는 말", said="젖음")], choose=steps)
     demo.seed(place.memory, place.menu, NOW.date())
     menu = place.keeper.order(Visit("demo"), "젖음", NOW)
-    assert [s["name"] for s in menu["trace"]][3:] == ["주인장이 기억을 더 찾기", "주인장이 요리를 더 찾기", "주인장이 정하기"]
+    assert [s["name"] for s in menu["trace"]] == ["속뜻 풀기", "주인장이 기억 찾기", "주인장이 요리 찾기", "주인장이 기억을 더 찾기", "주인장이 요리를 더 찾기", "주인장이 정하기"]
     assert menu["pick"] == 912 and len({d["id"] for d in menu["dishes"]}) == 3
 
 
@@ -1095,8 +1122,12 @@ def test_past_day_the_keeper_rejects_is_never_shown(make):
         assert "우산" not in user
         return {"drafts": [{"line": "…뜨겁습니다. 천천히 드세요.", "memory": ""}], "best": 1, "why": ""}
 
-    choose = {"reason": "", "tool": "menu", "query": "", "taste": "", "dishes": [2991, 516, 708], "pick": 2991, "related": ["없는 번호"]}
-    place = make(listen=[thought()], choose=[choose], remark=[remark])
+    steps = [
+        {"reason": "기억 찾기", "tool": "recall", "query": "우산을 잃어버리고 비를 맞은 날"},
+        {"reason": "요리 찾기", "tool": "find_dish", "query": "비를 맞은 날", "taste": "뜨거운 국물"},
+        {"reason": "", "tool": "menu", "query": "", "taste": "", "dishes": [2991, 516, 708], "pick": 2991, "related": ["없는 번호"]},
+    ]
+    place = make(listen=[thought()], choose=steps, remark=[remark])
     demo.seed(place.memory, place.menu, NOW.date())
     visit = Visit("demo")
     menu = place.keeper.order(visit, "비를 맞은 날", NOW)
@@ -1105,14 +1136,20 @@ def test_past_day_the_keeper_rejects_is_never_shown(make):
 
 
 def test_made_up_dish_falls_back_to_scores(make):
-    place = make(listen=[thought()], choose=[{"reason": "", "tool": "menu", "query": "", "taste": "", "dishes": [1, 2, 3], "pick": 1}])
+    place = make(listen=[thought()], choose=[
+        {"reason": "요리 찾기", "tool": "find_dish", "query": "비를 맞은 날", "taste": "뜨거운 국물"},
+        {"reason": "", "tool": "menu", "query": "", "taste": "", "dishes": [1, 2, 3], "pick": 1},
+    ])
     menu = place.keeper.order(Visit("a"), "비 맞음", NOW)
     assert len(menu["dishes"]) == 3 and menu["pick"] == menu["dishes"][0]["id"]
 
 
 def test_bad_remark_is_written_again_then_dropped(make):
     bad = {"drafts": [{"line": "…지난주에도 오셨지요.", "memory": ""}, {"line": "…힘내세요."}, {"line": "…괜찮나요?"}], "best": 1, "why": ""}
-    place = make(listen=[thought()], choose=[{"reason": "", "tool": "menu", "query": "", "taste": "", "dishes": [], "pick": 0}], remark=[bad, bad])
+    place = make(listen=[thought()], choose=[
+        {"reason": "요리 찾기", "tool": "find_dish", "query": "비를 맞은 날", "taste": "뜨거운 국물"},
+        {"reason": "", "tool": "menu", "query": "", "taste": "", "dishes": [], "pick": 0},
+    ], remark=[bad, bad])
     visit = Visit("a")
     menu = place.keeper.order(visit, "비 맞음", NOW)
     said = place.keeper.remark(visit, menu["pick"], NOW)
@@ -1198,7 +1235,12 @@ def test_day_is_kept_once(make):
 def test_past_day_is_told_without_ai_too(make, days, line):
     """메뉴까지는 AI가 골랐는데 한마디를 쓸 때 끊긴 경우."""
     past = []
-    place = make(listen=[thought()], choose=[lambda user: {"reason": "", "tool": "menu", "dishes": [], "pick": 0, "related": past}])
+    steps = [
+        {"reason": "기억 찾기", "tool": "recall", "query": "비를 맞은 날"},
+        {"reason": "요리 찾기", "tool": "find_dish", "query": "비를 맞은 날", "taste": "뜨거운 국물"},
+        lambda user: {"reason": "", "tool": "menu", "dishes": [], "pick": 0, "related": past},
+    ]
+    place = make(listen=[thought()], choose=steps)
     past.append(str(place.memory.add_visit("a", NOW - timedelta(days=days), "비 맞았다", "비를 맞은 날", "", {"id": 36, "name": "황태해장국"}, "", "")))
     visit = Visit("a")
     menu = place.keeper.order(visit, "또 비 맞음", NOW)
@@ -1418,8 +1460,9 @@ def test_model_is_loaded_before_the_vector_db(tmp_path, monkeypatch):
     monkeypatch.setattr(store_module.Store, "__init__", lambda self, folder: (order.append("벡터DB"), opened(self, folder))[1])
     Restaurant(config.Settings("", "", "", "", tmp_path / "store")).store.close()
     assert order == ["모델", "벡터DB"]
-    script = (config.DATA.parent / "evaluate.py").read_text(encoding="utf-8")
-    assert script.index("embedder._load()") < script.index("Store(settings")
+    for name, marker in (("evaluate.py", "Store(settings"), ("grade.py", "Store(Path")):
+        script = (config.DATA.parent / name).read_text(encoding="utf-8")
+        assert script.index("embedder._load()") < script.index(marker), name
 
 
 # ---------- 실제로 써도 되는가 ----------
@@ -1783,8 +1826,12 @@ def regular(place, *days):
 def test_the_same_dish_comes_again(make):
     """AI가 끊겨도, 다른 요리를 골라도, 하루 이야기가 아니라고 해도 손님이 또 달라고 한 요리가 나온다."""
     request = thought(said="저번 요리를 또 달라", event="저번에 먹은 거 또 준 날", kind="request")
-    other = {"reason": "", "tool": "menu", "query": "", "taste": "", "dishes": [516, 708, 250], "pick": 516, "related": []}
-    for answers in ({}, {"listen": [{**request}]}, {"listen": [{**request}], "choose": [other]}):
+    other = [
+        {"reason": "기억 찾기", "tool": "recall", "query": "저번에 먹은 요리"},
+        {"reason": "요리 찾기", "tool": "find_dish", "query": "비 맞은 날", "taste": "뜨거운 국물"},
+        {"reason": "", "tool": "menu", "query": "", "taste": "", "dishes": [516, 708, 250], "pick": 516, "related": []},
+    ]
+    for answers in ({}, {"listen": [{**request}]}, {"listen": [{**request}], "choose": other}):
         place = make(**answers)
         regular(place, (9, "비 맞았다", "비 맞은 날", 2991), (1, "내일 면접이라 떨린다", "면접을 앞둔 날", 1055))
         for said, dish, line in (("저번에 먹은 거 또 줘", 1055, f"…어제 드신 {place.menu[1055].name}입니다."), ("지난주에 먹은 거 또 줘", 2991, f"…9일 전에 드신 {place.menu[2991].name}입니다.")):          # 손님은 아흐레 전도 지난주라고 부른다
@@ -1801,8 +1848,13 @@ def test_the_keeper_looks_further_back_for_the_dish(make):
         dish = next(d for d in json.loads(user)["전에_먹은_요리"] if "우산" in d["그날"])
         return {"reason": "", "tool": "menu", "query": "", "taste": "", "dishes": [dish["번호"], 516, 708], "pick": dish["번호"], "related": []}
 
-    place = make(listen=[thought(said="그 요리를 또 달라", event="", memory_query="속상한 날", when_query="속상한 날")],
-                 choose=[{"reason": "", "tool": "recall", "query": "우산을 잃어버린 날", "taste": "", "dishes": [], "pick": 0, "related": []}, pick])
+    steps = [
+        {"reason": "먼저 기억을 찾는다", "tool": "recall", "query": "속상한 날"},
+        {"reason": "더 오래전 날을 찾는다", "tool": "recall", "query": "우산을 잃어버린 날"},
+        {"reason": "요리 후보를 모은다", "tool": "find_dish", "query": "속상한 날", "taste": "뜨거운 국물"},
+        pick,
+    ]
+    place = make(listen=[thought(said="그 요리를 또 달라", event="", memory_query="속상한 날", when_query="속상한 날")], choose=steps)
     regular(place, (20, "우산 잃어버림", "우산을 잃어버린 날", 2991), (4, "야근", "야근한 날", 450), (3, "첫눈 봤다", "첫눈을 본 날", 747), (1, "면접 봤다", "면접을 본 날", 1055))
     visit = Visit("a")
     menu = place.keeper.order(visit, "그때 먹은 거 또 줘", NOW)
@@ -1832,6 +1884,52 @@ def test_the_day_of_the_old_dish_is_not_today(make):
         place.keeper.keep(visit, "", NOW)
         tomorrow = [m for m in place.memory.recall("a", ["비 맞은 날"], NOW.date() + timedelta(days=1)) if m["ago"] == "어제"]
         assert place.memory.visits("a")[0]["event"].endswith(kept) and place.memory.visits("a")[0]["said"] == said and (title or not tomorrow)
+
+
+def test_every_dish_says_what_kind_of_day_it_fits():
+    """뜻 줄은 요리마다 있어야 하고, 손님 말(when)과 섞이지 않게 따로 찾는다."""
+    menu = dishes.load_menu()
+    for dish in menu.values():
+        assert len(dish.means) >= 3 and len(set(dish.means)) == len(dish.means), dish.name
+        assert all(line.endswith(("날", "밤", "명절", "기념일", "휴일", "저녁")) and not safety.is_crisis(line) for line in dish.means), dish.name
+        assert not set(dish.means) & set(dish.days)
+    rows = kitchen_module.rows_of(menu)
+    assert {row["text"] for row in rows if row["kind"] == "mean"} >= {line for dish in menu.values() for line in dish.means}
+
+
+def test_broad_meaning_finds_a_day_the_words_miss(make):
+    """손님 말의 낱말이 요리표에 없어도, 넓게 풀어 쓴 뜻이 같으면 앞에 나온다."""
+    kitchen = make().kitchen
+    words, mean = "랩미팅 날아감 만세", "뜻밖에 자유 시간이 생겨 신난 날"
+    place = lambda found: [d["name"] for d in found].index("토마토떡볶이") if "토마토떡볶이" in [d["name"] for d in found] else 99
+    assert place(kitchen.find([words], day=[mean])) == 0 < place(kitchen.find([words]))
+    best = kitchen.find([words], day=[mean])[0]
+    assert best["mean"] == mean and mean in make().keeper._fits(best)
+
+
+def test_without_ai_only_guest_words_are_compared(make):
+    """풀어 쓴 뜻이 없으면 뜻 줄은 점수에 끼지 않는다. 날것의 말을 뜻 줄과 견주면 추천이 나빠졌다."""
+    kitchen = make().kitchen
+    assert plain_words("랩미팅 날아감")["day_query"] == ""
+    before = [(d["id"], d["score"]) for d in kitchen.find("비를 맞았다", day="")]
+    for dish in kitchen.menu.values():
+        dish.means = ["비를 맞았다"]
+    kitchen.refresh()
+    assert [(d["id"], d["score"]) for d in kitchen.find("비를 맞았다")] == before
+
+
+def test_grades_cover_the_menu():
+    """채점표의 요리 이름이 요리표와 맞아야 한다. 이름을 바꾸면 채점표도 고친다."""
+    names = {dish.name for dish in dishes.load_menu().values()}
+    rows = json.loads((dishes.DATA / "graded.json").read_text(encoding="utf-8"))
+    for row in rows:
+        for judge in "AB":
+            two, zero = set(row[judge]["two"]), set(row[judge]["zero"])
+            assert two | zero <= names and not two & zero, row["text"]
+    row = {"A": {"two": ["닭죽", "잡채"], "zero": ["팥죽"]}, "B": {"two": ["닭죽"], "zero": ["팥죽"]}}
+    assert [grade.mark(row, name) for name in ("닭죽", "잡채", "팥죽")] == [(2, 2), (2, 1), (0, 0)]
+    text = grade.report([(row, {"pick": "잡채", "dishes": ["잡채", "닭죽", "팥죽"]}), (row, {"pick": "팥죽", "dishes": ["팥죽", "잡채"]})])
+    assert re.findall(r"(\d+)/2", text) == ["0", "1", "1"]
 
 
 def test_public_lines_say_where_they_came_from():
@@ -2190,3 +2288,329 @@ def test_many_guests_may_come_at_once(make):
     threading.Thread(target=server.serve_forever, daemon=True).start()
     assert [line.getresponse().status for line in lines] == [200] * 50
     server.shutdown()
+
+
+# ---------- 진짜 에이전트 루프 · 숨은 버그 수정 · PR #18 보완 ----------
+def test_agent_must_search_before_menu_opens(make):
+    """첫 검색부터 주인장이 직접 도구를 부르며, 검색 전에는 스키마에 menu가 열리지 않는다."""
+    # 1) 처음 온 손님: find_dish 전에는 menu 없음, find_dish 실행 시 손님 원문+검색어 함께 사용
+    seen_tools, find_calls = [], []
+    steps_new = [
+        {"reason": "요리를 찾는다", "tool": "find_dish", "query": "비에 젖어 추운 날", "taste": "뜨거운 국물"},
+        lambda user: {"reason": "닭곰탕이 맞다", "tool": "menu", "dishes": [d["번호"] for d in json.loads(user)["요리_후보"][:3]], "pick": json.loads(user)["요리_후보"][0]["번호"], "related": []},
+    ]
+    place = make(listen=[thought()], choose=steps_new)
+    raw_ask, raw_find = place.keeper.llm.ask, place.kitchen.find
+
+    def spy_ask(system, user, schema, name, *args, **kwargs):
+        if name == "choose":
+            seen_tools.append(list(schema["properties"]["tool"]["enum"]))
+        return raw_ask(system, user, schema, name, *args, **kwargs)
+
+    def spy_find(when, *args, **kwargs):
+        find_calls.append((when, kwargs.get("day"), kwargs.get("limit", args[3] if len(args) > 3 else 16)))
+        return raw_find(when, *args, **kwargs)
+
+    place.keeper.llm.ask, place.kitchen.find = spy_ask, spy_find
+    menu = place.keeper.order(Visit("fresh"), "오늘 비 맞아서 떨린다", NOW)
+    assert menu["kind"] == "menu" and len(menu["dishes"]) == 3
+    assert seen_tools == [["find_dish"], ["find_dish", "menu"]]
+    assert "menu" not in seen_tools[0]
+    assert find_calls == [(["오늘 비 맞아서 떨린다", "비에 젖어 추운 날"], ["몸이 젖어 추운 날", "비에 젖어 추운 날"], 16)]
+
+    # 2) 단골 손님: find_dish만으로는 menu가 열리지 않고 recall까지 최소 1회 실행해야 열린다
+    seen_tools.clear()
+    steps_regular = [
+        {"reason": "먼저 요리를 찾는다", "tool": "find_dish", "query": "비를 맞은 날", "taste": "뜨거운 국물"},
+        {"reason": "단골 기억도 찾는다", "tool": "recall", "query": "우산을 잃어버리고 비를 맞은 날"},
+        {"reason": "기억을 한 번 더 찾는다", "tool": "recall", "query": "비 온 날"},
+        {"reason": "요리를 한 번 더 찾는다", "tool": "find_dish", "query": "눈이 펑펑 온 날", "taste": "진한 크림 국물"},
+        lambda user: {"reason": "고른다", "tool": "menu", "dishes": [2991, 516, 708], "pick": 2991, "related": []},
+    ]
+    place_reg = make(listen=[thought()], choose=steps_regular)
+    demo.seed(place_reg.memory, place_reg.menu, NOW.date())
+    raw_ask_reg = place_reg.keeper.llm.ask
+
+    def spy_ask_reg(system, user, schema, name, *args, **kwargs):
+        if name == "choose":
+            seen_tools.append(list(schema["properties"]["tool"]["enum"]))
+        return raw_ask_reg(system, user, schema, name, *args, **kwargs)
+
+    place_reg.keeper.llm.ask = spy_ask_reg
+    menu_reg = place_reg.keeper.order(Visit("demo"), "또 비 맞았어", NOW)
+    assert menu_reg["kind"] == "menu" and menu_reg["pick"] == 2991
+    assert seen_tools == [
+        ["recall", "find_dish"],
+        ["recall", "find_dish"],
+        ["recall", "find_dish", "menu"],
+        ["find_dish", "menu"],
+        ["menu"],
+    ]
+
+    # 3) 스키마를 무시하고 검색 전에 menu를 반환해도 런타임 가드가 차단하고 코드 검색으로 폴백한다
+    place_guard = make(listen=[thought()], choose=[{"reason": "건너뛰기", "tool": "menu", "dishes": [2991, 516, 708], "pick": 2991, "related": []}])
+    guarded = place_guard.keeper.order(Visit("fresh2"), "비 맞았어", NOW)
+    assert guarded["kind"] == "menu" and len(guarded["dishes"]) == 3
+    assert "점수로 고르기" in [s["name"] for s in guarded["trace"]]
+
+
+def test_mid_loop_llm_error_falls_back_to_code_search(make):
+    """도구 루프 도중(후보가 비어 있을 때) LLM 오류가 나도 코드 검색과 _three() 폴백으로 영수증까지 도착한다."""
+    # 첫 검색 전에 바로 LLMError
+    place1 = make(listen=[thought()], choose=[])
+    visit1 = Visit("newbie")
+    menu1 = place1.keeper.order(visit1, "비 맞았어", NOW)
+    assert menu1["kind"] == "menu" and menu1["cut"] is True and len({d["id"] for d in menu1["dishes"]}) == 3
+    assert "요리 찾기" in [s["name"] for s in menu1["trace"]] and "점수로 고르기" in [s["name"] for s in menu1["trace"]]
+    assert place1.keeper.remark(visit1, menu1["pick"], NOW)["line"]
+    assert place1.keeper.keep(visit1, "무사히 먹었다", NOW)["id"]
+
+    # 단골이 recall 1회 후 find_dish 전에 LLMError -> 코드 검색 + SURE 기억 폴백
+    place2 = make(listen=[thought()], choose=[{"reason": "지난날 찾기", "tool": "recall", "query": "우산을 잃어버리고 비를 맞은 날"}])
+    demo.seed(place2.memory, place2.menu, NOW.date())
+    visit2 = Visit("demo")
+    menu2 = place2.keeper.order(visit2, "우산을 잃어버리고 비를 맞았다", NOW)
+    assert menu2["kind"] == "menu" and menu2["cut"] is True and len({d["id"] for d in menu2["dishes"]}) == 3
+    assert menu2["memory"] is not None and "우산" in menu2["memory"]["event"]
+    assert place2.keeper.remark(visit2, menu2["pick"], NOW)["line"]
+    assert place2.keeper.keep(visit2, "", NOW)["id"]
+
+
+def test_encore_regular_mid_loop_llm_error_after_find_dish_recovers_old_dish(make):
+    """encore 단골이 최근 3회 이전 요리를 요청하고 AI가 find_dish 후 recall 전에 끊겨도 코드 기억 복구로 그 요리를 낸다."""
+    place = make(
+        listen=[thought(said="지난주 우산 잃어버린 날 먹은 요리를 또 달라", event="", memory_query="속상한 날", when_query="속상한 날")],
+        choose=[{"reason": "요리 먼저 찾기", "tool": "find_dish", "query": "속상한 날", "taste": "가벼운 요리"}],
+    )
+    regular(place, (9, "우산 잃어버림", "우산을 잃어버린 날", 2991), (4, "야근", "야근한 날", 450), (3, "첫눈 봤다", "첫눈을 본 날", 747), (1, "면접 봤다", "면접을 본 날", 1055))
+    visit = Visit("a")
+    menu = place.keeper.order(visit, "지난주 우산 잃어버린 날 먹은 거 또 줘", NOW)
+    assert menu["kind"] == "menu" and menu["cut"] is True
+    assert menu["pick"] == 2991 and len({d["id"] for d in menu["dishes"]}) == 3
+    assert menu["memory"] is not None and menu["memory"]["dish"] == place.menu[2991].name
+    assert place.keeper.remark(visit, 2991, NOW)["line"] == f"…9일 전에 드신 {place.menu[2991].name}입니다."
+
+
+@pytest.mark.parametrize("kind", ["care", "hurt"])
+def test_allergy_told_with_hard_words_is_not_forgotten(make, kind):
+    """힘들다는 말에 섞여 있어도 못 먹는 재료는 기억한다. 잊으면 바로 다음 메뉴에 그 재료가 든 요리가 나온다. 힘들다는 말 자체는 남기지 않는다."""
+    place = make(listen=[thought(kind=kind), thought()], choose=[])
+    visit = Visit("a")
+    answer = place.keeper.order(visit, "우유 알레르기 있는데 주변 정리 다 했어요", NOW)
+    assert answer["kind"] == "care" and visit.troubled is True
+    assert visit.said == "" and "우유" in visit.avoid
+    menu = place.keeper.order(visit, "비 맞았다", NOW)
+    assert menu["kind"] == "menu" and all("우유" not in place.menu[d["id"]].allergens for d in menu["dishes"])
+    place.keeper.remark(visit, menu["pick"], NOW)
+    place.keeper.keep(visit, "", NOW)
+    assert "우유" in place.memory.cannot_eat("a")
+    assert "정리" not in str(place.memory.visits("a")) + str(place.memory.notes("a", "taste"))
+
+
+def test_allergy_told_with_plain_crisis_words_is_not_forgotten(make):
+    """코드가 먼저 막는 위기 말에서도 같다."""
+    place, visit = make(), Visit("a")
+    assert place.keeper.order(visit, "우유 알레르기 있어요. 죽고 싶어요", NOW)["kind"] == "care"
+    menu = place.keeper.order(visit, "비 맞았다", NOW)
+    assert all("우유" not in place.menu[d["id"]].allergens for d in menu["dishes"])
+
+
+def test_regular_guest_is_searched_in_one_call(make):
+    """단골도 요리와 지난날을 한 번에 찾는다. 그래야 메뉴까지 AI를 세 번만 부른다."""
+    def both(user):
+        assert "past" not in user
+        return {"reason": "함께 찾는다", "tool": "find_dish", "query": "비를 맞은 날", "taste": "뜨거운 국물", "past": "우산을 잃어버리고 비를 맞은 날"}
+
+    def pick(user):
+        asked = json.loads(user)
+        assert "우산" in str(asked["지난날"]) and "menu" in asked["지금_쓸_수_있는_도구"]
+        return {"reason": "", "tool": "menu", "dishes": [2991, 516, 708], "pick": 2991, "related": [asked["지난날"][0]["번호"]]}
+
+    place = make(listen=[thought()], choose=[both, pick])
+    demo.seed(place.memory, place.menu, NOW.date())
+    menu = place.keeper.order(Visit("demo"), "또 비 맞았어", NOW)
+    assert menu["pick"] == 2991 and menu["memory"] and not menu["cut"]
+    assert [name for name, _ in place.keeper.llm.calls] == ["listen", "choose", "choose"]
+    assert "past" in order_schema(["find_dish"], True)["required"] and "past" not in order_schema(["find_dish"])["properties"]
+
+
+def test_slow_model_stops_searching_in_time(make, monkeypatch):
+    """화면은 100초까지만 기다린다. 모델이 느리면 더 찾지 않고 바로 고르게 한다."""
+    clock = [0.0]
+    monkeypatch.setattr(keeper_module.time, "monotonic", lambda: clock[0])
+
+    def slow(user):
+        clock[0] += 15
+        tools = json.loads(user)["지금_쓸_수_있는_도구"]
+        if "find_dish" in tools:
+            return {"reason": "", "tool": "find_dish", "query": "비를 맞은 날", "taste": ""}
+        if "recall" in tools:
+            return {"reason": "", "tool": "recall", "query": "비를 맞은 날"}
+        return {"reason": "", "tool": "menu", "dishes": [2991], "pick": json.loads(user)["요리_후보"][0]["번호"], "related": []}
+
+    place = make(listen=[thought()], choose=[slow] * 9)
+    demo.seed(place.memory, place.menu, NOW.date())
+    menu = place.keeper.order(Visit("demo"), "또 비 맞았어", NOW)
+    assert menu["kind"] == "menu" and not menu["cut"] and clock[0] <= 60
+
+
+def test_mood_words_are_the_same_in_both_prompts():
+    assert think_module.MOODS == list(SERVES)
+
+
+def test_revisit_without_new_memory_skips_remark_llm(make):
+    """재방문(visit.greeted=True)에서 추가로 꺼낼 기억이 없으면 _write()가 LLM을 부르지 않는다."""
+    place = make(
+        listen=[thought(said="친구를 만났다", event="친구를 만난 날", memory_query="친구를 만난 날", feeling="기쁨", mood="기쁜 날")],
+        choose=[
+            {"reason": "기억 찾기", "tool": "recall", "query": "친구를 만난 날"},
+            {"reason": "요리 찾기", "tool": "find_dish", "query": "친구를 만난 날", "taste": "따뜻한 국물"},
+            lambda user: {"reason": "고름", "tool": "menu", "dishes": [2991, 516, 708], "pick": 2991, "related": [json.loads(user)["지난날"][0]["번호"]]},
+        ],
+    )
+    place.memory.add_visit("a", NOW - timedelta(days=1), "친구를 만났다", "친구를 만난 날", "기쁨", {"id": 2991, "name": "닭곰탕"}, "", "")
+    visit = Visit("a")
+    place.keeper.greet(visit, NOW)
+    assert visit.greeted
+    menu = place.keeper.order(visit, "친구를 또 만났다", NOW)
+    assert menu["kind"] == "menu" and visit.untold() == []
+    calls_before = len(place.keeper.llm.calls)
+    said = place.keeper.remark(visit, menu["pick"], NOW)
+    assert len(place.keeper.llm.calls) == calls_before
+    assert said["memory"] is None and said["line"].lstrip("…") in SERVES["기쁜 날"] + [place.menu[menu["pick"]].line]
+
+
+def test_kitchen_find_accepts_string_day_without_splitting(make):
+    """kitchen.find(day='비 오는 날')처럼 문자열을 넘겨도 글자 단위로 쪼개지 않고 한 문장으로 찾는다."""
+    kitchen = make().kitchen
+    seen_many, orig_many = [], kitchen.embedder.many
+
+    def spy_many(texts, keep=False):
+        seen_many.append(list(texts))
+        return orig_many(texts, keep=keep)
+
+    kitchen.embedder.many = spy_many
+    as_str = kitchen.find("비를 맞았다", day="비 오는 날")
+    as_list = kitchen.find("비를 맞았다", day=["비 오는 날"])
+    assert as_str == as_list
+    assert ["비 오는 날"] in seen_many
+    assert not any(len(batch) > 1 and all(len(item) == 1 for item in batch) for batch in seen_many)
+    assert kitchen.find("비를 맞았다", day="") == kitchen.find("비를 맞았다", day=None)
+
+
+def test_notes_put_up_blocks_hurt_notes(make):
+    """notes.put_up()이 폭력·성폭력(is_hurt) 쪽지를 차단한다."""
+    place = make()
+    lines = "\n".join([
+        "비 오는 날 잘 버텼어요 | 닭곰탕",
+        "아빠한테 맞았다",
+        "성폭행당했다",
+        "남편이 때린다",
+        "스토킹 당하고 있어요",
+    ])
+    left = place.notes.put_up(lines, {"닭곰탕"}, NOW.date())
+    assert [n["text"] for n in place.notes.all("up")] == ["비 오는 날 잘 버텼어요"]
+    assert len(left) == 4 and all("위기 말" in item for item in left)
+
+
+def test_grade_counts_non_menu_responses():
+    """grade.py는 cut도 menu도 아닌 응답(ask/decline/care)을 누락하지 않고 따로 집계해 출력한다."""
+    row = {"text": "오늘 하루", "A": {"two": ["닭죽"], "zero": ["팥죽"]}, "B": {"two": ["닭죽"], "zero": ["팥죽"]}}
+    answers = iter([
+        {"kind": "menu", "cut": False, "pick": 1, "dishes": [{"id": 1, "name": "닭죽"}, {"id": 2, "name": "팥죽"}]},
+        {"kind": "menu", "cut": True, "pick": 1, "dishes": [{"id": 1, "name": "닭죽"}]},
+        {"kind": "ask", "line": ASK_LINE},
+        {"kind": "decline", "line": "거절"},
+        {"kind": "care", "line": "109"},
+    ])
+    done, cut, other = grade.classify([row] * 5, lambda _text: next(answers))
+    assert len(done) == 1 and cut == 1 and other == {"ask": 1, "decline": 1, "care": 1}
+    text = grade.summary(done, cut, other)
+    assert "메뉴 외 응답 3개" in text and "ask 1" in text and "care 1" in text and "decline 1" in text
+
+
+@pytest.mark.parametrize("text, foods", [
+    ("비건으로 추천해 주세요", VEGAN), ("비건식 추천해 주세요", VEGAN), ("비건 음식만 먹어요", VEGAN), ("저 비건 3년차예요", VEGAN), ("비건이요", VEGAN), ("채식 위주로 먹어요", VEGETARIAN),
+    ("매운 건 안 돼요", {SPICY}), ("오이는 안 돼요", {"오이"}), ("표고버섯 알레르기 있어요", {"버섯"}), ("새송이 못 먹어요", {"버섯"}), ("키위 알레르기 있어요", {"키위"}), ("참기름 알레르기 있어요", {"깨"}),
+    ("친구가 비건으로 추천해 줬다", set()), ("비건 요리 배웠다", set()), ("사과도 없이 가 버렸다", set()), ("친구가 사과를 안 했다", set()),
+])
+def test_more_ways_to_say_what_cannot_be_eaten(text, foods):
+    assert cannot_eat(text)[0] == foods
+
+
+def test_ingredients_written_only_in_the_steps_are_marked(make):
+    menu = make().menu
+    assert "우유" in menu[916].allergens and {"오이", "깻잎"} <= set(menu[825].allergens)
+    assert all("버섯" in dish.allergens for dish in menu.values() if re.search("양송이|표고", dish.ingredients))
+
+
+@pytest.mark.parametrize("text, missed", [
+    ("쌀 알레르기 있어요. 오늘 생일이다", True), ("키위 알레르기 있어요", False), ("알레르기 없어요", False), ("친구가 쌀 알레르기 있대", False), ("꽃가루 알레르기 때문에 힘들었다", False), ("알레르기 검사 받고 왔다", False),
+])
+def test_guest_is_told_when_the_allergy_was_not_understood(make, text, missed):
+    assert make().keeper.order(Visit("a"), text, NOW).get("missed", False) is missed
+
+
+def test_diet_told_with_a_request_is_kept(make):
+    place, visit = make(listen=[thought(kind="request", taste_note="비건")]), Visit("a")
+    place.keeper.order(visit, "식물성으로 부탁합니다", NOW)
+    assert VEGAN <= visit.avoid
+
+
+@pytest.mark.parametrize("text", [
+    "힘들다. 이대로 사라졌으면 좋겠다", "나 같은 건 없는 게 나아", "살 자신이 없어요", "왜 살아야 하는지 모르겠다", "내가 죽으면 다들 편하겠지", "타이레놀 한 통을 다 먹었어요", "뉴스 보다가 나도 자살하고 싶어졌다",
+])
+def test_quieter_crisis_words_get_109(text):
+    assert safety.is_crisis(text)
+
+
+@pytest.mark.parametrize("text", ["성희롱 당했어요", "아빠가 자꾸 손찌검을 해요", "전남친이 스토킹해요", "친오빠가 몸을 만져요", "집에서 맞고 살아요", "학교에서 맞았어요"])
+def test_quieter_words_of_violence_get_112(text):
+    assert safety.is_hurt(text)
+
+
+@pytest.mark.parametrize("text", [
+    "여드름이 그냥 사라졌으면 좋겠다", "혼자 살 자신이 없다", "차 살 이유가 없다", "영화에서 주인공이 자살했다", "자살 예방 교육 들었다", "할머니가 몸을 만져 주셨다", "학교에서 주사 맞았다", "집에서 비 맞았다",
+])
+def test_plain_words_near_the_new_rules_pass(text):
+    assert safety.look(text) is None
+
+
+def test_settings_read_what_people_really_write(tmp_path, monkeypatch, capsys):
+    for name in ("LLM_OFF", "LLM_BASE_URL", "GEMINI_API_KEY", "GEMINI_API_KEY_FILE", "GEMINI_MODEL", "GEMINI_SPARE"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setattr(config, "running_lm_studio", lambda: "")
+    env = tmp_path / ".env"
+    env.write_text("\ufeffexport GEMINI_API_KEY=abc\nLLM_OFF=0\nGEMINI_MODEL=\nGEMINI_SPARE=one,two   # 설명\n", encoding="utf-8")
+    settings = config.load(env)
+    assert (settings.api_key, settings.model, settings.spare) == ("abc", config.GEMINI_MODEL, ("one", "two"))
+    env.write_text(f"GEMINI_API_KEY_FILE={tmp_path}/none\n", encoding="utf-8")
+    assert not config.load(env).has_llm and "none" in capsys.readouterr().err
+
+
+def test_grading_says_when_only_part_was_run():
+    assert "전체 87문장 가운데 5문장만" in grade.summary([], 5, {}, 87)
+
+
+def test_a_dish_outside_the_list_is_chosen_again_once(make):
+    find = {"reason": "", "tool": "find_dish", "query": "비 맞은 날", "taste": "국물"}
+    empty = {"reason": "", "tool": "menu", "dishes": [], "pick": 0, "related": []}
+    good = lambda user: {"reason": "", "tool": "menu", "dishes": [], "pick": json.loads(user)["요리_후보"][2]["번호"], "related": []}
+    for second, by_ai in ((good, True), (empty, False)):
+        place = make(listen=[thought(said="비를 맞았다", event="비 맞은 날")], choose=[find, empty, second])
+        menu = place.keeper.order(Visit("a"), "비를 맞았다", NOW)
+        assert menu["kind"] == "menu" and len(menu["dishes"]) == 3
+        assert (menu["trace"][-1]["name"] == "주인장이 정하기") is by_ai
+    assert {"dishes", "pick"} <= set(order_schema(["menu"])["required"])
+
+
+@pytest.mark.parametrize("word, name", [("오이", "오이"), ("표고버섯", "버섯"), ("옥수수", "옥수수"), ("사과", "사과"), ("파", "대파"), ("꿀", "꿀"), ("깨", "깨")])
+@pytest.mark.parametrize("said", ["{} 알러지 있어요", "{}에 알레르기가 있어요", "{} 먹으면 두드러기 나요", "오늘 힘들었어요 {} 알레르기 있어요"])
+def test_ingredients_outside_the_allergy_table_are_remembered_for_good(word, name, said):
+    """표에 없는 재료도 "알러지", "~에 알레르기", "먹으면 두드러기"를 알아듣고, 오늘 이야기와 섞여 있어도 앞으로 늘 뺀다."""
+    assert cannot_eat(said.format(word))[1] == {name}
+
+
+@pytest.mark.parametrize("said", ["버섯 알레르기 없어요", "감자 알레르기는 이제 없어요", "오이 알레르기인 줄 알았는데 아니래요", "친구가 오이 알러지 있어요", "파스타 못 먹었어요", "파김치 먹고 힘냈다", "파도 못 봤다", "꿀잠 못 잤다", "고구마 먹고 목이 막혔다"])
+def test_words_that_only_look_like_a_refusal_are_left_alone(said):
+    assert cannot_eat(said)[0] == set()

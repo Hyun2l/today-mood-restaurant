@@ -12,15 +12,21 @@ if curl -s -o /dev/null "$URL"; then
   exit 0
 fi
 
-if [ ! -f .venv/ready ]; then
-  echo "처음이라 준비를 합니다. 몇 분 걸립니다."
+fail() {          # 전에 준비한 적이 있으면 인터넷이 없어도 문은 연다
+  [ -f .venv/ready ] || stop "준비에 실패했습니다. 위에 나온 글을 팀 채팅방에 올려 주세요."
+  echo "새로 필요한 것을 받지 못했습니다. 전에 받은 것으로 열어 봅니다."
+}
+
+if [ ! .venv/ready -nt requirements.txt ]; then
+  echo "필요한 것을 받습니다. 처음에는 몇 분 걸립니다."
+  GOT=1
   if command -v uv >/dev/null; then
-    { [ -x .venv/bin/python ] || uv venv -q --python 3.12 .venv; } && uv pip install -q --python .venv/bin/python -r requirements.txt || stop "준비에 실패했습니다. 위에 나온 글을 팀 채팅방에 올려 주세요."
+    { [ -x .venv/bin/python ] || uv venv -q --python 3.12 .venv; } && uv pip install -q --python .venv/bin/python -r requirements.txt || { GOT=; fail; }
   else
     python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))' 2>/dev/null || stop "파이썬 3.11 이상이 필요합니다. https://www.python.org/downloads/ 에서 받아 주세요."
-    python3 -m venv .venv && .venv/bin/pip install -q -r requirements.txt || stop "준비에 실패했습니다. 위에 나온 글을 팀 채팅방에 올려 주세요."
+    python3 -m venv .venv && .venv/bin/pip install -q -r requirements.txt || { GOT=; fail; }
   fi
-  touch .venv/ready
+  [ -n "$GOT" ] && touch .venv/ready
 fi
 
 read -r -p "팀에게도 열까요? 열려면 y, 혼자 쓰려면 그냥 엔터: " TEAM

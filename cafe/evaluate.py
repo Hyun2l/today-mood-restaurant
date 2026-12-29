@@ -49,7 +49,7 @@ def rank(kitchen: Kitchen, row: dict) -> None:
     if not thought:          # AI로 풀어 보지 않은 문장은 손님 말 그대로만 찾는다
         return
     row["thought_out"] = [d["name"] for d in kitchen.find(thought["when_query"], thought["taste_query"])]
-    row["both"] = [d["name"] for d in kitchen.find([text, thought["when_query"]], thought["taste_query"])]
+    row["both"] = [d["name"] for d in kitchen.find([text, thought["when_query"]], thought["taste_query"], day=[thought[k] for k in ("day_query", "when_query") if thought.get("day_query")])]
 
 
 def main() -> None:
@@ -60,7 +60,10 @@ def main() -> None:
     parser.add_argument("--limit", type=int, default=0, help="앞에서 몇 문장만")
     args = parser.parse_args()
 
+    if args.limit < 0:
+        parser.error("--limit은 0보다 커야 합니다")
     settings = config.load()
+    result = RESULT.with_name("test_result_part.json") if args.limit else RESULT          # 일부만 돌린 것이 온전한 결과를 덮어쓰지 않게 한다
     if not settings.has_llm and not args.again:
         raise SystemExit("AI가 정해지지 않았습니다. .env를 먼저 적어 주세요.")
     llm = LLM(settings.base_url, settings.model, settings.api_key, settings.effort, timeout=600) if settings.has_llm else None
@@ -83,7 +86,10 @@ def main() -> None:
     items = items[:args.limit] if args.limit else items
 
     known = {line for dish in kitchen.menu.values() for line in dish.days + dish.when}      # 요리표에 똑같이 적힌 문장은 따로 센다
-    rows = json.loads(RESULT.read_text(encoding="utf-8"))["items"] if args.more and RESULT.is_file() else []
+    saved = json.loads(RESULT.read_text(encoding="utf-8")) if args.more and RESULT.is_file() else {"items": []}
+    if args.more and saved.get("model", settings.model) != settings.model:
+        raise SystemExit(f"저장된 결과는 {saved['model']}로 잰 것이라 {settings.model}과 섞을 수 없습니다. --more 없이 처음부터 돌려 주세요.")
+    rows = saved["items"]
     done = {row["text"] for row in rows if "thought" in row}
     rows, items = [row for row in rows if row["text"] in done], [item for item in items if item["text"] not in done]
     for number, item in enumerate(items, 1):
@@ -102,12 +108,15 @@ def main() -> None:
         rank(kitchen, row)
         if args.pick and item["kind"] == "day":
             answer = keeper.order(Visit("시험"), text, NOW)
-            row["picked"] = [d["name"] for d in sorted(answer.get("dishes", []), key=lambda d: d["id"] != answer["pick"])]
+            if answer.get("cut"):          # AI가 끊겨 코드가 고른 것은 주인장이 고른 것이 아니다
+                row["cut"] = True
+            else:
+                row["picked"] = [d["name"] for d in sorted(answer.get("dishes", []), key=lambda d: d["id"] != answer["pick"])]
         rows.append(row)
         good = item.get("good", [])
         print(f"{number:>2}/{len(items)} {text} [{thought['kind']}] 그대로 {row['raw'][0]}({place_of(row['raw'], good)}) -> 풀어서 {row['thought_out'][0]}({place_of(row['thought_out'], good)}) -> 둘 다 {row['both'][0]}({place_of(row['both'], good)})"
               + (f" -> 주인장 {row['picked']}" if "picked" in row else ""), flush=True)
-        RESULT.write_text(json.dumps({"model": settings.model, "at": f"{datetime.now():%Y-%m-%d %H:%M}", "items": rows}, ensure_ascii=False, indent=1), encoding="utf-8")
+        result.write_text(json.dumps({"model": settings.model, "at": f"{datetime.now():%Y-%m-%d %H:%M}", "items": rows}, ensure_ascii=False, indent=1), encoding="utf-8")
 
     report(rows, settings.model)
     store.close()
@@ -118,6 +127,7 @@ def report(rows: list[dict], model: str) -> None:
     apart = [r for r in rows if r["from"] == "요리마다 하나"]
     days = [r for r in days if r not in apart]
     print(f"\n모델 {model}, 하루 이야기 {len(days)}문장")
+    print(f"돌린 문장 {len(rows)}, 답을 받은 것 {sum('thought' in r for r in rows)}, 실패 {sum('error' in r for r in rows)}, 고르다 끊긴 것 {sum('cut' in r for r in rows)}")
     for title, group in [("요리마다 하나씩 따로 쓴 문장", apart), ("모두", days), ("요리표에 똑같이 적힌 문장", [r for r in days if not r["new"]]), ("처음 보는 문장", [r for r in days if r["new"]]), ("그중 돌려 말한 문장", [r for r in days if r["from"] == "돌려 말하기"])]:
         print(f"\n[{title}] {len(group)}개")
         for label, key in (("손님 말 그대로", "raw"), ("풀어 쓴 말만", "thought_out"), ("둘 다(지금 방식)", "both"), ("주인장이 고른 셋", "picked")):
