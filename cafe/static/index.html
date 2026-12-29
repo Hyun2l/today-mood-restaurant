@@ -83,7 +83,10 @@
   #chips span{position:relative;font-size:16px;line-height:1;padding:13px 4px;color:var(--paper);background:var(--dark);white-space:nowrap}
   #chips span.now{background:var(--gold);color:#3a1c12}
   #chips i{position:absolute;left:0;bottom:0;height:4px;width:100%;background:var(--red);transform-origin:left;transform:scaleX(0)}
-  #skip{position:fixed;right:16px;top:16px;pointer-events:auto;font-size:16px}
+  #skip{position:fixed;right:66px;top:16px;pointer-events:auto;font-size:16px}
+  #mute{position:fixed;right:16px;top:16px;z-index:5;display:inline-flex;align-items:center;justify-content:center;width:40px;height:36px;padding:0;line-height:1}
+  #mute svg{width:20px;height:20px;display:block;fill:currentColor;shape-rendering:crispEdges}
+  #mute[aria-pressed=true]{color:#9c8fa4}
   #out{align-items:center;justify-content:center;padding:16px;background:rgba(11,15,32,.45)}
   #out{transition:opacity .45s}#out.bye{opacity:0} /* the card fades away over the kitchen that is already behind it */
   #cook.on,#receipt.on #keep{animation:show .4s backwards}#receipt.on #keep{animation-delay:.5s}@keyframes show{from{opacity:0}}
@@ -129,7 +132,7 @@
   .slip .write .line:focus{background:#ffe9a6;box-shadow:inset 0 0 0 4px var(--red)}
   /* shelf of saved receipts */
   #book{background:#241820;flex-direction:column;gap:12px;padding:0 22px 28px;overflow:auto}
-  #book header{position:sticky;top:0;z-index:2;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:24px 0 12px;background:#241820;color:#fff6d8;font-size:24px}
+  #book header{position:sticky;top:0;z-index:2;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:24px 54px 12px 0;background:#241820;color:#fff6d8;font-size:24px}
   #book header div{display:flex;gap:10px;flex:none}#rid:disabled{color:#8a7564;cursor:default}
   #list{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:22px;align-items:start}
   #list .slip{padding:20px 16px 26px;gap:10px}#list .slip p{font-size:16px}#list .slip small{font-size:13px}
@@ -201,7 +204,8 @@
   #board textarea{font:inherit;font-size:19px;line-height:1.5;width:100%;height:96px;resize:none;border:0;border-radius:0;padding:10px 12px;background:#fff6d2;box-shadow:inset 0 0 0 3px var(--wood);color:inherit;user-select:text}
   #board textarea::placeholder{color:#8f6f52}
   #board textarea:focus-visible{outline:none;box-shadow:inset 0 0 0 3px var(--red)}
-  @media(max-width:760px){#board{padding:10px}#board .cork{height:100%;border-width:10px}#board h2{font-size:20px}#board .notes{padding:24px 14px 26px;gap:22px}#board .cols{gap:16px}#board .cols>div{gap:22px}#board .scrap{padding:22px 12px 12px}#board .scrap p{font-size:16px}#board .scrap.like p{font-size:20px}}
+  @media(max-width:1120px){#board header{padding-right:44px}}
+  @media(max-width:760px){#board{padding:10px}#board .cork{height:100%;border-width:10px}#board header{padding-right:52px}#board h2{font-size:20px}#board .notes{padding:24px 14px 26px;gap:22px}#board .cols{gap:16px}#board .cols>div{gap:22px}#board .scrap{padding:22px 12px 12px}#board .scrap p{font-size:16px}#board .scrap.like p{font-size:20px}}
   @media(prefers-reduced-motion:reduce){.bob,#receipt.on .turn,#recall.on,#menu button,#sheet,#mull.turn,#board .scrap{animation:none}#mote{animation-duration:calc(var(--t)*3)}}
   .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
   #wait,#err{position:fixed;inset:0;display:none;place-items:center;text-align:center;padding:24px;line-height:1.8;color:#fbe9bf}#wait{display:grid}
@@ -227,6 +231,7 @@
 <section class="layer" id="board" aria-label="게시판"></section>
 <aside id="recall" aria-live="polite"><small></small><div></div><p></p></aside>
 <button class="link" id="backdoor" aria-expanded="false" aria-controls="back">주방 뒤편</button>
+<button class="link" id="mute" type="button" aria-pressed="false" aria-label="효과음 끄기" title="효과음 끄기"></button>
 <aside id="back" aria-label="주인장이 한 일"></aside>
 <p id="told" class="sr" role="status"></p>
 <div id="wait" role="status">식당 문을 여는 중입니다</div>
@@ -238,7 +243,13 @@
 import * as THREE from 'three';
 import {GLTFLoader} from './vendor/GLTFLoader.js';
 import {cooking} from './cooking.js';
+import {sound} from './sound.js';
 const $=s=>document.querySelector(s), V=(x,y,z)=>new THREE.Vector3(x,y,z);
+const ICON_ON='<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6h3l4-3v10L5 10H2V6zm9 0h1v4h-1V6zm2-2h1v8h-1V4z"/></svg>';
+const ICON_OFF='<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6h3l4-3v10L5 10H2V6zm9 1h1v1h1V7h1v1h-1v1h1v1h-1V9h-1v1h-1V9h1V8h-1V7z"/></svg>';
+function syncMute(){const m=sound.isMuted(),b=$('#mute');b.setAttribute('aria-pressed',String(m));b.setAttribute('aria-label',m?'효과음 켜기':'효과음 끄기');b.title=m?'효과음 켜기':'효과음 끄기';b.innerHTML=m?ICON_OFF:ICON_ON}
+$('#mute').onclick=()=>{const m=sound.toggleMute();syncMute();if(!m)sound.pick()};
+sound.onMuteChange(syncMute); syncMute();
 const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x)), ease=x=>{x=clamp(x);return x*x*(3-2*x)};
 const span=(t,a,b)=>ease((t-a)/(b-a));
 
@@ -408,7 +419,7 @@ const spn=group(S3); box(.035,.015,.42,'#d9a25a',0,0,0,spn); ball(.055,'#d9a25a'
 const ladle=group(KS); const GRIP=V(-.04,.42,.42), lh=cyl(.018,.018,.82,'#c3ccd4',0,0,0,ladle,8); lh.position.copy(GRIP).multiplyScalar(.69); lh.quaternion.setFromUnitVectors(up,GRIP.clone().normalize()); add(new THREE.SphereGeometry(.13,16,8,0,6.3,1.57,1.57),dbl('#c3ccd4'),0,.06,0,ladle); const lf=cyl(.12,.12,.015,'#f0dfae',0,.055,0,ladle,16);
 const PAW=.142, onLadle=()=>{const p=ladle.localToWorld(GRIP.clone());return laid(p,GRIP.clone().transformDirection(ladle.matrixWorld),PAW)}; // the keeper's paw, and where it holds the ladle
 const pourS=add(new THREE.LatheGeometry([[0,0],[.07,0],[.046,.05],[.028,.2],[.026,.5],[.032,.8],[.038,.93],[.024,.99],[0,1]].map(a=>new THREE.Vector2(...a)),14),'#f0dfae',0,0,0,KS);
-const CK=cooking({THREE,KS,add,box,cyl,ball,group,bowlMesh,dbl,glow,M,V,span,ease,clamp,laid,aim,PIECE,rawOf,size,mix,PAINT,TINT,flatGeo,oil,CT,PAW}), flour=ball(.145,'#fff8ea',0,.075,0,D[1],1,.62,1), dust=Array.from({length:30},()=>ball(.013,'#fffaf0',0,0,0,S1));
+const CK=cooking({THREE,KS,add,box,cyl,ball,group,bowlMesh,dbl,glow,M,V,span,ease,clamp,laid,aim,PIECE,rawOf,size,mix,PAINT,TINT,flatGeo,oil,CT,PAW,sound}), flour=ball(.145,'#fff8ea',0,.075,0,D[1],1,.62,1), dust=Array.from({length:30},()=>ball(.013,'#fffaf0',0,0,0,S1));
 const [kR,kL]=await loose(bear,'bear_arms',.78,KS), setK=(a,s,h)=>{const q=a===kR?1:-1; const o=q*(h.x-camX); s.x+=q*(Math.min(0,o)*.9+Math.max(0,o-.5)*2); grab(a,h,V(q,-.5,.3),s)}; // the shoulder follows a hand that crosses over or goes far out
 // light
 const kh2=new THREE.HemisphereLight('#8e9cc4','#6a3c26',1.55); KS.add(kh2);
@@ -568,12 +579,13 @@ function foodShot(rcp){
 const stills={}, SW=179, SH=100;
 function cookShots(rcp,picks){
   const key=String(rcp), d=DISH[key], have=stills[key]??={}, todo=picks.filter(([n,m])=>!have[n+'-'+m]&&d.acts[n-1]); if(!todo.length)return have;
-  const was=[dk,tone,phase,t0,clock,camX,camFrom,inK], c=new THREE.PerspectiveCamera(36,SW/SH,.1,20);
-  setDish(key); setTone('cook'); inK=true; t0=0;
-  for(const [n,m] of todo){const a=d.acts[n-1], M=CK.moments(a,d.len[n-1]); phase=d.path[n-1]; camX=camFrom=d.at[n-1]; clock=M[Math.min(m,M.length)-1]; kitchen(clock,clock); air(clock);
-    const [x,y,z,lx,ly,lz]={bake:[0,1.95,1.75,0,1.32,-.2],blend:[-.95,2.15,1.15,.02,1.2,-.08]}[a.do]||[0,2.78,.66,0,1,-.13]; c.position.set(camX+x,y,z); c.lookAt(camX+lx,ly,lz); c.updateMatrixWorld(); // the oven is seen from the front, the blender from beside the arm on its lid
-    have[n+'-'+m]=dots(KS,c,SW,SH,true)}
-  kf.intensity=0; [,,phase,t0,clock,camX,camFrom,inK]=was; setDish(was[0]); setTone(was[1]); return have}
+  return sound.withSilent(()=>{
+    const was=[dk,tone,phase,t0,clock,camX,camFrom,inK], c=new THREE.PerspectiveCamera(36,SW/SH,.1,20);
+    setDish(key); setTone('cook'); inK=true; t0=0;
+    for(const [n,m] of todo){const a=d.acts[n-1], M=CK.moments(a,d.len[n-1]); phase=d.path[n-1]; camX=camFrom=d.at[n-1]; clock=M[Math.min(m,M.length)-1]; kitchen(clock,clock); air(clock);
+      const [x,y,z,lx,ly,lz]={bake:[0,1.95,1.75,0,1.32,-.2],blend:[-.95,2.15,1.15,.02,1.2,-.08]}[a.do]||[0,2.78,.66,0,1,-.13]; c.position.set(camX+x,y,z); c.lookAt(camX+lx,ly,lz); c.updateMatrixWorld(); // the oven is seen from the front, the blender from beside the arm on its lid
+      have[n+'-'+m]=dots(KS,c,SW,SH,true)}
+    kf.intensity=0; [,,phase,t0,clock,camX,camFrom,inK]=was; setDish(was[0]); setTone(was[1]); return have})}
 function foodArt(rcp,name){const u=foodShot(rcp),m=document.createElement('img');m.className='food';m.alt=name||'';if(u)m.src=u;return m}
 
 /* ---------- the moment ---------- */
@@ -587,7 +599,10 @@ let vA=VIEW.far,vB=VIEW.far,vNow=VIEW.far,vT=-9,vD=1; function look(k,d=3){vA=vN
 const layer=id=>document.querySelectorAll('.layer').forEach(e=>e.classList.toggle('on',e.id===id));
 function say(who,text,e){layer('talk');const me=who==='나',k=Math.min(text.length,Math.floor(Math.max(0,e)*11));$('#say').classList.toggle('me',me);if($('#who').textContent!==who)$('#who').textContent=who;
   const v=text.slice(0,k)||'\u00a0';if($('#line').textContent!==v)$('#line').textContent=v;const whole=`${who}: ${text}`;if($('#told').textContent!==whole)$('#told').textContent=whole;return k<text.length} // #told: the whole line at once, for screen readers
-function go(p){camFrom=camX;phase=p;t0=clock; $('#backdoor').style.display=p==='board'||p==='title'&&GUEST!=='demo'?'none':'block'; $('#talk').classList.remove('ready');$('#talk').classList.toggle('ask',p==='wait');
+const cue={chop:'',plate:0,serve:false,bite1:false,bite2:false};
+function go(p){camFrom=camX;phase=p;t0=clock; cue.chop='';cue.plate=0;cue.serve=false;cue.bite1=false;cue.bite2=false;
+  if(p[0]!=='k')sound.stopCook(); else {const a=cur?.acts?.[path().indexOf(p)];if(!a||a.do==='cut'||a.do==='plate')sound.stopCook()}
+  $('#backdoor').style.display=p==='board'||p==='title'&&GUEST!=='demo'?'none':'block'; $('#talk').classList.remove('ready');$('#talk').classList.toggle('ask',p==='wait');
   if(p==='k1')camX=camFrom=cur.at[0];
   if(p==='title'){look('far',3);mark();layer('title');recall(null);count();back(false);$('#date').textContent=later?`${later===1?'하루':later+'일'} 뒤, ${today().getMonth()+1}월 ${today().getDate()}일`:''}
   else if(p==='hello'){look('counter',2.6);layer('');spoke=clock;enter()}
@@ -632,11 +647,12 @@ function think(on){busy=on;$('#order').classList.toggle('busy',on);if(on)mull(MU
 async function watch(name,seat){let lines=MULL[0],k=0,at=clock; const here=()=>busy&&evening.visit===seat;
   while(here()){await new Promise(r=>setTimeout(r,600));if(!here())return;
     try{const d=await api('progress',{visit:seat});if(!here())return;trail(name,d.trace);
-      if(d.trace.length>2&&lines===MULL[0]){const past=d.trace.some(q=>q.name==='지난날 떠올리기'&&q.hits&&q.hits.length);lines=past?['…지난날 이야기를 떠올리고 있습니다',...MULL[1]]:MULL[1];k=-1}}catch{}
+      if(d.trace.length>2&&lines===MULL[0]){const past=d.trace.some(q=>/^(지난날 떠올리기|주인장이 기억.*찾기)$/.test(q.name)&&q.hits&&q.hits.length);lines=past?['…지난날 이야기를 떠올리고 있습니다',...MULL[1]]:MULL[1];k=-1}}catch{}
     if(here()&&clock-at>2.4){at=clock;k++;mull(lines[k%lines.length])}}}
 async function tell(){
   const text=$('#mood').value.trim().replace(/\s+/g,' ');
   if(busy||phase!=='order'||!text)return;
+  sound.send();
   $('#mood').disabled=$('#tell').disabled=true;hint('');think(true); let mine=evening, d=null;
   await until(()=>evening.visit||evening.lost,20000); if(mine!==evening)return;
   watch('한 줄을 들었을 때',mine.visit);
@@ -651,14 +667,14 @@ async function tell(){
   $('#heard').textContent=`“${evening.said}”`; hint(d.cut?'지금은 AI가 답하지 못해, 미리 적어 둔 대로 골랐습니다.':'');
   $('#menu').replaceChildren(...d.dishes.map(x=>{const b=el('button',x.id===d.pick?'rec':'');b.type='button';b.dataset.id=x.id;b.append(el('b','','주인장 추천'),foodArt(x.id,''),el('span','',x.name),el('small','',x.taste));b.onclick=()=>choose(x.id);return b}));
   $('#order').classList.add('chosen');$('#tell').textContent='주문한다';choose(d.pick);recall(d.memory);$('#menu .rec')?.focus({preventScroll:true})}
-function choose(id){chosen=id;document.querySelectorAll('#menu button').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.id===id)))}
-async function order(){if(phase!=='order')return;const mine=evening,dish=chosen;setDish(chosen);mine.since=clock;mine.title=mine.event?`${mine.event}의 ${cur.name}`:cur.name;go('ok');
+function choose(id){if(chosen!==id)sound.pick();chosen=id;document.querySelectorAll('#menu button').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.id===id)))}
+async function order(){if(phase!=='order')return;sound.send();const mine=evening,dish=chosen;setDish(chosen);mine.since=clock;mine.title=mine.event?`${mine.event}의 ${cur.name}`:cur.name;go('ok');
   const ask=()=>api('remark',{visit:mine.visit,dish});
   try{const d=await ask().catch(async e=>{if(e.status||e.name==='TimeoutError')throw e;await new Promise(r=>setTimeout(r,1500));return ask()});if(mine!==evening)return;if(!mine.line){mine.line=d.line;mine.title=d.title;mine.remembered=d.memory}trail('요리하는 동안',d.trace)}catch{mine.line||='…천천히 드세요.'}
   mine.ready=true}
 $('#order form').onsubmit=e=>{e.preventDefault();chosen?order():tell()};
 $('#mood').oninput=()=>{if(!busy&&!$('#hint').classList.contains('care'))hint('')};
-$('#enter').onclick=()=>go('hello'); $('#leave').onclick=()=>{evening=NEW();go('title')}; $('#skip').onclick=()=>go('serve'); $('#out').onclick=()=>{if(phase==='pick')t0=Math.min(t0,clock-CARD)}; $('#eat').onclick=()=>{if(phase==='wait')go('eat')};
+$('#enter').onclick=()=>{sound.door();go('hello')}; $('#leave').onclick=()=>{evening=NEW();go('title')}; $('#skip').onclick=()=>{sound.stopCook();go('serve')}; $('#out').onclick=()=>{if(phase==='pick')t0=Math.min(t0,clock-CARD)}; $('#eat').onclick=()=>{if(phase==='wait'){sound.pick();go('eat')}};
 
 /* a remembered evening drops in as an old receipt */
 function recall(m){const r=$('#recall');r.classList.remove('on');if(!m)return;const q=m.dish||{}, d=DISH[q.id]||Object.values(DISH).find(x=>x.id&&x.name===(q.name||q)); // a past day comes with the dish itself (greeting) or only its name (menu, eating)
@@ -710,12 +726,12 @@ const recipes={}, calm=matchMedia('(prefers-reduced-motion:reduce)');
 async function turn(box,id){if(box.dataset.busy)return;box.dataset.busy=1;const front=box.querySelector('.slip'), swing=(a,b,ms)=>calm.matches?0:box.animate([a,b].map(d=>({transform:`perspective(1500px) rotateY(${d}deg)`})),{duration:ms,easing:'steps(5)'}).finished;
   try{let back=box.querySelector('.rear');
     if(!back){recipes[id]??=await fetch('/api/recipe?dish='+id).then(r=>r.ok?r.json():Promise.reject());back=rear(recipes[id],id);back.hidden=true;back.onclick=()=>{if(!String(getSelection()))turn(box,id)};box.append(back)}
-    const open=back.hidden, roll=box.parentNode, own=roll.id==='slip'; await swing(0,90,200); if(open)box.at=roll.scrollTop;
+    const open=back.hidden, roll=box.parentNode, own=roll.id==='slip'; sound.pick(); await swing(0,90,200); if(open)box.at=roll.scrollTop;
     front.hidden=open;back.hidden=!open; if(own)roll.scrollTop=open?0:box.at;else if(box.getBoundingClientRect().top<76)box.scrollIntoView();
     (open?back:front).querySelector(open?'.unturn':'.see').focus({preventScroll:true}); await swing(-90,0,240);front.querySelector('.see').textContent='레시피 보기'}
   catch{front.querySelector('.see').textContent='레시피를 불러오지 못했습니다'}
   delete box.dataset.busy}
-function print(){const mine=evening;mine.wall=undefined;api('wall',{visit:mine.visit}).then(d=>{mine.wall=d.note;if(mine===stay)save();if(mine===evening){trail('벽의 쪽지',d.trace);mark()}}).catch(()=>{mine.wall=null}); // looked up while the guest writes the diary line
+function print(){sound.receipt();const mine=evening;mine.wall=undefined;api('wall',{visit:mine.visit}).then(d=>{mine.wall=d.note;if(mine===stay)save();if(mine===evening){trail('벽의 쪽지',d.trace);mark()}}).catch(()=>{mine.wall=null}); // looked up while the guest writes the diary line
   const b=$('#keep');b.disabled=false;b.textContent='간직하기';delete b.dataset.leave;$('#leave').hidden=false;
   const R=$('#slip'), box=paper({date:stamp(today()),said:evening.said,dish:cur.id,name:evening.title||cur.name,line:evening.line},true);R.replaceChildren(box);layer('receipt');b.focus({preventScroll:true});R.scrollTop=0;setTimeout(()=>{if(phase==='receipt'&&!box.querySelector('.slip').hidden)R.scrollTo({top:R.scrollHeight,behavior:'smooth'})},1700)}
 async function slipNote(t){const x=$('#slip .turn');if(x.firstChild.hidden)await turn(x,cur.id); // the note is on the front
@@ -725,7 +741,7 @@ $('#receipt form').onsubmit=async e=>{e.preventDefault();const b=$('#keep');if(b
   try{d=await api('keep',{visit:mine.visit,dish:cur.id,diary:$('#diary').value.replace(/\s+/g,' ').trim()},30)}catch(x){gone=x.status===410}
   if(mine!==evening)return; // the guest already left and came back in
   b.disabled=false;
-  if(d&&d.id){mine.kept=d.id;mine.open=d.wall;mine.day=today().toDateString();stay=mine;save();return openBook()} // open: after words that call for 109, no note is picked out and none is taken
+  if(d&&d.id){mine.kept=d.id;mine.open=d.wall;mine.day=today().toDateString();stay=mine;save();sound.keep();return openBook()} // open: after words that call for 109, no note is picked out and none is taken
   if(d&&d.kind==='care'){stay=null;save();$('#diary').value='';$('#diary').placeholder='';return slipNote(d.line)}
   if(gone){b.textContent='문밖으로 나가기';b.dataset.leave=1;$('#leave').hidden=true;return slipNote('자리가 이미 치워져 이 영수증은 간직하지 못합니다.')}
   slipNote('아직 간직하지 못했습니다. 적은 말은 그대로 있으니 잠시 뒤에 다시 눌러 주세요.')};
@@ -755,7 +771,7 @@ function pen(){const w=el('div','pen'),m=el('div','scrap'),t=el('textarea'),l=el
   t.maxLength=60;t.id='sticky';l.htmlFor='sticky';t.placeholder='비슷한 하루를 보낼 손님에게';note.setAttribute('role','status');m.append(l,t,note);m.style.animation='none';w.append(m);
   const send=press('big','벽에 붙인다',async()=>{const text=t.value.trim();if(!text){t.focus();return}send.disabled=true;let d=null,gone=false;
     try{d=await api('leave',{visit:mine.visit,text},30)}catch(x){gone=x.status===410}
-    if(d&&(d.kind==='left'||d.kind==='care')){if(d.kind==='left')mine.done=LEFT;else mine.open=false;if(mine===stay)save()}
+    if(d&&(d.kind==='left'||d.kind==='care')){if(d.kind==='left'){mine.done=LEFT;sound.note()}else mine.open=false;if(mine===stay)save()}
     if(mine!==stay||phase!=='board'||!send.isConnected)return;send.disabled=false;
     if(d&&d.kind==='left')board();else if(d&&d.kind==='care'){const p=el('p','',d.line);p.setAttribute('role','alert');w.replaceChildren(p);f.replaceChildren()}
     else if(gone){mine.done='자리가 이미 치워져 쪽지는 받지 못합니다.';board()}else note.textContent=d?d.line:'아직 받지 못했습니다. 잠시 뒤에 다시 눌러 주세요.'});
@@ -793,6 +809,7 @@ function kitchen(t,e){
   pile(chopped[0],u1,go1,0); pile(chopped[1],u2,go2,1);
   if(fl){const q=CK.piece(cur.acts[1].food.split('>')[0]);chopped[0].forEach((m,n)=>{const f=i===0&&e>3.85+n*.075;m.geometry=f?q.geo(n):rawOf(cur.cut[0],n);if(f)m.scale.multiplyScalar(.82*q.s)})}
   if(i===0){const cutting=first?u1>0&&u1<1:u2>0&&u2<1, u=first?u1:u2, n=first?14:12, cx=(first?c1:c2);
+    if(!sound.silent&&cutting){const beat=Math.floor(u*n+.5);if(beat>0){const tag=(first?'1:':'2:')+beat;if(cue.chop!==tag){cue.chop=tag;sound.chop()}}}
     const lift=cutting?chopping(u,n)*.15:.16; kn.position.set(sx+(cutting?cx:(first?.42:.4)),CT+.07+lift,.05); kn.rotation.set(cutting?-lift*.9:-.1,0,0);
     const g=fl||e<5?go1:go2, tc=fl?5.2:e<5?3.2:6.9, sweep=span(e,tc,tc+.25)*(1-span(e,tc+.72,tc+1.05)); if(!cutting)kn.position.x=sx+(first?c1:c2+(.4-c2)*span(e,7.2,7.6));
     kn.position.lerp(V(sx+.3-.2*g,CT+.09,.25-.5*Math.sin(g*1.6)),sweep); kn.rotation.y=.32+.58*sweep; const rest=Math.max(1-span(e,.25,.6),span(e,3.2,3.5)*(1-span(e,3.95,4.3)),span(e,6.9,7.2));
@@ -814,7 +831,8 @@ function kitchen(t,e){
     const a0=wet&&A.from!=='set'?4.1:.9, w=(7.6-a0)/bits.length, n=clamp(Math.floor((e-a0)/w),0,bits.length-1), at=bits[Math.max(0,n-1)].position.clone().lerp(bits[n].position,span(e-a0-n*w,0,.25)); if(wet)level(wet,lv);
       bits.forEach((m,j)=>{const u=clamp((e-a0-j*w)/.28);m.visible=e>a0+j*w;m.position.y=m.userData.y+(1-u*u)*.4});
       hR.lerp(V(sx+at.x*.8+.07,CT+.62+Math.abs(Math.sin(e*5))*.05,Math.max(.2,at.z+.2)),span(e,a0-.4,a0)*(1-span(e,7.7,8.1)));
-    const up1=span(e,8.6,9.5)*.16; big.position.y=CT+.03+up1; if(e>8.1){const g=span(e,8.1,8.5);hR.lerp(V(sx+.4,CT+.2+up1,.12),g);hL.lerp(V(sx-.4,CT+.2+up1,.12),g)}} // picked up with both paws, to be carried out
+    const up1=span(e,8.6,9.5)*.16; big.position.y=CT+.03+up1; if(e>8.1){const g=span(e,8.1,8.5);hR.lerp(V(sx+.4,CT+.2+up1,.12),g);hL.lerp(V(sx-.4,CT+.2+up1,.12),g)}
+    if(!sound.silent){if(scoops.length){if(pw(0)>=.62&&cue.plate<1){cue.plate=1;sound.plate()}if(pw(1)>=.62&&cue.plate<2){cue.plate=2;sound.plate()}}else if(A.from==='jar'&&e>=1.4&&cue.plate<1){cue.plate=1;sound.plate()}if(e>=a0&&cue.plate<3){cue.plate=3;sound.plate()}if(e>=8.1&&cue.plate<4){cue.plate=4;sound.plate()}}} // picked up with both paws, to be carried out
   else {big.position.y=CT+.03;now.big.bits.forEach(m=>m.visible=false);if(now.big.wet)now.big.wet.visible=false}
   setK(kR,sR,hR); setK(kL,sL,hL);
   gh.rotation.set(-.2,clamp((camX)*.25,-.35,.35),Math.round(Math.sin(t*.5))*.04); const bl=(t%3.7)<.17; ge.forEach(o=>o.scale.y=bl?.24:1);
@@ -832,7 +850,7 @@ function act(t){
     else if(evening.late){evening.late=false;recall(evening.remembered)} if(e>DARK+.55)nx('receipt')}
   inK=phase==='pick'||phase[0]==='k'; const eat=phase==='eat', give=phase==='serve', seat=eat||give||phase==='wait', tn=inK||seat?'cook':'snow'; if(tn!==toned){toned=tn;setTone(tn)}
   post.uniforms.fade.value=Math.max(phase==='walk'?span(e,6.5,6.95):0,phase==='pick'?1-span(e,0,.45):0,dur()&&after(phase)==='serve'?span(e,dur()-.45,dur()-.05):0,phase==='serve'?1-span(e,0,.45):0,phase==='eat'?span(e,DARK,DARK+.5):0,phase==='receipt'?1-span(e,0,.5):0);
-  if(inK){kitchen(t,phase==='pick'?0:e);return} // the chosen dish is pinned up over the kitchen, before the work begins
+  if(inK){if(phase==='pick')sound.withSilent(()=>kitchen(t,0));else kitchen(t,e);return} // the chosen dish is pinned up over the kitchen, before the work begins
   const walk=phase==='walk', prep=walk&&e>4.3, served=seat;
   cutb.visible=true; steam.visible=served&&cur.hot; knife.visible=prep; bowl.visible=served; for(const n in tools)tools[n].visible=served&&tools[n]===tool; guest.visible=!seat; stools.visible=!seat;
   const st=(x,q)=>Math.round(x/q)*q, br=st(Math.sin(t*1.5)*.014,.014);
@@ -868,9 +886,9 @@ function act(t){
   let moving=false;
   if(phase==='hello'){if(e<1.8||!evening.hello){spoke=clock;if(e>1.8)say('주인장','……',1)}else moving=say('주인장',evening.hello,clock-spoke)}
   if(phase==='ok')moving=say('주인장','…잠시만 기다려 주세요.',e);
-  if(give){if(e>2)moving=say('주인장',evening.word,e-2)}
+  if(give){if(e>2){if(!cue.serve){cue.serve=true;sound.serve()}moving=say('주인장',evening.word,e-2)}}
   if(phase==='wait'){const T=$('#talk'),typing=say('나',cur.sight.replace('.. ','..\n'),e-.5);if(!typing&&e>.5&&!T.classList.contains('ready')){T.classList.add('ready');$('#eat').focus({preventScroll:true})}}
-  if(eat){const g=EAT().find(q=>e>=q[0]&&e<q[1]); if(g&&g[2]){const m=say(g[2],g[3],e-g[0]+.1);moving=m&&g[2]==='주인장'} else if(g)layer('')}
+  if(eat){if(!cue.bite1&&e>=1.45){cue.bite1=true;sound.bite()}if(!cue.bite2&&e>=AGAIN+1.45){cue.bite2=true;sound.bite()}const g=EAT().find(q=>e>=q[0]&&e<q[1]); if(g&&g[2]){const m=say(g[2],g[3],e-g[0]+.1);moving=m&&g[2]==='주인장'} else if(g)layer('')}
   mouth.scale.y=moving&&Math.floor(t*8)%2?3:1;}
 
 /* ---------- loop: 12 frames a second, like hand-drawn animation ---------- */

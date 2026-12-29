@@ -267,6 +267,35 @@ const KIT={fry:[FRY,setFry,runFry],mix:[MIX,setMix,runMix],shape:[DO,setDough,ru
 const STOVES=[POT,PAN], ALL=[...STOVES,FRY,MIX,DO,BLEND,OVEN,STEAM], stoveOf=a=>a.in==='pan'?PAN:POT, kitOf=a=>KIT[a.do]||(['boil','stir','grill'].includes(a.do)?[stoveOf(a),setStove,runStove]:null);
 const loose=[...bowls.flat(),...fall,stream,jug,spat,whisk,turner,skim,tray,dish,...dust,...fizz,...lumps,...ALL.flatMap(K=>[...(K.pool||[]),...(K.items||[])]),PAN.log,DO.one,DO.log,DO.knife,DO.pin,...DO.out,...DO.held,...DO.slices,...DO.strips,BLEND.jar,BLEND.lid,OVEN.tin,STEAM.lid,STEAM.big,...STEAM.cups,...STEAM.puff];
 let use=[];
+const soundCue={step:-1,ding:false,cut:-1,lastE:-1};
+function cueSound(a,c,e){
+  const sfx=kit.sound;
+  if(!sfx||sfx.silent)return;
+  if(!a){sfx.stopCook();soundCue.step=-1;return}
+  if(c!==soundCue.step||e<soundCue.lastE-.2){soundCue.step=c;soundCue.ding=false;soundCue.cut=-1}
+  soundCue.lastE=e;
+  const d=a.do;
+  if(d==='boil')sfx.cook('boil');
+  else if(d==='stir')sfx.cook('stove');
+  else if(d==='grill')sfx.cook('grill');
+  else if(d==='fry'){if(e>=.8&&e<7.8)sfx.cook('fry');else sfx.stopCook()}
+  else if(d==='steam'){if(e>=2.4&&e<7.1)sfx.cook('steam');else sfx.stopCook()}
+  else if(d==='mix')sfx.cook('mix');
+  else if(d==='shape')sfx.cook('dough');
+  else if(d==='roll'){
+    if(e>=5.4&&e<=7.4){sfx.stopCook();const k=floor(clamp((e-5.4)/1.9)*7);if(k>soundCue.cut){soundCue.cut=k;sfx.chop()}}
+    else if(e>=.2&&e<5.4)sfx.cook('dough');
+    else sfx.stopCook();
+  }else if(d==='pin'){
+    if(e>=4.9&&e<=7.0){sfx.stopCook();const k=floor(clamp((e-4.9)/2.0)*7);if(k>soundCue.cut){soundCue.cut=k;sfx.chop()}}
+    else if(e>=.3&&e<4.9)sfx.cook('dough');
+    else sfx.stopCook();
+  }else if(d==='blend'){if(e>=a.on&&e<=a.off)sfx.cook('blend');else sfx.stopCook()}
+  else if(d==='bake'){
+    if(e>=1.9&&e<5.7)sfx.cook('oven');
+    else {sfx.stopCook();if(e>=5.7&&!soundCue.ding){soundCue.ding=true;sfx.ding()}}
+  }else sfx.stopCook();
+}
 return {
   // works out where each step happens and how long it takes. returns {at:[x of each step], len:[seconds]}
   set(acts,o={}){
@@ -278,7 +307,8 @@ return {
     return {at:at.map(X),len:acts.map(a=>a.len)}},
   // draws every appliance as it is at second e of step c. H.R and H.L are the paws, and are moved to where the work is
   run(acts,c,t,e,H){step=c; loose.forEach(m=>m.visible=false); BLEND.taken=c>=0&&acts[c].do==='plate'&&acts[c].from==='jar'&&use.some(u=>u.K===BLEND);
-    use.slice().reverse().forEach((u,i,A)=>u.run(u.K,u.acts.map(a=>{const j=acts.indexOf(a);return {a,len:a.len,on:j===c,e:j===c?e:j<c?99:-1}}),t,H,i?A[i-1].K.slots.some(s=>s.tray)?A[i-1].K:null:null))},
+    use.slice().reverse().forEach((u,i,A)=>u.run(u.K,u.acts.map(a=>{const j=acts.indexOf(a);return {a,len:a.len,on:j===c,e:j===c?e:j<c?99:-1}}),t,H,i?A[i-1].K.slots.some(s=>s.tray)?A[i-1].K:null:null));
+    cueSound(c>=0?acts[c]:null,c,e)},
   place:a=>kitOf(a)?.[0], hot:a=>a.do==='bake'?'oven':['boil','stir','grill','fry','steam'].includes(a.do),
   steam:(a,e)=>{const K=kitOf(a)?.[0];return !K||!['boil','stir','grill','fry','steam','bake'].includes(a.do)||(a.do==='bake'&&e<5.8)?null:{x:K.x,y:a.do==='steam'?CT+.5:a.do==='bake'?CT+.3:K===FRY?FY+.1:(K.surf||CT+.2)+.06}},
   jar:BLEND.jar, jug, piece,
