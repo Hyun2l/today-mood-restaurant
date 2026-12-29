@@ -525,3 +525,35 @@ def test_js_syntax_check_sound_and_index_inline_scripts():
         finally:
             tmp_path.unlink(missing_ok=True)
     assert checked >= 2
+
+
+def test_index_html_mobile_book_header_and_compact_empty_tastes():
+    html = INDEX_HTML.read_text(encoding="utf-8")
+    assert "#tastes.empty{" in html
+    assert "#tastes.empty .taste-sub{display:none}" in html
+    assert "box.classList.toggle('empty',!tastes.length&&!errMsg)" in html
+    assert "#bookname{white-space:nowrap}" in html
+
+
+def test_server_send_ignores_broken_pipe_without_error():
+    from server import make_handler
+
+    class _DummyPlace:
+        def __getattr__(self, _name):
+            return lambda *_a, **_kw: {}
+
+    handler_cls = make_handler(_DummyPlace(), "")
+    handler = handler_cls.__new__(handler_cls)
+    handler.close_connection = False
+    handler.send_response = lambda status: None
+    handler.send_header = lambda k, v: None
+    handler.end_headers = lambda: None
+
+    class _ClosedSocket:
+        def write(self, _data):
+            raise BrokenPipeError(32, "Broken pipe")
+
+    handler.wfile = _ClosedSocket()
+    handler.send(200, b"ok", "text/plain")
+    assert handler.close_connection is True
+

@@ -213,14 +213,17 @@ def make_handler(place: Restaurant, key: str = ""):
                 print(f"{datetime.now():%H:%M:%S} {re.sub(r'key=[^& ]+', 'key=...', fmt % args)}", flush=True)
 
         def send(self, status: int, body: bytes, kind: str, cache: str = "no-store", made: str = "") -> None:
-            self.send_response(status)
-            if made:
-                self.send_header("Last-Modified", made)
-            self.send_header("Content-Type", kind)
-            self.send_header("Content-Length", str(len(body)))
-            self.send_header("Cache-Control", cache)
-            self.end_headers()
-            self.wfile.write(body)
+            try:
+                self.send_response(status)
+                if made:
+                    self.send_header("Last-Modified", made)
+                self.send_header("Content-Type", kind)
+                self.send_header("Content-Length", str(len(body)))
+                self.send_header("Cache-Control", cache)
+                self.end_headers()
+                self.wfile.write(body)
+            except (BrokenPipeError, ConnectionResetError):
+                self.close_connection = True
 
         def reply(self, data: dict, status: int = 200) -> None:
             self.send(status, json.dumps(data, ensure_ascii=False).encode(), "application/json; charset=utf-8")
