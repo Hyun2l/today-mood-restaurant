@@ -96,7 +96,7 @@ class Restaurant:
     def receipts(self, guest: str) -> dict:
         if guest == demo.GUEST:
             self.set_demo()
-        return {"receipts": self.memory.visits(guest)}
+        return {"receipts": self.memory.visits(guest), "tastes": self.memory.tastes(guest)}
 
     def enter(self, guest: str, body: dict) -> dict:
         if guest == demo.GUEST and not body.get("later"):
@@ -150,7 +150,21 @@ class Restaurant:
         else:
             self.notes.forget(guest, str(int(body["id"])))
             self.memory.forget(guest, str(int(body["id"])))
-        return {"receipts": self.memory.visits(guest)}
+        return {"receipts": self.memory.visits(guest), "tastes": self.memory.tastes(guest)}
+
+    def forget_taste(self, guest: str, body: dict) -> dict:
+        raw = body.get("id")
+        if isinstance(raw, bool) or raw is None:
+            raise ValueError("지울 입맛 번호가 필요하다")
+        if isinstance(raw, int):
+            item_id = raw
+        elif isinstance(raw, str) and re.fullmatch(r"-?\d+", raw.strip()):
+            item_id = int(raw.strip())
+        else:
+            raise ValueError("입맛 번호는 정수여야 한다")
+        with self._keep_lock:
+            removed = self.memory.forget_taste(guest, item_id)
+        return {"ok": removed, "tastes": self.memory.tastes(guest)}
 
     def wall(self, guest: str, body: dict) -> dict:
         visit = self.find_seat(guest, str(body.get("visit", "")))
@@ -190,7 +204,7 @@ class Door(ThreadingHTTPServer):
 
 def make_handler(place: Restaurant, key: str = ""):
     actions = {"/api/enter": place.enter, "/api/order": place.order, "/api/remark": place.remark, "/api/keep": place.keep,
-               "/api/progress": place.progress, "/api/forget": place.forget, "/api/wall": place.wall, "/api/seen": place.seen, "/api/board": place.board, "/api/leave": place.leave, "/api/notes": place.notes_desk}
+               "/api/progress": place.progress, "/api/forget": place.forget, "/api/forget-taste": place.forget_taste, "/api/wall": place.wall, "/api/seen": place.seen, "/api/board": place.board, "/api/leave": place.leave, "/api/notes": place.notes_desk}
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, fmt: str, *args) -> None:
