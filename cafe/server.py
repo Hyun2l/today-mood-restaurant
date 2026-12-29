@@ -150,6 +150,7 @@ class Restaurant:
         else:
             self.notes.forget(guest, str(int(body["id"])))
             self.memory.forget(guest, str(int(body["id"])))
+        self.tracer.forget(guest)
         return {"receipts": self.memory.visits(guest)}
 
     def wall(self, guest: str, body: dict) -> dict:

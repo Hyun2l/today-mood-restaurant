@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import sys
 import urllib.request
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -55,11 +56,11 @@ class Settings:
 def read_env(path: Path = ENV_FILE) -> dict[str, str]:
     values: dict[str, str] = {}
     if path.is_file():
-        for raw in path.read_text(encoding="utf-8").splitlines():
+        for raw in path.read_text(encoding="utf-8-sig").splitlines():
             line = raw.strip()
             if line and not line.startswith("#") and "=" in line:
                 name, value = line.split("=", 1)
-                values[name.strip()] = value.strip().strip("\"'")
+                values[name.strip().removeprefix("export ").strip()] = re.sub(r"(?:^|\s+)#.*", "", value.strip()).strip("\"'")
     values.update(os.environ)
     return values
 
@@ -94,15 +95,18 @@ def load(path: Path = ENV_FILE) -> Settings:
     store = Path(env.get("DINER_STORE") or DATA / "store").expanduser()
     effort = env.get("LLM_EFFORT", "")
     trace_log = trace_log_enabled(env)
-    if env.get("LLM_OFF"):
+    if env.get("LLM_OFF", "").strip().lower() in _TRUTHY:
         return Settings("", "", "", "", store, trace_log=trace_log)
     if env.get("LLM_BASE_URL"):
         return Settings(env["LLM_BASE_URL"].rstrip("/"), env.get("LLM_MODEL", "local"), env.get("LLM_API_KEY", ""), effort, store, trace_log=trace_log)
     key = env.get("GEMINI_API_KEY", "")
     if not key and env.get("GEMINI_API_KEY_FILE"):
-        key = read_key(Path(env["GEMINI_API_KEY_FILE"]).expanduser())
+        key_file = Path(env["GEMINI_API_KEY_FILE"]).expanduser()
+        key = read_key(key_file)
+        if not key:
+            print(f"키를 찾지 못해 AI 없이 켭니다. 키 파일을 확인해 주세요: {key_file}", file=sys.stderr)
     if key:
         spare = tuple(name.strip() for name in env.get("GEMINI_SPARE", GEMINI_SPARE).split(",") if name.strip())
-        return Settings(GEMINI_URL, env.get("GEMINI_MODEL", GEMINI_MODEL), key, effort, store, spare, trace_log=trace_log)
+        return Settings(GEMINI_URL, env.get("GEMINI_MODEL") or GEMINI_MODEL, key, effort, store, spare, trace_log=trace_log)
     model = running_lm_studio()
     return Settings(f"{LM_STUDIO}/v1" if model else "", model, "", effort, store, trace_log=trace_log)

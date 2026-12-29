@@ -39,6 +39,16 @@ class TraceLogger:
     def path_for(self, when: datetime) -> Path:
         return self.folder / f"{when:%Y-%m-%d}.jsonl"
 
+    def forget(self, guest: str) -> None:
+        """손님이 영수증을 지우면 그 손님의 줄을 모두 지운다. 꺼져 있어도 전에 켜서 남은 줄을 지운다. 손님 말이 그대로 들어 있기 때문이다."""
+        tag = guest_tag(guest)
+        with self._lock:
+            for path in self.folder.glob("*.jsonl"):
+                lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
+                kept = [line for line in lines if f'"guest": "{tag}"' not in line]          # 손님이 적은 따옴표는 \"로 바뀌어 있어 헷갈리지 않는다
+                if len(kept) != len(lines):
+                    path.write_text("".join(kept), encoding="utf-8")
+
     def record(self, endpoint: str, visit: Any, answer: dict[str, Any] | None, now: datetime | None = None) -> bool:
         """단계를 파일에 한 줄 덧붙인다. 꺼져 있거나 위기·폭력 자리면 아무것도 쓰지 않는다."""
         if not self.enabled:

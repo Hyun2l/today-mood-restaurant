@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from config import DATA, ROOT
-from diet import diet, labels
+from diet import SOMEONE, diet, labels
 from looks import lay_out
 from recipe import goods, load_shots
 from steps import steps
@@ -120,6 +120,10 @@ ALLERGENS = {
     "오징어": (rf"오징어|낙지|문어|[주쭈]꾸미|한치|연체류|{SEAFOOD}", r"오징어|낙지|문어|[주쭈]꾸미|먹물"),
     "토마토": (r"토마토|케[첩찹]", r"토마토|케첩|케찹"),
     "복숭아": (r"복숭아", r"복숭아"),
+    "키위": (r"키위", r"키위"),
+    "바나나": (r"바나나", r"바나나"),
+    "망고": (r"망고", r"망고"),
+    "파인애플": (r"파인애플", r"파인애플"),
     "돼지고기": (rf"돼지(?:고기)?|삼겹|족발|제육|돈[가까]스|순대|소시지|베이컨|(?<![가-힣])햄(?!버거|스터|릿)|{MEAT}", r"돼지|돈육|베이컨|햄|삼겹"),
     "쇠고기": (rf"소고기|쇠고기|한우|{MEAT}", r"소고기|쇠고기|소불고기|(?<!닭)안심|L\.*A갈비|등심얇게"),
     "닭고기": (rf"닭(?!살\s)(?:고기)?|치킨|{MEAT}", r"닭"),
@@ -177,6 +181,9 @@ class Dish:
     def path(self) -> list[str]:
         """화면이 차례로 보여 줄 조리 장면. 레시피의 순서대로이고(steps.py) 요리마다 둘에서 넷이다."""
         return [f"k{i}" for i in range(1, len(self.look["acts"]) + 1)]
+
+
+ONLY_IN_STEPS = {916: {"우유"}, 825: {"오이", "깻잎"}}          # 재료 글에는 없고 조리 순서에만 나오는 것. 미니버거의 버터, 잡채의 오이와 깻잎
 
 
 def allergens_in(ingredients: str) -> list[str]:
@@ -554,6 +561,11 @@ def never_eats(text: str) -> set[str]:
     return cannot_eat(text)[1]
 
 
+def allergy_missed(text: str) -> bool:
+    """알레르기가 있다는데 어느 재료인지 알아듣지 못했는가. 말없이 지나가면 손님은 뺀 줄 안다."""
+    return any((hit := re.search(rf"{ALLERGY}(?!\s?(?:검사|반응|주사))", line)) and not re.search(SOMEONE, line[:hit.start()]) for line in re.split(r"[.!?\n…]+", CURED.sub(" ", SNEEZE.sub(" ", ASIDE.sub(" ", text))))) and not cannot_eat(text)[0]
+
+
 def allergens_said(text: str) -> set[str]:
     return cannot_eat(text)[0]
 
@@ -696,7 +708,7 @@ def load_menu(table: Path = DATA / "menu.txt", recipes: Path = DATA / "recipes.j
         kind = KINDS[kind]
         dish = Dish(int(seq), name, kind, FIRES[fire], tint, taste, [w.strip() for w in when.split(",") if w.strip()],
                     doc["dish_name"], doc["method"], doc["ingredients"])
-        dish.allergens = sorted(set(allergens_in(doc["ingredients"])) | set((card or {}).get("allergens", [])) | labels(taste, doc["ingredients"]))
+        dish.allergens = sorted(set(allergens_in(doc["ingredients"])) | set((card or {}).get("allergens", [])) | labels(taste, doc["ingredients"]) | ONLY_IN_STEPS.get(int(seq), set()))
         dish.look = make_look(name, kind, dish.fire, tint, parts) | (card or {}).get("look", {})
         cut, acts = steps(name, kind, dish.fire, dish.look)
         dish.scenes = make_scenes(kind, cut, acts)

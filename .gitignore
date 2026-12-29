@@ -13,3 +13,5 @@ Gemini*.txt
 .claude/
 # 블렌더가 저장할 때마다 남기는 직전 백업
 *.blend[0-9]
+# 추천 재기를 일부만 돌린 결과
+cafe/data/test_result_part.json

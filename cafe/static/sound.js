@@ -57,12 +57,12 @@ function ensureCtx() {
       lp.frequency.value = 4600;
       lp.Q.value = 0.5;
       master = ctx.createGain();
-      master.gain.value = muted ? 0.0001 : 0.78;
+      master.gain.value = 0.78;
       master.connect(lp);
       lp.connect(ctx.destination);
       noiseBuf = buildNoiseBuffer(ctx);
     }
-    if (ctx.state === 'suspended') {
+    if (ctx.state !== 'running') {      // 아이폰은 전화가 오면 interrupted가 된다
       ctx.resume().catch(() => {});
     }
     return ctx;

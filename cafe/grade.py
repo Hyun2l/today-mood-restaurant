@@ -65,10 +65,13 @@ def classify(rows: list[dict], order_fn, sleep_seconds: float = 0, verbose: bool
     return done, cut, other
 
 
-def summary(done: list[tuple[dict, dict]], cut: int, other: dict[str, int]) -> str:
+def summary(done: list[tuple[dict, dict]], cut: int, other: dict[str, int], total: int = 0) -> str:
     skipped = sum(other.values())
     detail = f" ({', '.join(f'{k} {v}' for k, v in sorted(other.items()))})" if other else ""
     lines = [f"채점한 문장 {len(done)}개, AI가 답하지 못한 문장 {cut}개, 메뉴 외 응답 {skipped}개{detail}"]
+    ran = len(done) + cut + skipped
+    if total > ran:
+        lines.insert(0, f"전체 {total}문장 가운데 {ran}문장만 돌렸다")
     if done:
         lines.append(report(done))
     return "\n".join(lines)
@@ -79,6 +82,8 @@ def main() -> None:
     parser.add_argument("--no-ai", action="store_true", help="AI를 부르지 않는다")
     parser.add_argument("--limit", type=int, default=0, help="앞에서 몇 문장만")
     args = parser.parse_args()
+    if args.limit < 0:
+        parser.error("--limit은 0보다 커야 합니다")
     settings = config.load()
     if not args.no_ai and not settings.has_llm:
         raise SystemExit("AI가 정해지지 않았습니다. .env를 먼저 적거나 --no-ai로 돌려 주세요.")
@@ -91,7 +96,8 @@ def main() -> None:
         keeper = Keeper(llm, Kitchen(store, embedder, load_menu()), Memory(store, embedder))
         done, cut, other = classify(rows[:args.limit or None], lambda text: keeper.order(Visit("채점"), text, NOW), sleep_seconds=5 if llm else 0, verbose=bool(llm))
         store.close()
-    print("\n" + summary(done, cut, other))
+    print("\n모델 " + (" → ".join([settings.model, *settings.spare]) if llm else "없음(AI 없이)"))
+    print(summary(done, cut, other, len(rows)))
 
 
 if __name__ == "__main__":

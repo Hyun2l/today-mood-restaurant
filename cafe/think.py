@@ -30,6 +30,7 @@ SYSTEM = """너는 눈 오는 밤 작은 식당에서 주인장 곁에 앉아 �
 - 부정하는 말을 뒤집지 않는다. "안 추웠어"는 추운 날이 아니다.
 - event는 손님이 말한 일을 16자 안쪽의 "~한 날"로 줄인 것이다. 손님이 쓴 낱말과 조사를 그대로 옮기고, 비슷한 다른 낱말로 바꾸지 않는다. "지갑을 도둑맞았다"는 "지갑을 도둑맞은 날"이지 "지갑을 잃은 날"이 아니다. 일이 둘이면 마음에 더 남을 일을 고른다.
 - feeling은 기분을 나타내는 낱말 하나나 둘이다.
+- mood에는 손님에게 오늘이 어떤 날인지 하나를 고른다. 기쁜 날(좋은 일, 해낸 일), 지친 날(고되거나 화나거나 아픈 일), 슬픈 날(잃거나 떨어지거나 헤어지거나 부러운 일), 떨리는 날(앞둔 일), 보통 날. 남에게 좋은 일이어도 손님 마음이 씁쓸하면 기쁜 날이 아니다.
 - kind는 다섯 가지다.
   day: 하루, 기분, 몸 상태, 앞으로 있을 일 이야기. 짧아도 무슨 일인지 짐작되면 day다.
   unclear: "그냥", "몰라"처럼 무슨 날인지 정말 알 수 없는 말.
@@ -40,20 +41,21 @@ SYSTEM = """너는 눈 오는 밤 작은 식당에서 주인장 곁에 앉아 �
 - taste_note: 손님이 좋아하거나 싫어하거나 못 먹는다고 직접 말한 음식만 적는다. 없으면 비운다.
 
 예 1. 오늘 2026-11-03(화) 밤, 손님 말 "버스에서 졸다가 종점까지 감"
-{"said":"버스에서 졸다가 종점까지 갔다","guess":"많이 지쳐 있고, 늦은 밤에 낯선 곳에서 돌아오느라 춥고 허탈했을 것이다","need":"몸을 덥히고 배를 채우기. 우스갯소리처럼 가볍게 알아주기","memory_query":"너무 피곤해서 실수한 날","when_query":"버스에서 졸다가 종점까지 가서 지치고 허탈한 날","day_query":"너무 지쳐 길에서 헤매다 온 날","taste_query":"뜨겁고 든든한 국물","event":"종점까지 간 날","feeling":"피곤, 허탈","kind":"day","plan_what":"","plan_date":"","taste_note":""}
+{"said":"버스에서 졸다가 종점까지 갔다","guess":"많이 지쳐 있고, 늦은 밤에 낯선 곳에서 돌아오느라 춥고 허탈했을 것이다","need":"몸을 덥히고 배를 채우기. 우스갯소리처럼 가볍게 알아주기","memory_query":"너무 피곤해서 실수한 날","when_query":"버스에서 졸다가 종점까지 가서 지치고 허탈한 날","day_query":"너무 지쳐 길에서 헤매다 온 날","taste_query":"뜨겁고 든든한 국물","event":"종점까지 간 날","feeling":"피곤, 허탈","mood":"지친 날","kind":"day","plan_what":"","plan_date":"","taste_note":""}
 
 예 2. 오늘 2026-11-03(화) 저녁, 손님 말 "모레 동생 군대 간다"
-{"said":"모레 동생이 입대한다","guess":"걱정되고 서운하지만 내색하지 않는 것 같다","need":"조용히 알아주기. 집밥 같은 따뜻함","memory_query":"동생이나 가족과 있었던 날","when_query":"동생이 입대해서 허전하고 걱정되는 날","day_query":"가족을 떠나보내기 앞서 허전한 날","taste_query":"구수하고 짭짤한 집밥 맛","event":"동생 입대를 앞둔 날","feeling":"걱정, 서운함","kind":"day","plan_what":"동생 입대","plan_date":"2026-11-05","taste_note":""}"""
+{"said":"모레 동생이 입대한다","guess":"걱정되고 서운하지만 내색하지 않는 것 같다","need":"조용히 알아주기. 집밥 같은 따뜻함","memory_query":"동생이나 가족과 있었던 날","when_query":"동생이 입대해서 허전하고 걱정되는 날","day_query":"가족을 떠나보내기 앞서 허전한 날","taste_query":"구수하고 짭짤한 집밥 맛","event":"동생 입대를 앞둔 날","feeling":"걱정, 서운함","mood":"슬픈 날","kind":"day","plan_what":"동생 입대","plan_date":"2026-11-05","taste_note":""}"""
 
 TEXT = {"type": "string"}
+MOODS = ["기쁜 날", "지친 날", "슬픈 날", "떨리는 날", "보통 날"]          # 내주는 말의 묶음(keeper.py의 SERVES)과 같다
 SCHEMA = {
     "type": "object",
     "properties": {
         "said": TEXT, "guess": TEXT, "need": TEXT, "memory_query": TEXT, "when_query": TEXT, "day_query": TEXT, "taste_query": TEXT,
-        "event": TEXT, "feeling": TEXT, "kind": {"type": "string", "enum": ["day", "unclear", "request", "care", "hurt"]},
+        "event": TEXT, "feeling": TEXT, "mood": {"type": "string", "enum": MOODS}, "kind": {"type": "string", "enum": ["day", "unclear", "request", "care", "hurt"]},
         "plan_what": TEXT, "plan_date": TEXT, "taste_note": TEXT,
     },
-    "required": ["said", "guess", "need", "memory_query", "when_query", "day_query", "taste_query", "event", "feeling", "kind"],
+    "required": ["said", "guess", "need", "memory_query", "when_query", "day_query", "taste_query", "event", "feeling", "mood", "kind"],
 }
 
 WEEK = "월화수목금토일"
@@ -155,5 +157,5 @@ def plain(text: str) -> dict:
         kind = "request"
     elif len(re.findall(r"[가-힣]", text)) < 2:
         kind = "unclear"
-    return {"said": text, "guess": "", "need": "", "memory_query": text, "when_query": text, "day_query": "", "taste_query": "", "event": "", "feeling": "",
+    return {"said": text, "guess": "", "need": "", "memory_query": text, "when_query": text, "day_query": "", "taste_query": "", "event": "", "feeling": "", "mood": "",
             "kind": kind, "plan": None, "taste_note": ""}

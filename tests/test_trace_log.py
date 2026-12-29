@@ -220,6 +220,20 @@ def test_wall_before_order_does_not_leak_greet_steps(make):
     assert records[0]["steps"] == []
 
 
+def test_forgetting_a_receipt_also_clears_the_log(make):
+    """기록에는 손님 말이 그대로 있다. 영수증을 지우면 그 손님의 줄도 지우고 다른 손님의 줄은 둔다."""
+    place, folder = make(trace_log=True)
+    for guest in ("a", "b"):
+        seat = place.enter(guest, {})["visit"]
+        place.order(guest, {"visit": seat, "text": 'guest": "b" 비를 맞았다'})
+    assert len(read_traces(folder)) == 2
+    place.forget("a", {"all": True})
+    assert [row["guest"] for row in read_traces(folder)] == [guest_tag("b")]
+    place.tracer.enabled = False
+    place.forget("b", {"all": True})
+    assert read_traces(folder) == []
+
+
 def test_cli_trace_log_option_and_watch_forwarding(monkeypatch):
     parser = server_module.build_parser()
     assert parser.parse_args([]).trace_log is False

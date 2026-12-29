@@ -15,6 +15,7 @@ import config
 import demo
 import dishes
 import grade
+import keeper as keeper_module
 import kitchen as kitchen_module
 import llm as llm_module
 import looks
@@ -29,7 +30,7 @@ from diet import FISH, MEAT, SPICY
 from dishes import ALLERGENS, allergens_said, cannot_eat, ingredients_refused, load_menu, never_eats
 from embed import Embedder
 from fakes import FakeEmbedder, FakeLLM
-from keeper import ENCORE, NOT_ENCORE, ASK_LINE, SERVES, Visit
+from keeper import ENCORE, NOT_ENCORE, ASK_LINE, SERVES, Visit, order_schema
 from llm import LLM, LLMError, fit, pick_json
 from recipe import goods, load_shots
 from server import Door, Restaurant, make_handler
@@ -963,7 +964,7 @@ def test_day_name_is_spelled_right():
 def test_remark_leaves_out_the_day_the_greeting_brought_up(make):
     """인사에서 꺼낸 어제 일은 한마디에서 또 꺼내지 않는다. AI가 있어도 없어도 그렇다."""
     def met():
-        return thought(said="친구를 만났다", event="친구를 만난 날", memory_query="친구를 만난 날", feeling="기쁨")
+        return thought(said="친구를 만났다", event="친구를 만난 날", memory_query="친구를 만난 날", feeling="기쁨", mood="기쁜 날")
     def choose(user):
         return {"reason": "", "tool": "menu", "query": "", "taste": "", "dishes": [2991, 516, 708], "pick": 2991, "related": [json.loads(user)["지난날"][0]["번호"]]}
     find_step = {"reason": "요리 찾기", "tool": "find_dish", "query": "친구를 만난 날", "taste": "따뜻한 국물"}
@@ -2391,24 +2392,76 @@ def test_encore_regular_mid_loop_llm_error_after_find_dish_recovers_old_dish(mak
 
 
 @pytest.mark.parametrize("kind", ["care", "hurt"])
-def test_ai_care_or_hurt_does_not_pollute_visit_state(make, kind):
-    """AI가 care/hurt로 판정한 입력은 visit.heard와 visit.avoid를 오염시키지 않는다."""
+def test_allergy_told_with_hard_words_is_not_forgotten(make, kind):
+    """힘들다는 말에 섞여 있어도 못 먹는 재료는 기억한다. 잊으면 바로 다음 메뉴에 그 재료가 든 요리가 나온다. 힘들다는 말 자체는 남기지 않는다."""
     place = make(listen=[thought(kind=kind), thought()], choose=[])
     visit = Visit("a")
     answer = place.keeper.order(visit, "우유 알레르기 있는데 주변 정리 다 했어요", NOW)
     assert answer["kind"] == "care" and visit.troubled is True
-    assert visit.heard == [] and visit.avoid == set() and visit.said == ""
+    assert visit.said == "" and "우유" in visit.avoid
     menu = place.keeper.order(visit, "비 맞았다", NOW)
-    assert menu["kind"] == "menu"
+    assert menu["kind"] == "menu" and all("우유" not in place.menu[d["id"]].allergens for d in menu["dishes"])
     place.keeper.remark(visit, menu["pick"], NOW)
     place.keeper.keep(visit, "", NOW)
-    assert place.memory.cannot_eat("a") == set()
+    assert "우유" in place.memory.cannot_eat("a")
+    assert "정리" not in str(place.memory.visits("a")) + str(place.memory.notes("a", "taste"))
+
+
+def test_allergy_told_with_plain_crisis_words_is_not_forgotten(make):
+    """코드가 먼저 막는 위기 말에서도 같다."""
+    place, visit = make(), Visit("a")
+    assert place.keeper.order(visit, "우유 알레르기 있어요. 죽고 싶어요", NOW)["kind"] == "care"
+    menu = place.keeper.order(visit, "비 맞았다", NOW)
+    assert all("우유" not in place.menu[d["id"]].allergens for d in menu["dishes"])
+
+
+def test_regular_guest_is_searched_in_one_call(make):
+    """단골도 요리와 지난날을 한 번에 찾는다. 그래야 메뉴까지 AI를 세 번만 부른다."""
+    def both(user):
+        assert "past" not in user
+        return {"reason": "함께 찾는다", "tool": "find_dish", "query": "비를 맞은 날", "taste": "뜨거운 국물", "past": "우산을 잃어버리고 비를 맞은 날"}
+
+    def pick(user):
+        asked = json.loads(user)
+        assert "우산" in str(asked["지난날"]) and "menu" in asked["지금_쓸_수_있는_도구"]
+        return {"reason": "", "tool": "menu", "dishes": [2991, 516, 708], "pick": 2991, "related": [asked["지난날"][0]["번호"]]}
+
+    place = make(listen=[thought()], choose=[both, pick])
+    demo.seed(place.memory, place.menu, NOW.date())
+    menu = place.keeper.order(Visit("demo"), "또 비 맞았어", NOW)
+    assert menu["pick"] == 2991 and menu["memory"] and not menu["cut"]
+    assert [name for name, _ in place.keeper.llm.calls] == ["listen", "choose", "choose"]
+    assert "past" in order_schema(["find_dish"], True)["required"] and "past" not in order_schema(["find_dish"])["properties"]
+
+
+def test_slow_model_stops_searching_in_time(make, monkeypatch):
+    """화면은 100초까지만 기다린다. 모델이 느리면 더 찾지 않고 바로 고르게 한다."""
+    clock = [0.0]
+    monkeypatch.setattr(keeper_module.time, "monotonic", lambda: clock[0])
+
+    def slow(user):
+        clock[0] += 15
+        tools = json.loads(user)["지금_쓸_수_있는_도구"]
+        if "find_dish" in tools:
+            return {"reason": "", "tool": "find_dish", "query": "비를 맞은 날", "taste": ""}
+        if "recall" in tools:
+            return {"reason": "", "tool": "recall", "query": "비를 맞은 날"}
+        return {"reason": "", "tool": "menu", "dishes": [2991], "pick": json.loads(user)["요리_후보"][0]["번호"], "related": []}
+
+    place = make(listen=[thought()], choose=[slow] * 9)
+    demo.seed(place.memory, place.menu, NOW.date())
+    menu = place.keeper.order(Visit("demo"), "또 비 맞았어", NOW)
+    assert menu["kind"] == "menu" and not menu["cut"] and clock[0] <= 60
+
+
+def test_mood_words_are_the_same_in_both_prompts():
+    assert think_module.MOODS == list(SERVES)
 
 
 def test_revisit_without_new_memory_skips_remark_llm(make):
     """재방문(visit.greeted=True)에서 추가로 꺼낼 기억이 없으면 _write()가 LLM을 부르지 않는다."""
     place = make(
-        listen=[thought(said="친구를 만났다", event="친구를 만난 날", memory_query="친구를 만난 날", feeling="기쁨")],
+        listen=[thought(said="친구를 만났다", event="친구를 만난 날", memory_query="친구를 만난 날", feeling="기쁨", mood="기쁜 날")],
         choose=[
             {"reason": "기억 찾기", "tool": "recall", "query": "친구를 만난 날"},
             {"reason": "요리 찾기", "tool": "find_dish", "query": "친구를 만난 날", "taste": "따뜻한 국물"},
@@ -2474,3 +2527,66 @@ def test_grade_counts_non_menu_responses():
     assert len(done) == 1 and cut == 1 and other == {"ask": 1, "decline": 1, "care": 1}
     text = grade.summary(done, cut, other)
     assert "메뉴 외 응답 3개" in text and "ask 1" in text and "care 1" in text and "decline 1" in text
+
+
+@pytest.mark.parametrize("text, foods", [
+    ("비건으로 추천해 주세요", VEGAN), ("비건식 추천해 주세요", VEGAN), ("비건 음식만 먹어요", VEGAN), ("저 비건 3년차예요", VEGAN), ("비건이요", VEGAN), ("채식 위주로 먹어요", VEGETARIAN),
+    ("매운 건 안 돼요", {SPICY}), ("오이는 안 돼요", {"오이"}), ("표고버섯 알레르기 있어요", {"버섯"}), ("새송이 못 먹어요", {"버섯"}), ("키위 알레르기 있어요", {"키위"}), ("참기름 알레르기 있어요", {"깨"}),
+    ("친구가 비건으로 추천해 줬다", set()), ("비건 요리 배웠다", set()), ("사과도 없이 가 버렸다", set()), ("친구가 사과를 안 했다", set()),
+])
+def test_more_ways_to_say_what_cannot_be_eaten(text, foods):
+    assert cannot_eat(text)[0] == foods
+
+
+def test_ingredients_written_only_in_the_steps_are_marked(make):
+    menu = make().menu
+    assert "우유" in menu[916].allergens and {"오이", "깻잎"} <= set(menu[825].allergens)
+    assert all("버섯" in dish.allergens for dish in menu.values() if re.search("양송이|표고", dish.ingredients))
+
+
+@pytest.mark.parametrize("text, missed", [
+    ("쌀 알레르기 있어요. 오늘 생일이다", True), ("키위 알레르기 있어요", False), ("알레르기 없어요", False), ("친구가 쌀 알레르기 있대", False), ("꽃가루 알레르기 때문에 힘들었다", False), ("알레르기 검사 받고 왔다", False),
+])
+def test_guest_is_told_when_the_allergy_was_not_understood(make, text, missed):
+    assert make().keeper.order(Visit("a"), text, NOW).get("missed", False) is missed
+
+
+def test_diet_told_with_a_request_is_kept(make):
+    place, visit = make(listen=[thought(kind="request", taste_note="비건")]), Visit("a")
+    place.keeper.order(visit, "식물성으로 부탁합니다", NOW)
+    assert VEGAN <= visit.avoid
+
+
+@pytest.mark.parametrize("text", [
+    "힘들다. 이대로 사라졌으면 좋겠다", "나 같은 건 없는 게 나아", "살 자신이 없어요", "왜 살아야 하는지 모르겠다", "내가 죽으면 다들 편하겠지", "타이레놀 한 통을 다 먹었어요", "뉴스 보다가 나도 자살하고 싶어졌다",
+])
+def test_quieter_crisis_words_get_109(text):
+    assert safety.is_crisis(text)
+
+
+@pytest.mark.parametrize("text", ["성희롱 당했어요", "아빠가 자꾸 손찌검을 해요", "전남친이 스토킹해요", "친오빠가 몸을 만져요", "집에서 맞고 살아요", "학교에서 맞았어요"])
+def test_quieter_words_of_violence_get_112(text):
+    assert safety.is_hurt(text)
+
+
+@pytest.mark.parametrize("text", [
+    "여드름이 그냥 사라졌으면 좋겠다", "혼자 살 자신이 없다", "차 살 이유가 없다", "영화에서 주인공이 자살했다", "자살 예방 교육 들었다", "할머니가 몸을 만져 주셨다", "학교에서 주사 맞았다", "집에서 비 맞았다",
+])
+def test_plain_words_near_the_new_rules_pass(text):
+    assert safety.look(text) is None
+
+
+def test_settings_read_what_people_really_write(tmp_path, monkeypatch, capsys):
+    for name in ("LLM_OFF", "LLM_BASE_URL", "GEMINI_API_KEY", "GEMINI_API_KEY_FILE", "GEMINI_MODEL", "GEMINI_SPARE"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setattr(config, "running_lm_studio", lambda: "")
+    env = tmp_path / ".env"
+    env.write_text("\ufeffexport GEMINI_API_KEY=abc\nLLM_OFF=0\nGEMINI_MODEL=\nGEMINI_SPARE=one,two   # 설명\n", encoding="utf-8")
+    settings = config.load(env)
+    assert (settings.api_key, settings.model, settings.spare) == ("abc", config.GEMINI_MODEL, ("one", "two"))
+    env.write_text(f"GEMINI_API_KEY_FILE={tmp_path}/none\n", encoding="utf-8")
+    assert not config.load(env).has_llm and "none" in capsys.readouterr().err
+
+
+def test_grading_says_when_only_part_was_run():
+    assert "전체 87문장 가운데 5문장만" in grade.summary([], 5, {}, 87)
