@@ -2590,3 +2590,15 @@ def test_settings_read_what_people_really_write(tmp_path, monkeypatch, capsys):
 
 def test_grading_says_when_only_part_was_run():
     assert "전체 87문장 가운데 5문장만" in grade.summary([], 5, {}, 87)
+
+
+def test_a_dish_outside_the_list_is_chosen_again_once(make):
+    find = {"reason": "", "tool": "find_dish", "query": "비 맞은 날", "taste": "국물"}
+    empty = {"reason": "", "tool": "menu", "dishes": [], "pick": 0, "related": []}
+    good = lambda user: {"reason": "", "tool": "menu", "dishes": [], "pick": json.loads(user)["요리_후보"][2]["번호"], "related": []}
+    for second, by_ai in ((good, True), (empty, False)):
+        place = make(listen=[thought(said="비를 맞았다", event="비 맞은 날")], choose=[find, empty, second])
+        menu = place.keeper.order(Visit("a"), "비를 맞았다", NOW)
+        assert menu["kind"] == "menu" and len(menu["dishes"]) == 3
+        assert (menu["trace"][-1]["name"] == "주인장이 정하기") is by_ai
+    assert {"dishes", "pick"} <= set(order_schema(["menu"])["required"])

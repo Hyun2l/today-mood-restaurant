@@ -108,7 +108,7 @@ def order_schema(tools: list[str], both: bool = False) -> dict:
         "properties": {"tool": {"type": "string", "enum": tools}, "fits": {"type": "array", "items": TEXT}, "reason": TEXT, "query": TEXT, "taste": TEXT, **({"past": TEXT} if both else {}),
                        "dishes": {"type": "array", "items": {"type": "integer"}}, "pick": {"type": "integer"},
                        "related": {"type": "array", "items": TEXT}},
-        "required": ["reason", "tool", *(["related"] if "menu" in tools else []), *(["past"] if both else [])],
+        "required": ["reason", "tool", *(["related"] if "menu" in tools else []), *(["past"] if both else []), *(["dishes", "pick"] if tools == ["menu"] else [])],
     }
 
 
@@ -379,6 +379,7 @@ class Keeper:
         recalled, searched = 0, 0
         recall_limit = MAX_RECALL if has_past else 0
         until = time.monotonic() + 2 * getattr(self.llm, "timeout", 15)          # 화면은 답을 100초까지만 기다린다. 이때가 지나면 더 찾지 않고 고른다
+        last = False          # 후보에 없는 번호를 냈다. 메뉴만 놓고 한 번 더 고르게 한다
         while True:
             tools: list[str] = []
             if recalled < recall_limit:
@@ -386,7 +387,7 @@ class Keeper:
             if searched < MAX_FIND:
                 tools.append("find_dish")
             if searched >= 1 and (not has_past or recalled >= 1):
-                tools = ["menu"] if time.monotonic() > until else [*tools, "menu"]
+                tools = ["menu"] if last or time.monotonic() > until else [*tools, "menu"]
             both = has_past and recalled == 0 and searched == 0
             past_note = "처음 온 손님이다" if not has_past else ("아직 찾지 않았다 (recall로 찾아야 한다)" if recalled == 0 else ([note(m) for m in visit.memories.values()] or "비슷한 날이 없다"))
             dish_note = "아직 찾지 않았다 (find_dish로 찾아야 한다)" if searched == 0 else [{"번호": d["id"], "이름": d["name"], "맛": d["taste"], "이런 날": self._fits(d)} for d in found.values()]
@@ -449,6 +450,10 @@ class Keeper:
             past = " / 떠올린 날: " + (", ".join(visit.memories[n]["event"] for n in visit.related) or "없음") if visit.memories else ""
             wanted = [int(d) for d in move.get("dishes", []) if str(d).lstrip("-").isdigit() and int(d) in found]
             pick = move.get("pick", 0) if move.get("pick", 0) in found else (wanted[0] if wanted else 0)
+            if not pick and not last:
+                last = True
+                trace.add("주인장이 정하기", "AI", reason=move.get("reason", ""), out="후보에 없는 요리를 골라 다시 고른다")
+                continue
             if not pick:
                 trace.add("주인장이 정하기", "AI", reason=move.get("reason", ""), out="후보에 없는 요리를 골라 점수로 넘긴다")
                 return [], 0, "", True
