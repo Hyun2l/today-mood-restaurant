@@ -1016,7 +1016,7 @@ def test_remark_is_short_when_the_past_does_not_come_up(make):
 def test_next_day_the_keeper_brings_it_up(make):
     """'내일 발표라 떨린다'를 간직하고 하루 뒤에 들어오면 주인장이 먼저 그 일을 꺼낸다."""
     tomorrow = (date.today() + timedelta(days=1)).isoformat()
-    place = make(listen=[thought(said="내일 발표라 떨린다", event="발표를 앞둔 날", plan_what="발표", plan_date=tomorrow)])
+    place = make(listen=[thought(said="내일 발표라 떨린다", event="발표를 앞둔 날", mood="떨리는 날", plan_what="발표", plan_date=tomorrow)])
     seat = place.enter("a", {})
     assert seat["line"] == "…어서 오세요." and seat["welcome"] == ""      # 처음 온 손님에게는 이 한마디뿐이다
     menu = place.order("a", {"visit": seat["visit"], "text": "내일 발표라 떨린다"})
@@ -1029,15 +1029,15 @@ def test_next_day_the_keeper_brings_it_up(make):
 
 def test_greeting_brings_up_the_last_day_at_once(make):
     """맞이하는 말 다음에 적어 둔 지난 일을 바로 꺼낸다. AI를 부르지 않고, 오늘 이야기는 적는 칸에서 한 번만 묻는다."""
-    place = make(listen=[thought(said="시험을 망쳤다", event="시험 망친 날")])
+    place = make(listen=[thought(said="방을 청소했다", event="방 청소한 날", mood="보통 날")])
     seat = place.enter("a", {})
-    menu = place.order("a", {"visit": seat["visit"], "text": "시험을 망쳤다"})
+    menu = place.order("a", {"visit": seat["visit"], "text": "방을 청소했다"})
     place.remark("a", {"visit": seat["visit"], "dish": menu["pick"]})
     place.keep("a", {"visit": seat["visit"], "diary": ""})
     asked = len(place.keeper.llm.calls)
     again, late = place.enter("a", {"later": 1}), place.enter("a", {"later": 20})
-    assert again["line"] == "…어제는 시험을 망친 날이라 하셨지요." and again["memory"]["ago"] == "어제"
-    assert late["welcome"] == "…오랜만에 오셨네요. 앉으세요." and late["line"] == "…2주 전에는 시험을 망친 날이라 하셨지요."
+    assert again["line"] == "…어제는 방을 청소한 날이라 하셨지요." and again["memory"]["ago"] == "어제"
+    assert late["welcome"] == "…오랜만에 오셨네요. 앉으세요." and late["line"] == "…2주 전에는 방을 청소한 날이라 하셨지요."
     assert len(place.keeper.llm.calls) == asked
 
 
@@ -1265,7 +1265,66 @@ def test_day_without_a_name_is_shown_in_the_guests_words(make):
     visit, tomorrow = Visit("a"), NOW + timedelta(days=1)
     menu = place.keeper.order(visit, said, tomorrow)
     shown = [place.keeper.greet(Visit("a"), tomorrow), menu, place.keeper.remark(visit, menu["pick"], tomorrow)]
-    assert [each["memory"]["event"] for each in shown] == [said] * 3
+    assert [each["memory"]["event"] for each in shown] == [shown[0]["memory"]["dish"]["name"], said, said]          # 인사에서는 기분을 모르는 날이라 먹은 요리만 보인다
+
+
+@pytest.mark.parametrize("mood", ["슬픈 날", "지친 날"])
+def test_hard_day_is_met_with_food_only(make, mood):
+    """힘든 날에는 그 일을 되풀이하지 않는다. 한마디, 요리 이름, 다음 날 인사와 떠오른 영수증 어디에도 나오지 않고, 손님이 한 말은 영수증에만 남는다."""
+    said = "최종면접에서 떨어졌다"
+    place = make(listen=[thought(said=said, event="최종면접에서 떨어진 날", mood=mood)])
+    seat = place.enter("a", {})
+    menu = place.order("a", {"visit": seat["visit"], "text": said})
+    told = place.remark("a", {"visit": seat["visit"], "dish": menu["pick"]})
+    dish = place.menu[menu["pick"]]
+    assert menu["event"] == "" and told["title"] == dish.name and told["line"].lstrip("…") in SERVES[mood] + [dish.line]
+    assert not any(schema == "remark" for schema, *_ in place.keeper.llm.calls)          # 버릴 말을 AI에 묻지 않는다
+    place.keep("a", {"visit": seat["visit"], "diary": ""})
+    again = place.enter("a", {"later": 1})
+    assert again["line"] == f"…어제는 {josa(dish.name, '을/를')} 드셨지요." and again["memory"]["event"] == dish.name
+    assert place.receipts("a")["receipts"][0]["said"] == said
+
+
+@pytest.mark.parametrize("today, then, shown", [("지친 날", "지친 날", True), ("기쁜 날", "슬픈 날", False), ("슬픈 날", "지친 날", False), ("", "", True)])
+def test_sad_days_are_not_brought_up(make, today, then, shown):
+    visit = Visit("a", said="비 맞음", thought=thought(mood=today), related=["1"], memories={"1": {"id": "1", "ago": "지난주", "event": "비를 맞은 날", "mood": then}})
+    assert bool(visit.linked()) == bool(visit.untold()) == shown
+
+
+def eve_of(place, said="내일 면접이라 떨린다", what="면접"):
+    number = place.memory.add_visit("a", NOW - timedelta(days=2), said, "면접을 하루 앞둔 날", "", {"id": 36, "name": "황태해장국"}, "", "", what, False, "떨리는 날")
+    place.memory.add_visit("a", NOW - timedelta(days=1), "비 맞음", "비를 맞은 날", "", {"id": 2991, "name": "닭곰탕"}, "", "", "", False, "지친 날")
+    on = (NOW.date() - timedelta(days=1)).isoformat()
+    place.memory.add_note("a", "plan", NOW.date() - timedelta(days=2), f"{what} ({on})", {"what": what, "on": on, "from": str(number)})
+
+
+@pytest.mark.parametrize("said, mood, told", [
+    ("면접 보고 왔는데 말문이 막혔다", "지친 날", True), ("면접 붙었다", "기쁜 날", True), ("면접 보고 왔다", "", True),
+    ("면접에서 떨어졌다", "슬픈 날", False), ("면접에서 떨어졌다", "", False), ("비 맞았다", "보통 날", False), ("내일 면접이 또 있다", "떨리는 날", False)])
+def test_promise_is_remembered_without_ai(make, said, mood, told):
+    """앞둔 일을 말했던 손님이 그 일을 겪고 오면 AI가 끊겨도 잇는다. 떨어졌다는 말에는 꺼내지 않는다."""
+    place = make()
+    eve_of(place)
+    place.keeper.greet(Visit("a"), NOW)          # 면접 이야기는 앞서 인사에서 한 번 꺼냈다
+    visit = Visit("a")
+    place.keeper.greet(visit, NOW)
+    visit.said, visit.thought, visit.related = said, thought(mood=mood, event=""), []
+    answer = place.keeper.remark(visit, 2991, NOW)
+    assert answer["line"].startswith("…그저께 면접을 앞두고 계셨지요. ") == told and bool(answer["memory"]) == told
+    if told:
+        assert problem(answer["line"].split(". ")[0] + ".", {**answer["memory"], "said": "내일 면접이라 떨린다"}) == ""
+        place.keeper.keep(visit, "", NOW)
+        later = Visit("a", said=said, thought=thought(mood=mood, event=""), related=[])
+        assert "앞두고" not in place.keeper.remark(later, 2991, NOW + timedelta(days=1))["line"]          # 한 번만 말한다
+
+
+@pytest.mark.parametrize("event, said, name", [
+    ("우산 없이 비를 맞은 날", "우산을 안 가져와서 비를 쫄딱 맞고 왔어요", "우산 없이 비를 맞은 날"),
+    ("엄마 편지 찾고 눈물 난 날", "짐을 싸다가 엄마가 써 준 편지를 찾았어요. 괜히 눈물이 났어요", "엄마 편지 찾고 눈물 난 날"),
+    ("교수님 혼난 날", "교수님께 혼났다", "교수님께 혼난 날"), ("보일러 고장 난 날", "자취방 보일러가 고장 났다", "보일러가 고장 난 날")])
+def test_day_name_keeps_its_meaning(event, said, name):
+    fixed = think_module.clean_event(event, said)
+    assert fixed.replace("편지를", "편지").replace("눈물이", "눈물") == name
 
 
 def test_crisis_never_reaches_ai_or_memory(make):

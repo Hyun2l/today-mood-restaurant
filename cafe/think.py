@@ -81,9 +81,18 @@ def clean_event(event: str, said: str) -> str:
     event = re.sub(r"^오늘\s(?=\S+\s\S)", "", " ".join(event.split()).strip(" .,'\""))          # 다음에 꺼낼 때 "어제는 오늘 졸업한 날"이 된다
     for word in event.split()[:-1]:
         found = re.search(rf"(?<![가-힣]){re.escape(word)}(을|를|이|가|한테|에게|께|에서|이랑|랑|과|와)(?![가-힣])", said)
-        if found and len(event) + len(found[1]) <= 16:
+        if found and len(event) + len(found[1]) <= 16 and not astray(word, found, event, said):
             event = event.replace(word, word + found[1], 1)
     return spell(event)
+
+
+def astray(word: str, found: re.Match, event: str, said: str) -> bool:
+    """손님이 붙인 조사를 옮기면 뜻이 달라지나. "우산 없이"는 "우산을 없이"가 아니고, "엄마가 써 준 편지"를 찾은 사람은 엄마가 아니다."""
+    after = event.split()[event.split().index(word) + 1]
+    if after.startswith(("없", "때문", "덕분", "대신")):
+        return True
+    between = said[found.end():].partition(after[:2])
+    return found[1] in ("이", "가") and bool(between[1]) and bool(re.search(r"[가-힣]\s$", between[0])) and split(between[0].rstrip()[-1])[2] == 4
 
 
 def own_name(said: str) -> str:
