@@ -260,7 +260,7 @@ class Keeper:
         return self._plain_greeting({"what": "", "ago": then["ago"], "event": then["event"], "dish": then["dish"]})
 
     # ---------- 한 줄을 적으면 ----------
-    def order(self, visit: Visit, text: str, now: datetime) -> dict:
+    def order(self, visit: Visit, text: str, now: datetime, one_shot: bool = False) -> dict:
         text = " ".join(text.split())[:200]
         said = f"{visit.first} {text}" if visit.asked and not text.startswith(visit.first) else text          # 되물은 뒤에는 앞의 말에 이어 붙인다
         if care := safety.look(text) or safety.look(said):
@@ -302,7 +302,21 @@ class Keeper:
             self._eaten(visit, avoid, today)
             trace.add("전에 먹은 요리 찾기", "코드", out=" · ".join(f"{day['ago']} {day['dish']}" for day in visit.again.values()) or "적어 둔 것이 없다")
 
-        dishes, pick, reason, searched = self._choose(visit, thought, found, avoid, recent, now, trace, has_past) if self.llm else ([], 0, "", False)
+        if one_shot:
+            if has_past:
+                code_memories = self.memory.recall(visit.guest, [visit.said, thought["memory_query"]], today)
+                visit.memories = {m["id"]: m for m in code_memories}
+                trace.add("지난날 떠올리기", "벡터DB", query=thought["memory_query"], hits=[[m["ago"], m["event"], m["score"]] for m in code_memories])
+                if visit.encore:
+                    self._eaten(visit, avoid, today)
+            day_queries = thought["day_query"] and [thought["day_query"], thought["when_query"]]
+            found = {d["id"]: d for d in self.kitchen.find([visit.said, thought["when_query"]], thought["taste_query"], avoid, recent, day=day_queries)}
+            if visit.encore:
+                found = {**self._candidates(visit), **found}
+            trace.add("요리 찾기", "벡터DB", query=f"{thought['when_query']} / {thought['day_query']} / {thought['taste_query']}".strip(" /"), hits=[[d["name"], d["mean"] or d["near"], d["score"]] for d in found.values()])
+            dishes, pick, reason, searched = self._choose(visit, thought, found, avoid, recent, now, trace, has_past, one_shot=True) if self.llm and found else ([], 0, "", True)
+        else:
+            dishes, pick, reason, searched = self._choose(visit, thought, found, avoid, recent, now, trace, has_past) if self.llm else ([], 0, "", False)
         if not searched:
             if has_past and visit.related is None:
                 code_memories = self.memory.recall(visit.guest, [visit.said, thought["memory_query"]] if not self.llm else [visit.said], today)
@@ -317,7 +331,7 @@ class Keeper:
                 self._eaten(visit, avoid, today)
                 found = {**self._candidates(visit), **found}
             trace.add("요리 찾기", "벡터DB", query=f"{thought['when_query']} / {thought['day_query']} / {thought['taste_query']}".strip(" /"), hits=[[d["name"], d["mean"] or d["near"], d["score"]] for d in found.values()])
-        elif has_past and visit.related is None:
+        elif not one_shot and has_past and visit.related is None:
             # 요리 검색 뒤 menu에 닿기 전에 LLM이 끊겼으면 손님 원문 기준으로 안전한 기억(sure)만 보강한다
             code_memories = self.memory.recall(visit.guest, [visit.said], today)
             for memory in code_memories:
@@ -380,21 +394,24 @@ class Keeper:
         trace.add("손님 말 그대로 쓰기", "코드", out=thought["kind"])
         return thought
 
-    def _choose(self, visit: Visit, thought: dict, found: dict[int, dict], avoid: set[str], recent: set[int], now: datetime, trace: Trace, has_past: bool = False) -> tuple[list[int], int, str, bool]:
-        """도구를 골라 쓰는 고리. 요리를 한 번은 찾고(단골이면 기억도 한 번은 찾고) 난 뒤에야 menu가 열린다. 찾는 도구는 각각 두 번까지 쓸 수 있다."""
+    def _choose(self, visit: Visit, thought: dict, found: dict[int, dict], avoid: set[str], recent: set[int], now: datetime, trace: Trace, has_past: bool = False, one_shot: bool = False) -> tuple[list[int], int, str, bool]:
+        """도구를 골라 쓰는 고리. one_shot=True이면 1차 코드 검색 후보에 menu 도구만 주어 1회에 고른다. 기본은 요리를 한 번은 찾고(단골이면 기억도 한 번은 찾고) 난 뒤에야 menu가 열린다."""
         likes = list(dict.fromkeys(n["text"] for n in self.memory.notes(visit.guest, "taste")))
         recalled, searched = 0, 0
         recall_limit = MAX_RECALL if has_past else 0
         while True:
-            tools: list[str] = []
-            if recalled < recall_limit:
-                tools.append("recall")
-            if searched < MAX_FIND:
-                tools.append("find_dish")
-            if searched >= 1 and (not has_past or recalled >= 1):
-                tools.append("menu")
-            past_note = "처음 온 손님이다" if not has_past else ("아직 찾지 않았다 (recall로 찾아야 한다)" if recalled == 0 else ([note(m) for m in visit.memories.values()] or "비슷한 날이 없다"))
-            dish_note = "아직 찾지 않았다 (find_dish로 찾아야 한다)" if searched == 0 else [{"번호": d["id"], "이름": d["name"], "맛": d["taste"], "이런 날": self._fits(d)} for d in found.values()]
+            if one_shot:
+                tools = ["menu"]
+            else:
+                tools = []
+                if recalled < recall_limit:
+                    tools.append("recall")
+                if searched < MAX_FIND:
+                    tools.append("find_dish")
+                if searched >= 1 and (not has_past or recalled >= 1):
+                    tools.append("menu")
+            past_note = "처음 온 손님이다" if not has_past else ("아직 찾지 않았다 (recall로 찾아야 한다)" if not one_shot and recalled == 0 else ([note(m) for m in visit.memories.values()] or "비슷한 날이 없다"))
+            dish_note = "아직 찾지 않았다 (find_dish로 찾아야 한다)" if not one_shot and searched == 0 else [{"번호": d["id"], "이름": d["name"], "맛": d["taste"], "이런 날": self._fits(d)} for d in found.values()]
             asked = as_note(
                 지금=clock_words(now), 손님_말=visit.said,
                 풀어_적은_것={k: thought[k] for k in ("said", "guess", "need", "memory_query", "when_query", "day_query", "taste_query", "feeling") if thought.get(k)},
@@ -405,11 +422,11 @@ class Keeper:
                 move = self.llm.ask(ORDER, asked, order_schema(tools), "choose", temperature=0.2, max_tokens=600)
             except LLMError as error:
                 trace.add("주인장이 정하기", "AI", out=f"실패: {error}")
-                return [], 0, "", searched > 0
+                return [], 0, "", one_shot or searched > 0
             tool = move.get("tool", "")
             if tool not in tools:
                 trace.add("주인장이 정하기", "AI", reason=move.get("reason", ""), out=f"쓸 수 없는 도구({tool})를 골라 점수로 넘긴다")
-                return [], 0, "", searched > 0
+                return [], 0, "", one_shot or searched > 0
             if tool == "recall":
                 move_query = (move.get("query") or "").strip()
                 query = move_query or thought["memory_query"] or visit.said
@@ -575,11 +592,14 @@ class Keeper:
             if self.memory.add_note(visit.guest, "plan", today, f"{plan['what']} ({plan['on']})", {**plan, "from": number}):
                 saved.append(f"앞으로 있을 일 '{plan['what']}'")
         _today, never, passed = cannot_eat(visit.said)
+        diary_never = cannot_eat(f"{visit.said}. {diary}")[1] if diary else set()
         unsaid = {name for said in visit.heard for name in cannot_eat(said)[1] if said not in visit.said or name not in passed} - never          # 간직하는 말만 읽어서는 모르는 것. 되물음에 답하며 지나갈 까닭을 댄 재료는 뺀다
         liking = thought.get("taste_note", "")
-        avoid = unsaid | allergens_noted(liking, visit.said)[1]
+        noted_avoid = allergens_noted(liking, visit.said)[1]
+        missing = (unsaid | never | diary_never) - noted_avoid
+        avoid = noted_avoid | missing
         passed -= avoid                      # AI가 알레르기라고 적었으면 그날만 못 먹는 것이 아니다
-        taste = " / ".join(filter(None, [liking[:100], ", ".join(sorted(passed)) + " 그날만 못 먹음" if liking and passed else "", ", ".join(sorted(unsaid)) + " 못 먹음" if unsaid else ""]))
+        taste = " / ".join(filter(None, [liking[:100], ", ".join(sorted(passed)) + " 그날만 못 먹음" if liking and passed else "", ", ".join(sorted(missing)) + " 못 먹음" if missing else ""]))
         if taste:
             if self.memory.add_note(visit.guest, "taste", today, taste, {"avoid": sorted(avoid), "from": number}):
                 saved.append("입맛")

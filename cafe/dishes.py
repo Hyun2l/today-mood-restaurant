@@ -239,6 +239,105 @@ SURE = re.compile(rf"{ALLERGY}|{REACTS}")
 ALSO = re.compile(r"도\s*(?:(?:좀|살짝|조금|역시)\s*)?(?:$|요|그[래렇]|마찬가지|똑같|조심|안\s*[되돼좋]|올라|피하)")                                                # "우유 알레르기가 있어요. 계란도 조심해야 해요"
 END = re.compile(r"(?:이?에요|예요|입니다|임|이?래요?|이?야|양성.*|$)(?:\s|$)|나[왔와]")                                                                               # "제가 못 먹는 건 토마토예요"
 LEAVE_OUT = re.compile(r"빼|뺀|뺐|제외|패스|넣지\s*[마말않]|안\s*(?:넣|들어|든|된)|없는\s*[걸거것메요음]|없이|말고|아니면|아닌\s*[걸거것]|싫|끊[은었는고]|조심|냄새[도만]?\s*(?:못|싫|역)")
+# 돌려 말한 그날 거부·임시 금지. "소고기는 쳐다보기도 싫네요", "토마토는 이틀 동안 금지래요", "당분간 밀가루 금지예요"
+TEMP_WORD = r"(?:오늘[은만]?|내일|당분간|한동안|요즘|요새|당장|잠시|잠깐|이번\s?[주달][은는엔]?|앞으로|며칠|이틀|사흘|나흘|닷새|일주일|동안|\d{1,2}[일주달]|병원에서|의사\S{0,3}|[가-힣0-9]{1,4}(?:까지|동안|간|째|부터))"
+ROUNDABOUT = re.compile(
+    rf"(?:(?:오늘[은만]?|당분간|한동안|당장|요즘|며칠|더는|다시는|그냥|이제는?|지금은?)\s+){{0,2}}"
+    rf"(?:(?:쳐다보기|보기|입에\s*대기|맡기|떠올리기|생각하기)[도만은는]?\s*(?:싫|역|끔찍)|"
+    rf"(?:보기|생각|듣기|맡기)만\s*해도\s*(?:싫|역|질[려렸]|물[려렸]|끔찍)|"
+    rf"꼴도\s*보기\s*싫|질[려렸](?!\s*지\s*않)|지겨[워웠]|지겹)|"
+    rf"(?:{TEMP_WORD}\s+){{0,3}}(?:금지|자제|삼가|제한)(?!\S{{0,3}}\s*(?:풀|끝|해제|아니|아닙|없|필요\s*없|안\s*해)|였(?:는데|지만))"
+)
+# 사람 이름(2~3음절) + 조사(가/이/는/은)로 시작하는 3인칭 남의 이야기. "민수가 새우 알레르기가 있어서", "지연이가 우유를 못 마셔서"
+KOREAN_SURNAMES = frozenset(
+    "김이박최정강조윤장임한오서신권황안송전홍류유고문양손배백허남심노하곽성차주우구라민진지엄채원천방공현함변염여추도소석선설마길연위표명기반왕금옥육인맹제모탁국어은편용"
+)
+NOT_NAME = frozenset((
+    "저희 우리 본인 혼자 스스로 여기 거기 저기 어디 모두 전부 전체 일부 나머지 아무 누구 각자 서로 다들 하나 둘이 셋이 저만 나만 자기 자신 "
+    "오늘 어제 내일 모레 글피 아까 방금 지금 이제 요즘 요새 당분간 한동안 며칠 이틀 사흘 나흘 닷새 일주일 한달 보름 주말 평일 아침 점심 저녁 새벽 오전 오후 한낮 밤중 "
+    "예전 옛날 과거 미래 현재 최근 근래 작년 올해 내년 이번 이번에 저번 저번에 지난 다음 원래 본래 평소 항상 매일 매번 가끔 간혹 종일 하루 처음 나중 직전 직후 이전 이후 당시 당장 잠깐 잠시 그때 그날 한때 시간 기간 겨울 여름 봄철 가을 환절기 새해 명절 연휴 휴일 방학 휴가 초반 중반 후반 "
+    "의사 간호사 약사 병원 치과 약국 환자 임산부 수유부 어린이 감기 독감 장염 위염 배탈 설사 구토 체질 비위 소화 숙취 과음 입덧 임신 수유 출산 수술 검진 검사 진단 치료 복용 항생제 감기약 소화제 진통제 영양제 유산균 비타민 한약 보약 양약 두통 복통 치통 생리 생리통 편도 편도염 비염 천식 아토피 통풍 당뇨 혈압 혈당 고혈압 당뇨병 위장병 피부병 위장 대장 소장 신장 심장 콩팥 갑상선 식도염 입병 혓바늘 구내염 사랑니 교정 발치 금식 단식 식단 컨디션 건강 면역 피부 얼굴 입술 입안 잇몸 몸살 기침 가래 콧물 재채기 입맛 식욕 냄새 식감 비린내 기분 마음 멘탈 피로 피곤 수면 눈물 기운 체력 상처 염증 통증 증상 반응 발진 부종 호흡 기도 혈관 효소 종교 교리 신앙 신념 비건 채식 할랄 무슬림 스님 불교 기독교 천주교 유당 고양 고양이 강아지 꽃가루 진드기 먼지 모기 벌레 "
+    "음식 요리 메뉴 재료 식사 끼니 반찬 국물 소스 양념 간식 야식 안주 후식 주식 외식 디저트 과자 과일 채소 야채 커피 음료 국밥 김밥 비빔밥 볶음밥 덮밥 케이크 쿠키 푸딩 타르트 빙수 떡볶이 떡국 만두 우동 냉면 칼국수 수제비 갈비 불고기 잡채 전골 찌개 구이 튀김 볶음 조림 무침 샐러드 샌드위치 버거 사탕 초코 녹차 홍차 주스 콜라 사이다 맥주 소주 막걸리 와인 위스키 도시락 급식 김치 미역 배추 양파 마늘 당근 감자 고구마 버섯 오이 가지 호박 나물 사과 딸기 포도 망고 바나나 오렌지 키위 체리 수박 유자 소금 설탕 간장 된장 고추장 기름 식초 고추 후추 물고기 이유식 "
+    "날씨 기온 바람 태풍 장마 황사 시험 회의 야근 출근 퇴근 근무 당직 마감 발표 면접 수업 강의 과제 팀플 학교 회사 직장 부서 출장 회식 모임 약속 제사 생일 결혼 결혼식 장례 장례식 이사 여행 졸업 입학 군대 기숙사 해외 대회 시합 경기 촬영 공연 행사 축제 게임 운동 등산 러닝 산책 목욕 샤워 청소 설거지 빨래 배달 포장 예약 주문 결제 계산 선물 냉장고 식당 가게 맛집 카페 술집 식탁 접시 그릇 냄비 바닥 침대 소파 이불 신발 양말 우산 지갑 가방 안경 핸드폰 지하철 버스 택시 기차 비행기 가격 비용 월급 용돈 통장 카드 메뉴판 성분 원산지 이유 원인 결론 요점 핵심 기본 까닭 문제 상황 사정 얘기 이야기 생각 기억 경험 습관 취향 편식 거부 결과 소식 연락 전화 문자 메일 사진 영상 뉴스 기사 방송 영화 노래 음악 드라마 연기 "
+    "사실 실은 일단 우선 결국 보통 대개 그냥 진짜 정말 너무 아주 매우 전혀 아예 절대 도저히 특히 딱히 괜히 굳이 솔직히 확실히 분명히 다행히 다행 덕분 대신 반면 한편 갑자기 미리 이미 아직 다시 계속 자꾸 자주 거의 겨우 고작 혹시 만약 만일 설마 과연 물론 당연히 당연 아마 분명 확실 별로"
+).split())
+VERB_STEMS = frozenset((
+    "좋아하 싫어하 조심하 고생하 생각하 고민하 준비하 시작하 거부하 걱정하 이해하 정리하 요리하 주문하 설명하 추천하 이용하 조절하 관리하 운동하 공부하 근무하 출근하 퇴근하 운전하 임신하 수유하 복용하 치료하 "
+    "꺼리 말하 모르 생기 걸리 보이 피하 마시 만드 키우 보내 지내 나오 시키 먹이 부치 끓이 원하 바라 느끼 "
+    "먹히 들리 알리 쓰이 놓이 쌓이 남기 버리 가리 고르 따르 오르 내리 열리 닫히 섞이 데우 지키 넘기 챙기 바꾸 고치 줄이 늘리 낮추 높이 맞추 채우 비우 배우 나누 이루 미루 다루 치르 부르 누르 흐르 자르 지르 "
+    "구하 정하 전하 변하 편하 심하 약하 강하 흔하 귀하 급하 착하 진하 연하 순하 독하 험하 상하 망하 욕하 못하 안하 잘하 다하 더하 덜하 "
+    "먹어보 알아보 찾아보 기다리 늘어나 치료받 들어있 들어가 안먹 못먹 안마시 못마시 안되 못되"
+).split())
+PEOPLE_FULL = re.compile(PEOPLE)
+FOOD_OR_BREAD = re.compile(rf"{FOOD}|{BREAD}")
+NAMED_ADV = r"(?:(?:원래|평소|어릴\s?때부터|예전부터|오늘[은만]?|어제|아까|요즘|당분간|좀|진짜|정말|너무|심한|약간|아예|전혀|절대|또|도)\s+){0,2}"
+NAMED_LEAD = re.compile(rf"(?<![가-힣])(?P<stem>[가-힣]{{2,3}})(?P<p>[이가은는])\s+{NAMED_ADV}$")
+NAMED_TAIL = rf"(?:{ALLERGY}|{RASH}|{BELLY}|{WONT}|(?:못|안)\s*(?:먹는|마신|먹었|마셨|드[시셨])[가-힣]*|(?:쳐다보기|보기)\S{{0,2}}\s*싫[가-힣]*|금지[가-힣]*)(?:[^\s.!?]{{0,6}}\s+(?:있어서|심해서|라서|라)\s*(?:못|안)\s*(?:먹|마)[가-힣]*)?"
+NAMED_OTHER = re.compile(
+    rf"(?<![가-힣])(?P<stem>[가-힣]{{2,3}})(?P<p>[이가은는])\s+"
+    rf"(?={NAMED_ADV}(?:[^\s.!?]{{0,3}}?(?:{FOOD}|{BREAD})|{ALLERGY}))"
+    rf"(?:(?!데\s|지만\s|길래\s|(?<![먹마][어셔])서\s|(?<=[가-힣])(?:[요죠네]|(?<![마보하])다(?!\s(?:보[니면]|[오가왔갔])))\s|{MYSELF})[^.!?]){{0,80}}"
+    rf"{NAMED_TAIL}"
+)
+HOESIK_PLAN = re.compile(r"장소|메뉴|식당|고르|정하|정해|잡[아았을]|예약|준비|알아[보봐]|갈\s*곳|어디|내일|모레|다음|앞두고")
+
+
+def _is_person_name(stem: str, particle: str) -> bool:
+    """2~3음절 한글 이름 + 받침에 맞는 조사(가/이/는/은)인가. 일반 명사·부사·음식·동사 어간·PEOPLE은 제외한다."""
+    if not (2 <= len(stem) <= 3):
+        return False
+    has_batchim = (ord(stem[-1]) - ord("가")) % 28 != 0
+    if has_batchim and particle not in ("이", "은") or not has_batchim and particle not in ("가", "는"):
+        return False
+    if stem in NOT_NAME or stem.endswith("님"):
+        return False
+    if particle == "가" and stem.endswith("다"):
+        return False
+    if particle == "는" and stem.endswith(("에", "로", "히", "게", "도", "서", "만", "랑", "과", "와", "께")):
+        return False
+    if particle == "은" and stem.endswith(("만", "밖", "쪽")):
+        return False
+    if particle in ("은", "는") and stem in VERB_STEMS:
+        return False
+    if PEOPLE_FULL.fullmatch(stem) or FOOD_OR_BREAD.search(stem):
+        return False
+    if len(stem) == 3:
+        # 3음절은 ① 받침 있는 2음절 이름+'이'+가/는(지연이가, 수진이는) 또는 ② 성씨+2음절(김민수가, 박지연은)만 인명으로 본다
+        is_affectionate = stem.endswith("이") and particle in ("가", "는") and (ord(stem[1]) - ord("가")) % 28 != 0 and stem[:2] not in NOT_NAME and stem[:2] not in VERB_STEMS and not PEOPLE_FULL.fullmatch(stem[:2]) and not FOOD_OR_BREAD.search(stem[:2])
+        is_full_name = stem[0] in KOREAN_SURNAMES
+        if not (is_affectionate or is_full_name):
+            return False
+    return True
+
+
+def _strip_named_others(text: str) -> str:
+    return NAMED_OTHER.sub(lambda hit: " " if _is_person_name(hit["stem"], hit["p"]) else hit[0], text)
+
+
+def _has_named_other(text: str) -> bool:
+    return any(_is_person_name(hit["stem"], hit["p"]) for hit in NAMED_OTHER.finditer(text))
+
+
+def _ends_with_named_other(prefix: str) -> bool:
+    hit = NAMED_LEAD.search(prefix)
+    return bool(hit and _is_person_name(hit["stem"], hit["p"]))
+
+
+def _strip_calling(text: str, pattern: re.Pattern) -> str:
+    """문장 단위로 주인장 호칭을 걷어 낸다. 같은 문장에 '회식'이 있거나 앞 문장이 회식 장소·메뉴 고민이면 직장 사장님으로 둔다."""
+    if "회식" not in text:
+        return pattern.sub("", text)
+    parts = re.split(r"([.!?\n]+\s*)", text)
+    boss_next = False
+    for i in range(0, len(parts), 2):
+        part = parts[i]
+        if "회식" in part:
+            boss_next = bool(HOESIK_PLAN.search(part))
+        else:
+            if not boss_next:
+                parts[i] = pattern.sub("", part)
+            boss_next = False
+    return "".join(parts)
 NOT_NOW = re.compile(r"(?:(?:[가-힣]+\s+){0,2}?|(?:처럼|같[은이])\s+(?:\S+\s+){1,2}?건\s+|(?:(?!\S*(?:데|지만|[건걸]|\S[요다])\s|(?!오늘|지금|이번|도저히|더는|음식은|것은)\S+[은는]\s(?:(?:많이|도저히|더|잘|\S+서)\s)?[못안]\s)[가-힣]+\s+){3,9}?)(?:못\s*(?:먹|마시|씹)겠(?!다고|대)|못\s*씹[어는]|[못안]\s*(?:먹을|마실)\s?[거것](?!라[고는])|안\s*(?:먹을|마실)[래게]요|안\s*(?:먹으|마시)려고(?!\s*해서)|안\s*(?:먹|마시)고\s?싶)")          # "고기는 못 먹겠어요"는 지금 이야기다. 알레르기나 병 이야기가 같이 있을 때만 계속 기억한다
 WANTED = re.compile(rf"\S{{0,8}}만\s|\S{{0,5}}[은는]\s*(?:잘\s*|다\s*)?먹|\S{{0,8}}\s*(?:\S+\s+){{0,3}}?(?:(?:먹|마시)고\s*[싶시십]|땡|당[기긴겨]|생각|그[립리]|좋아|최고|맛있|괜찮|메뉴\S?\s(?:뭐\S?\s)?있|먹(?:{PAST}|는다|어요|습니다|는\s*중|고\s)|마(?:셨|셔요|신다|십니다|시고\s)|때[웠우]|버[텼티]|주세요|시[켰키]|샀|끓|구[웠워])")
 FOR_NOW = r"요즘|당분간|며칠|한동안|오늘[은만]|돈이?\s*없|비싸|바[빠쁘]|기숙사|출장|해외|군대"                                                                                # 한때 못 먹는 것이라 계속 기억하지는 않는다
@@ -356,7 +455,7 @@ def asked(text: str) -> tuple[set[str], set[str]]:
     """빼 달라고 한 재료를 찾는다. (오늘 뺄 재료, 손님 알레르기라서 앞으로도 뺄 재료)"""
     said = [line for part in re.split(rf"[.!?\n]+|{CLAUSE}|(?<=[줘마]),|(?<=[줘마])\s+(?=(?:나|난|내가|저|전|제가)\s)", text)
             if (line := re.sub(rf"(?:\s|{SIGH})+$", "", part)) and not re.match(r"\s*(?:(?:꼭|잘)\s*)?(?:죄송|부탁|감사)|\s*(?:그런|근)$", line)]
-    company = COMPANY.search(text) or OTHERS.search(text)
+    company = COMPANY.search(text) or OTHERS.search(text) or _has_named_other(text)
     mine = lambda words, near="": MINE.match(words) and not re.search(rf"아[니닌닙]|{PEOPLE}", words) and (not company or re.search(MYSELF, f"{words} {near} "))
     today, always = set(), set()
     for i, line in enumerate(said):
@@ -375,7 +474,7 @@ def asked(text: str) -> tuple[set[str], set[str]]:
             asks = ASKS.match(near)
             if alone or asks and not asks["whether"]:
                 today |= names
-            theirs = re.search(rf"{PEOPLE}(?:[은는이가도만]|\s|$)", lead)          # "남편은 새우 빼 주세요"
+            theirs = re.search(rf"{PEOPLE}(?:[은는이가도만]|\s|$)", lead) or _ends_with_named_other(lead)          # "남편은 새우 빼 주세요", "민수가 새우 빼 달래요"
             dish = re.search(rf"(?:{FOOD})\S{{0,3}}\s(?:들어간|든)\s$", lead[-20:]) or re.match(rf"에[는도]?\s(?:\S+\s)?(?:{FOOD})\S{{0,3}}\s(?:\S+\s)?(?:들어|있|없)", line[hit.end():])          # "땅콩 들어간 치킨"의 치킨, "초밥에 새우 들어가나요?"의 초밥
             if theirs or dish or not risky and re.search(r"꽃가루|먼지|비염|재채기|콧물|환절기", text):
                 continue
@@ -479,19 +578,18 @@ TASTY = re.compile(r"매[운워웠콤]|맛있|배불|배\s?부|웃겨|비싸|(?:
 
 def nearly_died(text: str) -> set[str]:
     """"땅콩 먹고 죽을 뻔했어요", "새우 먹고 입원했어요". 알레르기라는 말이 없어도 다시 내면 안 된다."""
-    return {name for line in re.split(r"[.!?\n]+", text) if not TASTY.search(line) for hit in DEADLY.finditer(line) if not re.search(rf"{PEOPLE}[이가은는도]?\s[^.]*$", line[:hit.start()])
+    return {name for line in re.split(r"[.!?\n]+", text) if not TASTY.search(line) for hit in DEADLY.finditer(line)
+            if not re.search(rf"{PEOPLE}[이가은는도]?\s[^.]*$", line[:hit.start()]) and not _ends_with_named_other(line[:hit.start()])
             for name, (said, _inside) in ALLERGENS.items() if re.compile(said).match(line, hit.start("food") if hit["food"] else hit.start("told"))}
 
 
 def ingredients_refused(text: str) -> tuple[set[str], set[str], set[str]]:
     """손님 말에서 (오늘 뺄 재료, 앞으로도 뺄 재료, 지나갈 까닭이 있어 그날만 못 먹는 재료)를 읽는다. "점심도 못 먹고 우유만 마셨다"를 듣고 우유를 빼면 안 된다."""
     text = re.sub(r"…|\.{2,}|[()~\"']", " ", text)
-    if "회식" in text:          # 회식 이야기에 나오는 "사장님"은 직장 사장님이다
-        return hear(text)
-    text = CALL.sub("", text)
-    today, always, passed = hear(text)
-    unsure = MAYBE.sub("", text)
-    if unsure != text:
+    called = _strip_calling(text, CALL)
+    today, always, passed = hear(called)
+    unsure = _strip_calling(called, MAYBE)
+    if unsure != called:
         today |= hear(unsure)[0]
     return today, always, passed
 
@@ -509,7 +607,7 @@ def hear(text: str) -> tuple[set[str], set[str], set[str]]:
         for said in CRAVED:
             text = said.sub(lambda hit: hit[0] if refuses(hit) else " ", text)
     asked_today, asked_always = asked(text)
-    text = OTHERS.sub(" ", text)
+    text = _strip_named_others(OTHERS.sub(" ", text))
     lines = [line for line in re.split(r"[.!?\n]+", text) if line.strip()]
     found = [sorted((hit.start(), hit.end(), name) for name, (said, _inside) in ALLERGENS.items() for hit in re.finditer(said, line)) for line in lines]
     alone = [bool(TROUBLE.search(line)) and not hits for line, hits in zip(lines, found)] + [False]                  # "저 알레르기 있어요. 새우요"의 앞 문장
@@ -540,9 +638,9 @@ def hear(text: str) -> tuple[set[str], set[str], set[str]]:
                 own = " ".join([re.split(rf"(?:{FOOD})(?:\S{{0,2}}\s?{ALLERGY}\S*?(?:\s있)?(?:는데|고|지만|인데)\s)?", line[:start])[-1], near, *(lines[j] for j in (i - 1, i + 1) if 0 <= j < len(lines) and not found[j])])          # 다른 재료 이야기는 빼고 본다. "체해서 고기는 못 먹겠고 새우는 알레르기라 못 먹어요"
                 eaten = r"(?<![술주인키]\s)(?:먹|마[시셔셨])(?!겠)\S*\s+(?:\S+\s+){0,3}?" if name in SKIPPED or re.search(ILL, own) else ""          # "감기로 목이 부어서 회는 못 먹겠어요"는 먹어서 부은 것이 아니다
                 (always if re.search(rf"{HARM}|{ILLNESS}", own) or re.search(rf"{eaten}(?:{SWELL})", own) and "오늘" not in near else passed).add(name)
-            if listed or clear or name in passed or LEAVE_OUT.match(near) or re.search(r"빼\s*[주줘]", first) or alone[i + 1] or trouble and not wanted:
+            if listed or clear or name in passed or LEAVE_OUT.match(near) or ROUNDABOUT.match(near) or re.search(r"빼\s*[주줘]", first) or alone[i + 1] or trouble and not wanted:
                 today.add(name)
-        if re.search(BREADY, line) and trouble or NO_BREAD.search(line):
+        if re.search(BREADY, line) and trouble or NO_BREAD.search(line) or any(ROUNDABOUT.match(LINK.sub("", line[hit.end():], count=1)) for hit in re.finditer(BREADY, line)):
             today.add("밀")
         told = told or bool(trouble)
     today |= asked_today
