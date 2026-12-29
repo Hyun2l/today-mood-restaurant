@@ -34,6 +34,11 @@
   #line{white-space:pre-line}#talk>div{position:relative;width:min(760px,100%);display:flex}
   #say{position:relative;width:100%;min-height:140px;font-size:28px;line-height:1.6;padding:38px 40px 26px;text-align:left;pointer-events:auto}
   #say.me .tag{background:#5a6695;box-shadow:-4px 0 0 #5a6695,4px 0 0 #5a6695}
+  #more{position:absolute;right:18px;bottom:12px;font-size:18px;line-height:1;color:var(--red);opacity:0;pointer-events:none}
+  #say.me #more{color:#5a6695}
+  #say.more #more{opacity:.88;animation:nud .9s steps(2,jump-none) infinite alternate}
+  #talk.ask #more{display:none}
+  @keyframes nud{to{transform:translateY(4px)}}
   /* before the first bite: the guest's thought, and the button waits beside it */
   #eat{display:none;position:absolute;right:30px;bottom:24px;height:50px;padding:0 26px;font-size:22px;white-space:nowrap;visibility:hidden;pointer-events:auto}
   #talk.ask #eat{display:inline-flex}#talk.ready #eat{visibility:visible}#talk.ask #say{padding:32px 40px 20px}
@@ -160,7 +165,7 @@
   #sure .link{padding:15px 22px;font-size:20px;line-height:1}#sure .big{--gold:var(--red);color:#fff6d8;font-size:20px;padding:15px 26px;box-shadow:0 -6px 0 var(--red),-6px 0 0 var(--red),6px 0 0 var(--red),0 6px 0 #6e2a1a,0 12px 0 #6e2a1a}#sure .big:hover{background:#c25a3e}#sure button:focus-visible{outline-color:var(--ink)}
   @media(max-width:560px){
     #receipt{padding-top:66px} /* below the kitchen door button */
-    #title h1{font-size:32px}#say{font-size:21px;padding:34px 20px 22px;min-height:124px}.big{font-size:22px;padding:17px 28px}
+    #title h1{font-size:32px}#say{font-size:21px;padding:34px 28px 22px 20px;min-height:124px}#more{right:12px;bottom:9px;font-size:15px}.big{font-size:22px;padding:17px 28px}
     #order{padding:0 14px 24px}#order form{padding:32px 14px 16px;gap:15px}#order label{font-size:17px}.line{font-size:18px}#mood::placeholder{font-size:min(18px,calc((100vw - 114px)/18.2))} /* the whole line has to fit */
     #menu{gap:10px;margin:4px -10px 0;padding:18px 10px 10px}#menu button{font-size:15px;padding:18px 4px 11px}#menu button small{font-size:12px}#menu img{width:75px;height:66px}#order.chosen #heard{font-size:18px}#menu b{right:-5px;top:-14px;font-size:11px;padding:5px}
     #order.chosen form{padding:22px 14px 16px}#busy{font-size:min(16px,4.2vw);gap:8px;margin-inline:-14px}#talk.ask #say{padding:30px 20px 80px;font-size:20px}#eat{right:22px;bottom:22px;height:44px;font-size:20px}
@@ -234,7 +239,7 @@
   #board textarea:focus-visible{outline:none;box-shadow:inset 0 0 0 3px var(--red)}
   @media(max-width:1120px){#board header{padding-right:44px}}
   @media(max-width:760px){#board{padding:10px}#board .cork{height:100%;border-width:10px}#board header{padding-right:52px}#board h2{font-size:20px}#board .notes{padding:24px 14px 26px;gap:22px}#board .cols{gap:16px}#board .cols>div{gap:22px}#board .scrap{padding:22px 12px 12px}#board .scrap p{font-size:16px}#board .scrap.like p{font-size:20px}}
-  @media(prefers-reduced-motion:reduce){.bob,#receipt.on .turn,#recall.on,#menu button,#sheet,#mull.turn,#board .scrap{animation:none}#mote{animation-duration:calc(var(--t)*3)}}
+  @media(prefers-reduced-motion:reduce){.bob,#receipt.on .turn,#recall.on,#menu button,#sheet,#mull.turn,#board .scrap,#say.more #more{animation:none}#mote{animation-duration:calc(var(--t)*3)}}
   .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
   #wait,#err{position:fixed;inset:0;display:none;place-items:center;text-align:center;padding:24px;line-height:1.8;color:#fbe9bf}#wait{display:grid}
   #leave{flex:none;font-size:16px}
@@ -243,7 +248,7 @@
 <body>
 <canvas id="view" aria-label="눈 오는 밤, 곰 주인장이 요리하는 작은 식당"></canvas>
 <section class="layer" id="title"><button id="pin-up" type="button"><span>게시판</span></button><h1>오늘의 기분 식당</h1><div class="row"><span id="date"></span><button class="big bob" id="enter">들어간다</button><button class="link" id="openbook"></button><p id="about"></p></div></section>
-<section class="layer" id="talk"><div><button class="px" id="say"><span class="tag" id="who"></span><span id="line" aria-hidden="true"></span></button><button class="big bob" id="eat">먹는다</button></div></section>
+<section class="layer" id="talk"><div><button class="px" id="say"><span class="tag" id="who"></span><span id="line" aria-hidden="true"></span><span id="more" aria-hidden="true">▾</span></button><button class="big bob" id="eat">먹는다</button></div></section>
 <section class="layer" id="order"><form class="px"><span class="tag">주인장</span>
   <label><span id="ask"></span><textarea class="line" id="mood" rows="1" maxlength="120" autocomplete="off" enterkeyhint="send" placeholder="어떤 하루였는지 한 줄로 입력해 주세요"></textarea></label>
   <p id="heard"></p>
@@ -625,10 +630,18 @@ let spoke=0, phase='title', t0=0, clock=0, inK=false, toned='', camX=0, camFrom=
 const VIEW={far:[-.1,1.85,-.95,5.0,5.0],counter:[.28,1.25,-.1,1.95,1.45],order:[.2,.35,-.1,2.5,1.7],room:[.1,1.45,-1.5,2.9,2.4],hatch:[1.05,1.35,-2.5,1.75,1.4]};
 let vA=VIEW.far,vB=VIEW.far,vNow=VIEW.far,vT=-9,vD=1; function look(k,d=3){vA=vNow;vB=VIEW[k];vT=clock;vD=d}
 const layer=id=>document.querySelectorAll('.layer').forEach(e=>e.classList.toggle('on',e.id===id));
-function say(who,text,e){layer('talk');const me=who==='나',k=Math.min(text.length,Math.floor(Math.max(0,e)*11));$('#say').classList.toggle('me',me);if($('#who').textContent!==who)$('#who').textContent=who;
-  const v=text.slice(0,k)||'\u00a0';if($('#line').textContent!==v)$('#line').textContent=v;const whole=`${who}: ${text}`;if($('#told').textContent!==whole)$('#told').textContent=whole;return k<text.length} // #told: the whole line at once, for screen readers
+const DLG_HOLD=2, OK_LINE='…잠시만 기다려 주세요.';
+const dlg={key:'',full:false,skip:false,wait:false,until:0,holdAt:null};
+function resetDlg(){dlg.key='';dlg.full=false;dlg.skip=false;dlg.wait=false;dlg.until=0;dlg.holdAt=null;$('#say').classList.remove('more')}
+const helloKey=()=>evening.next?'hello:1':'hello:2';
+function say(who,text,e,opt){const o=opt||{}, key=o.key||`${phase}:${who}:${text}`, waiting=!!o.wait;
+  if(dlg.key!==key){dlg.key=key;dlg.full=false;dlg.skip=false;dlg.wait=waiting;dlg.until=0;dlg.holdAt=null}
+  layer('talk');const me=who==='나',k=dlg.skip?text.length:Math.min(text.length,Math.floor(Math.max(0,e)*11)),typing=k<text.length;dlg.full=!typing;
+  const b=$('#say');b.classList.toggle('me',me);b.classList.toggle('more',!typing&&!waiting&&phase!=='wait');if($('#who').textContent!==who)$('#who').textContent=who;
+  const v=text.slice(0,k)||'\u00a0';if($('#line').textContent!==v)$('#line').textContent=v;const whole=`${who}: ${text}`;if($('#told').textContent!==whole)$('#told').textContent=whole;return typing} // #told: the whole line at once, for screen readers
+function reveal(who,text,key,hold=0,holdAt=null){dlg.key=key;dlg.skip=true;dlg.wait=false;dlg.until=hold?clock+hold:0;dlg.holdAt=holdAt;say(who,text,0,{key});mouth.scale.y=1}
 const cue={chop:'',plate:0,serve:false,bite1:false,bite2:false};
-function go(p){camFrom=camX;phase=p;t0=clock; cue.chop='';cue.plate=0;cue.serve=false;cue.bite1=false;cue.bite2=false;
+function go(p){camFrom=camX;phase=p;t0=clock;resetDlg(); cue.chop='';cue.plate=0;cue.serve=false;cue.bite1=false;cue.bite2=false;
   if(p[0]!=='k')sound.stopCook(); else {const a=cur?.acts?.[path().indexOf(p)];if(!a||a.do==='cut'||a.do==='plate')sound.stopCook()}
   $('#backdoor').style.display=p==='board'||p==='title'&&GUEST!=='demo'?'none':'block'; $('#talk').classList.remove('ready');$('#talk').classList.toggle('ask',p==='wait');
   if(p==='k1')camX=camFrom=cur.at[0];
@@ -651,7 +664,7 @@ async function enter(){const mine=evening=NEW();trail('문을 열었을 때',[])
   try{const d=await api('enter',{});if(mine!==evening)return;mine.visit=d.visit;if(mine.hello)return;mine.hello=d.welcome||d.line;mine.next=d.welcome?d.line:'';mine.helloMemory=d.memory;trail('문을 열었을 때',d.trace)}catch{mine.lost=true;mine.hello||='…어서 오세요.'}
   if(phase==='hello'&&!mine.next)recall(mine.helloMemory)}
 // a guest who has been here hears two lines: a welcome, then what the keeper remembers
-function nextHello(){if(!evening.next)return go('order');evening.hello=evening.next;evening.next='';spoke=clock;recall(evening.helloMemory)}
+function nextHello(){if(!evening.next)return go('order');evening.hello=evening.next;evening.next='';spoke=clock;resetDlg();recall(evening.helloMemory);say('주인장',evening.hello,0,{key:helloKey()})}
 let busy=false, chosen=0;
 const hint=(t,care)=>{$('#hint').textContent=t;$('#hint').classList.toggle('care',!!care)};
 function clearMenu(){chosen=0;$('#menu').replaceChildren();$('#order').classList.remove('chosen');$('#tell').textContent='말한다'}
@@ -760,7 +773,15 @@ const handed=()=>cur.hot?evening.ready&&/뜨겁/.test(evening.line)?'…나왔�
 /* eating: the guest's first bite, the keeper's one remark, a second bite once it is said, then a word to see the guest off */
 const AGAIN=12.2, BYE=AGAIN+3.1, DARK=BYE+2.2;
 const EAT=()=>[[0,1.6],[1.6,5.2,'나',cur.bite],evening.late?[5.2,5.8,'주인장','……']:[5.2,5.8],[5.8,AGAIN,'주인장',evening.line],[AGAIN,BYE],[BYE,DARK,'주인장','…또 오세요.'],[DARK,DARK+.6]];
-$('#say').onclick=()=>{const e=clock-t0;if(phase==='eat'){const g=EAT().find(q=>e>=q[0]&&e<q[1]);if(g)t0-=g[1]-e}else if(phase==='wait')t0=clock-9;else if(phase==='serve'){if(e>2.4)go('wait')}else if(phase==='hello'&&evening.hello)nextHello();else if(phase==='ok')go('walk')};
+function onSayClick(){const e=clock-t0;
+  if(phase==='eat'){const g=EAT().find(q=>e>=q[0]&&e<q[1]);if(!g||!g[2]||(evening.late&&g[0]===5.2))return;
+    const key=`eat:${g[0]}`;if(dlg.key!==key||!dlg.full){const cap=g[1]===AGAIN?AGAIN-.22:g[1]-.02;reveal(g[2],g[3],key,DLG_HOLD,Math.min(g[1]-1e-4,Math.max(e,cap)));return}
+    resetDlg();t0=clock-g[1]-1e-4;layer('')}
+  else if(phase==='wait'){if(dlg.key!=='wait'||!dlg.full){reveal('나',cur.sight.replace('.. ','..\n'),'wait');const T=$('#talk');if(!T.classList.contains('ready')){T.classList.add('ready');$('#eat').focus({preventScroll:true})}}}
+  else if(phase==='serve'){if(e>2){if(dlg.key!=='serve'||!dlg.full)reveal('주인장',evening.word,'serve',DLG_HOLD);else go('wait')}}
+  else if(phase==='hello'&&evening.hello){const key=helloKey();if(e<1.8||dlg.key!==key||!dlg.full){if(e<1.8)t0=clock-1.81;spoke=clock;reveal('주인장',evening.hello,key,DLG_HOLD)}else nextHello()}
+  else if(phase==='ok'){if(dlg.key!=='ok'||!dlg.full)reveal('주인장',OK_LINE,'ok',DLG_HOLD);else go('walk')}}
+$('#say').onclick=onSayClick;
 
 /* receipt */
 const el=(t,c,x)=>{const n=document.createElement(t);if(c)n.className=c;if(x!=null)n.textContent=x;return n};
@@ -927,9 +948,10 @@ const EATZ=.38; // the guest pulls the bowl closer
 const PATH=[[0,0,-.95],[1.1,-.87,-1.45],[2.7,-.87,-3.5],[4.1,1.1,-3.62]];
 function act(t){
   let e=t-t0; const nx=p=>{go(p);e=0};
-  if(phase==='hello'&&evening.hello&&clock-spoke>evening.hello.length/11+(evening.next?1.4:2.6)){nextHello();e=t-t0} else if(phase==='ok'&&e>2.8)nx('walk'); else if(phase==='walk'&&e>7)nx('pick'); else if(phase==='pick'&&e>CARD){$('#out').classList.add('bye');if(e>CARD+.5)nx('k1')}
-  else if(dur()&&e>dur())nx(after(phase)); else if(phase==='serve'&&e>5)nx('wait');
-  else if(phase==='eat'){if(!evening.ready&&e>5.6){if(clock-evening.since>Math.max(120,slow)){evening.line||='…천천히 드세요.';evening.ready=true}else{t0=clock-5.6;e=5.6;evening.late=true}} // the remark is still being written: the keeper stays silent a little longer
+  if(phase==='hello'&&e>=1.8&&evening.hello&&clock>=dlg.until&&clock-spoke>evening.hello.length/11+(evening.next?1.4:2.6)){nextHello();e=t-t0} else if(phase==='ok'&&e>2.8&&clock>=dlg.until)nx('walk'); else if(phase==='walk'&&e>7)nx('pick'); else if(phase==='pick'&&e>CARD){$('#out').classList.add('bye');if(e>CARD+.5)nx('k1')}
+  else if(dur()&&e>dur())nx(after(phase)); else if(phase==='serve'&&e>5&&clock>=dlg.until)nx('wait');
+  else if(phase==='eat'){if(dlg.holdAt!=null){if(clock<dlg.until){if(e>dlg.holdAt){t0=clock-dlg.holdAt;e=dlg.holdAt}}else dlg.holdAt=null}
+    if(!evening.ready&&e>5.6){if(clock-evening.since>Math.max(120,slow)){evening.line||='…천천히 드세요.';evening.ready=true}else{t0=clock-5.6;e=5.6;evening.late=true}} // the remark is still being written: the keeper stays silent a little longer
     else if(evening.late){evening.late=false;recall(evening.remembered)} if(e>DARK+.55)nx('receipt')}
   inK=phase==='pick'||phase[0]==='k'; const eat=phase==='eat', give=phase==='serve', seat=eat||give||phase==='wait', tn=inK||seat?'cook':'snow'; if(tn!==toned){toned=tn;setTone(tn)}
   post.uniforms.fade.value=Math.max(phase==='walk'?span(e,6.5,6.95):0,phase==='pick'?1-span(e,0,.45):0,dur()&&after(phase)==='serve'?span(e,dur()-.45,dur()-.05):0,phase==='serve'?1-span(e,0,.45):0,phase==='eat'?span(e,DARK,DARK+.5):0,phase==='receipt'?1-span(e,0,.5):0);
@@ -967,11 +989,11 @@ function act(t){
   head.rotation.set(.3-.32*talkB-(give?.12*lean+.34*span(e,2.1,2.9):0),.3*talkB,-.03+.06*talkB); head.position.y=NECK+br;
   const blink=(t%4.3)<.17; eyes.forEach(o=>o.scale.y=blink?.12:.3+.7*talkB);
   let moving=false;
-  if(phase==='hello'){if(e<1.8||!evening.hello){spoke=clock;if(e>1.8)say('주인장','……',1)}else moving=say('주인장',evening.hello,clock-spoke)}
-  if(phase==='ok')moving=say('주인장','…잠시만 기다려 주세요.',e);
-  if(give){if(e>2){if(!cue.serve){cue.serve=true;sound.serve()}moving=say('주인장',evening.word,e-2)}}
-  if(phase==='wait'){const T=$('#talk'),typing=say('나',cur.sight.replace('.. ','..\n'),e-.5);if(!typing&&e>.5&&!T.classList.contains('ready')){T.classList.add('ready');$('#eat').focus({preventScroll:true})}}
-  if(eat){if(!cue.bite1&&e>=1.45){cue.bite1=true;sound.bite()}if(!cue.bite2&&e>=AGAIN+1.45){cue.bite2=true;sound.bite()}const g=EAT().find(q=>e>=q[0]&&e<q[1]); if(g&&g[2]){const m=say(g[2],g[3],e-g[0]+.1);moving=m&&g[2]==='주인장'} else if(g)layer('')}
+  if(phase==='hello'){if(e<1.8||!evening.hello){spoke=clock;if(e>1.8)say('주인장','……',1,{key:'hello:wait',wait:true})}else moving=say('주인장',evening.hello,clock-spoke,{key:helloKey()})}
+  if(phase==='ok')moving=say('주인장',OK_LINE,e,{key:'ok'});
+  if(give){if(e>2){if(!cue.serve){cue.serve=true;sound.serve()}moving=say('주인장',evening.word,e-2,{key:'serve'})}}
+  if(phase==='wait'){const T=$('#talk'),typing=say('나',cur.sight.replace('.. ','..\n'),e-.5,{key:'wait'});if(!typing&&(dlg.skip||e>.5)&&!T.classList.contains('ready')){T.classList.add('ready');$('#eat').focus({preventScroll:true})}}
+  if(eat){if(!cue.bite1&&e>=1.45){cue.bite1=true;sound.bite()}if(!cue.bite2&&e>=AGAIN+1.45){cue.bite2=true;sound.bite()}const g=EAT().find(q=>e>=q[0]&&e<q[1]); if(g&&g[2]){const m=say(g[2],g[3],e-g[0]+.1,{key:`eat:${g[0]}`,wait:evening.late&&g[0]===5.2});moving=m&&g[2]==='주인장'} else if(g){resetDlg();layer('')}}
   mouth.scale.y=moving&&Math.floor(t*8)%2?3:1;}
 
 /* ---------- loop: 12 frames a second, like hand-drawn animation ---------- */
