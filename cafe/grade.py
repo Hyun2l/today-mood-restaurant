@@ -43,6 +43,37 @@ def report(done: list[tuple[dict, dict]]) -> str:
     ])
 
 
+def classify(rows: list[dict], order_fn, sleep_seconds: float = 0, verbose: bool = False) -> tuple[list[tuple[dict, dict]], int, dict[str, int]]:
+    """문장별 응답을 채점 대상(menu), AI 끊김(cut), 메뉴 외 응답(ask/decline/care 등)으로 나눠 센다."""
+    done, cut, other = [], 0, {}
+    for row in rows:
+        answer = order_fn(row["text"])
+        if answer.get("cut"):          # AI가 답하지 못한 문장은 섞지 않고 따로 센다
+            cut += 1
+        elif answer["kind"] == "menu":
+            names = {dish["id"]: dish["name"] for dish in answer["dishes"]}
+            done.append((row, {"pick": names[answer["pick"]], "dishes": list(names.values())}))
+            if verbose:
+                print(f"{row['text']} → {names[answer['pick']]} {mark(row, names[answer['pick']])}", flush=True)
+        else:
+            kind = answer.get("kind", "unknown")
+            other[kind] = other.get(kind, 0) + 1
+            if verbose:
+                print(f"{row['text']} → [{kind}]", flush=True)
+        if sleep_seconds:
+            time.sleep(sleep_seconds)          # 무료 한도는 1분에 부르는 횟수도 센다
+    return done, cut, other
+
+
+def summary(done: list[tuple[dict, dict]], cut: int, other: dict[str, int]) -> str:
+    skipped = sum(other.values())
+    detail = f" ({', '.join(f'{k} {v}' for k, v in sorted(other.items()))})" if other else ""
+    lines = [f"채점한 문장 {len(done)}개, AI가 답하지 못한 문장 {cut}개, 메뉴 외 응답 {skipped}개{detail}"]
+    if done:
+        lines.append(report(done))
+    return "\n".join(lines)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--no-ai", action="store_true", help="AI를 부르지 않는다")
@@ -54,25 +85,13 @@ def main() -> None:
     llm = None if args.no_ai else LLM(settings.base_url, settings.model, settings.api_key, settings.effort, settings.timeout, settings.spare)
     embedder = Embedder(settings.store / "menu_vectors.npz")
     embedder._load()          # 맥에서는 벡터DB를 연 뒤에 모델을 올리면 죽는다
-    rows, done, cut = json.loads((config.DATA / "graded.json").read_text(encoding="utf-8")), [], 0
+    rows = json.loads((config.DATA / "graded.json").read_text(encoding="utf-8"))
     with tempfile.TemporaryDirectory() as folder:
         store = Store(Path(folder))
         keeper = Keeper(llm, Kitchen(store, embedder, load_menu()), Memory(store, embedder))
-        for row in rows[:args.limit or None]:
-            answer = keeper.order(Visit("채점"), row["text"], NOW)
-            if answer.get("cut"):          # AI가 답하지 못한 문장은 섞지 않고 따로 센다
-                cut += 1
-            elif answer["kind"] == "menu":
-                names = {dish["id"]: dish["name"] for dish in answer["dishes"]}
-                done.append((row, {"pick": names[answer["pick"]], "dishes": list(names.values())}))
-                if llm:
-                    print(f"{row['text']} → {names[answer['pick']]} {mark(row, names[answer['pick']])}", flush=True)
-            if llm:
-                time.sleep(5)          # 무료 한도는 1분에 부르는 횟수도 센다
+        done, cut, other = classify(rows[:args.limit or None], lambda text: keeper.order(Visit("채점"), text, NOW), sleep_seconds=5 if llm else 0, verbose=bool(llm))
         store.close()
-    print(f"\n채점한 문장 {len(done)}개, AI가 답하지 못한 문장 {cut}개")
-    if done:
-        print(report(done))
+    print("\n" + summary(done, cut, other))
 
 
 if __name__ == "__main__":

@@ -60,10 +60,12 @@ class Kitchen:
                 found.setdefault(dish, []).append(hit)
         return {dish: {"text": max(hits, key=lambda h: h["score"])["text"], "score": sum(h["score"] for h in hits) / len(texts)} for dish, hits in found.items()}
 
-    def find(self, when: str | list[str], taste: str = "", avoid: set[str] | None = None, recent: set[int] | None = None, limit: int = 16, day: list[str] | None = None) -> list[dict]:
+    def find(self, when: str | list[str], taste: str = "", avoid: set[str] | None = None, recent: set[int] | None = None, limit: int = 16, day: str | list[str] | None = None) -> list[dict]:
         """day는 "결국 어떤 날"인지 넓게 풀어 쓴 말이다. AI가 없어 풀어 쓰지 못했으면 비우고, 그때는 손님 말끼리만 견준다. 날것의 말을 뜻 줄과 견주면 오히려 나빠진다(실험.md 8번). 못 먹는 재료가 든 요리는 아예 뺀다. 요즘 먹은 요리는 조금 뒤로 민다."""
         whens = [text for text in dict.fromkeys([when] if isinstance(when, str) else when) if text.strip()] or [taste]
         by_when = self._best(whens, "when")
+        if isinstance(day, str):
+            day = [day] if day else []
         days = [text for text in dict.fromkeys(day or []) if text.strip()]
         by_mean, weight = (self._best(days, "mean"), MEANING_WEIGHT) if days else ({}, 0)
         by_taste = self._best([taste] if taste.strip() else whens, "taste")
