@@ -2602,3 +2602,15 @@ def test_a_dish_outside_the_list_is_chosen_again_once(make):
         assert menu["kind"] == "menu" and len(menu["dishes"]) == 3
         assert (menu["trace"][-1]["name"] == "주인장이 정하기") is by_ai
     assert {"dishes", "pick"} <= set(order_schema(["menu"])["required"])
+
+
+@pytest.mark.parametrize("word, name", [("오이", "오이"), ("표고버섯", "버섯"), ("옥수수", "옥수수"), ("사과", "사과"), ("파", "대파"), ("꿀", "꿀"), ("깨", "깨")])
+@pytest.mark.parametrize("said", ["{} 알러지 있어요", "{}에 알레르기가 있어요", "{} 먹으면 두드러기 나요", "오늘 힘들었어요 {} 알레르기 있어요"])
+def test_ingredients_outside_the_allergy_table_are_remembered_for_good(word, name, said):
+    """표에 없는 재료도 "알러지", "~에 알레르기", "먹으면 두드러기"를 알아듣고, 오늘 이야기와 섞여 있어도 앞으로 늘 뺀다."""
+    assert cannot_eat(said.format(word))[1] == {name}
+
+
+@pytest.mark.parametrize("said", ["버섯 알레르기 없어요", "감자 알레르기는 이제 없어요", "오이 알레르기인 줄 알았는데 아니래요", "친구가 오이 알러지 있어요", "파스타 못 먹었어요", "파김치 먹고 힘냈다", "파도 못 봤다", "꿀잠 못 잤다", "고구마 먹고 목이 막혔다"])
+def test_words_that_only_look_like_a_refusal_are_left_alone(said):
+    assert cannot_eat(said)[0] == set()

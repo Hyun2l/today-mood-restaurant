@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from config import DATA, ROOT
-from diet import SOMEONE, diet, labels
+from diet import ALLERGY, SOMEONE, diet, labels
 from looks import lay_out
 from recipe import goods, load_shots
 from steps import steps
@@ -198,7 +198,6 @@ FOOD = "|".join(said for said, _inside in ALLERGENS.values())
 PAST = "[" + "".join(chr(c) for c in range(ord("가"), ord("힣") + 1) if (c - ord("가")) % 28 == 20 and chr(c) not in "있겠") + "]"      # 받침이 ㅆ인 글자. "못 먹었다", "못 먹고 잤다"처럼 지나간 일을 가려낸다
 WORDS = r"(?:[가-힣]+\s+){0,4}?"
 
-ALLERGY = r"(?:알(?:[레래러]르|[러레])[기긴깁지쥐]|알르레기|[앨엘]러지|불내증)"
 RASH = (r"(?:두드러기|발진|가려[워우운움웠]|가렵|간지[러럽]|간질|근질|따끔|따가|부어|부[었풀]|붓|시?[뻘빨][개갛게겋]|숨[이도을]?\s*(?:막|안|차|가쁘|못)|목[이도]?\s*막|호흡|쇼크|아나필락시스|쓰러(?!져\s*[자잤])|응급실)")
 UPSET = (r"(?:배탈|설사|화장실(?!\s*(?:청소|공사|수리))|(?<!멘)탈[이도]?\s*[나났]|(?<![가-힣])체[해하했할함한]|얹[혀혔히힌]|(?<![가-힣])토[해하했할함]|구토|메스|더부룩|꾸르?륵|부글|(?<!시)가스(?!비|\s*(?:점검|검침|요금))|부대[끼껴낀]|"
          r"배[가도]?\s*(?:너무\s*|자주\s*|살살\s*|많이\s*|계속\s*)?아[파프팠픈]|(?<!계)속[이도]?\s*(?:안\s*좋|쓰|아[파프팠픈]|뒤집|울렁))")

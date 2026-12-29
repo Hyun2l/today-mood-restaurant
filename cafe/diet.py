@@ -1,6 +1,6 @@
 """재료 하나가 아니라 먹는 방식으로 하는 말. "비건이에요", "매운 건 못 먹어요", "오이 빼 주세요".
 
-알레르기는 dishes.py가 읽는다. 여기서는 손님이 스스로를 두고 분명하게 한 말만 읽는다. "비건 빵 먹었다", "친구가 채식을 한다"는 지나간다.
+알레르기 표(dishes.ALLERGENS)에 있는 재료는 dishes.py가 읽는다. 여기서는 표에 없는 재료(MORE)와 먹는 방식을 읽고, 손님이 스스로를 두고 분명하게 한 말만 읽는다. "비건 빵 먹었다", "친구가 채식을 한다"는 지나간다.
 """
 
 from __future__ import annotations
@@ -10,12 +10,13 @@ import re
 MEAT = {"돼지고기", "쇠고기", "닭고기", "육수"}
 FISH = {"새우", "게", "조개", "오징어", "생선"}
 SPICY = "매운맛"
+ALLERGY = r"(?:알(?:[레래러]르|[러레])[기긴깁지쥐]|알르레기|[앨엘]러지|불내증)"
 
 # 알레르기 표에 없는 재료. (이름: 손님이 하는 말, 재료 글자)
 MORE = {
     "육수": (r"육수", r"육수|사골|곰국"), "꿀": (r"꿀", r"꿀"), "오이": (r"오이", r"오이"), "당근": (r"당근", r"당근"), "양파": (r"양파", r"양파"), "마늘": (r"마늘", r"마늘"),
     "버섯": (r"(?:표고|양송이|새송이|팽이|느타리|목이)(?:버섯)?|버섯류?", r"버섯|양송이|표고|새송이"),
-    "가지": (r"가지", r"(?<![가-힣])가지"), "팥": (r"팥", r"팥"), "깻잎": (r"깻잎", r"깻잎"), "부추": (r"부추", r"부추"), "대파": (r"대파|쪽파", r"대파|쪽파|파\(|파 \d"),
+    "가지": (r"가지", r"(?<![가-힣])가지"), "팥": (r"팥", r"팥"), "깻잎": (r"깻잎", r"깻잎"), "부추": (r"부추", r"부추"), "대파": (r"대파|쪽파|파", r"대파|쪽파|파\(|파 \d"),
     "김치": (r"김치", r"김치|깍두기"), "깨": (r"참깨|들깨|깨|참기름|들기름", r"(?<!으)깨|참기름|들기름"), "감자": (r"감자", r"감자"), "고구마": (r"고구마", r"고구마"),
     "옥수수": (r"옥수수", r"옥수수|콘샐러드"),
     "사과": (r"사과(?!도?\s?없이)", r"사과"),
@@ -48,12 +49,13 @@ SOMEONE = (r"(?:친구|동생|엄마|아빠|어머니|아버지|부모님|언니
 ANIMAL = re.compile(r"동물성\s?(?:\S{1,3}\s)?(?:안|못)\s?먹(?!었)")
 MEATLESS = re.compile(r"육식[은을]?\s?(?:안\s?(?:해|하|합)|하지\s?않|못\s?(?:해|하|합)|끊)")
 
-NAME = rf"(?P<name>{'|'.join(said for name, (said, _inside) in MORE.items() if name not in ('육수', '꿀'))})"
 LEAD = r"(?<![가-힣])(?<!여러\s)(?<!몇\s)(?<!한\s)(?<!두\s)(?<!세\s)(?<!네\s)(?<!가지\s)"
-JOIN = rf"(?:(?:이?랑|하고|[와과]|,)\s?(?:{SAID})){{0,6}}"
+FOODS = rf"(?P<foods>(?:{SAID})(?:(?:이?랑|하고|[와과]|,)\s?(?:{SAID})){{0,6}})"
 NEVER = r"(?:(?:잘|아예|절대|원래|진짜|너무|정말|좀|전혀)\s?)*(?:(?:못|안)\s?먹(?:어(?!\s?[봤보])|습|거든|는(?!\s?날)|음)|먹지\s?(?:못|않)(?!았)|싫어(?![졌지]|하[시셔신세])|싫습|싫다|극혐|혐오|약해|약합|약한\s?편|(?:못|안)\s?맞|(?:먹으면\s?)?안\s?[돼되됩])"
 LEAVE = r"(?:(?:오늘[은만]?|좀|꼭|다)\s?)*(?:빼\s?[주줘]|빼고(?!는)|말고(?!는)|없는\s?[걸거것]|없이|안\s?들어간|넣지\s?[마말]|못\s?먹겠)"
-SOUR = re.compile(rf"{LEAD}{NAME}{JOIN}[은는을를도이가]?\s?(?:(?P<never>{NEVER}|알레르기)|{LEAVE})")
+SICKENS = (rf"{ALLERGY}(?!인?\s?줄\s?알|\S{{0,2}}\s?(?:(?:전혀|이제|지금은|다)\s)?(?:없|아니|나[았아]|사라))|(?:만\s?)?먹(?:으면|고|었더니|었다가)\s(?:\S+\s){{0,3}}?"
+           r"(?:두드[러레]기|발진|아나필락|가려[워운움웠]|가렵|간지[러럽]|(?:입술|혀|목|얼굴|몸)\S*\s(?:\S+\s)?(?:부[어었]|붓)|숨[이을]?\s?(?:막|못|안))")          # 탈이 난다는 말은 오늘 이야기와 섞여 있어도 앞으로 늘 뺀다
+SOUR = re.compile(rf"{LEAD}{FOODS}[은는을를도이가에]?\s?(?:(?P<sickens>{SICKENS})|(?P<never>{NEVER})|{LEAVE})")
 MILD = re.compile(rf"(?<![가-힣])매(?:운|콤한)\s?(?:거|것|건|걸|게|음식|요리|메뉴|맛|국물)?(?:[은는을를도이]|에)?\s?(?:(?P<never>{NEVER})|{LEAVE})|(?<!안\s)안\s?매운\s?(?:거|걸|것|음식|요리|메뉴|맛)|맵지\s?않(?:은|게)|덜\s?매운|(?P<born>맵찔이|맵린이)")
 TODAY = re.compile(r"오늘|지금|요즘|당분간|며칠|이번")
 SICK = re.compile(r"속[이도]?\s?(?:안|쓰|아|뒤|별)|배[가도]?\s?(?:너무\s)?아[파프픈]|배탈|장염|위염|체[했해]|설사|토[했해할]|감기|입병|혓바늘|입안|목[이도]?\s?(?:아|부)")
@@ -87,7 +89,7 @@ def diet(text: str) -> tuple[set[str], set[str]]:
             for hit in rule.finditer(line):
                 if re.search(SOMEONE, line[:hit.start()]):
                     continue
-                found = {name for name, (word, _inside) in MORE.items() if re.search(rf"(?<![가-힣])(?:{word})", hit[0])} if rule is SOUR else {SPICY}
+                found = {name for name, (word, _inside) in MORE.items() if re.search(rf"(?<![가-힣])(?:{word})", hit["foods"])} if rule is SOUR else {SPICY}
                 lasting = hit["never"] or rule is MILD and hit["born"]
-                (always if lasting and not TODAY.search(line) and not SICK.search(text) else today).update(found)
+                (always if rule is SOUR and hit["sickens"] or lasting and not TODAY.search(line) and not SICK.search(text) else today).update(found)
     return today | always, always
