@@ -99,7 +99,7 @@ http://127.0.0.1:8765/?guest=demo 로 들어가면 2주 동안 여덟 번 다녀
 
 ## 자세히
 
-더 깊은 설계는 [오늘의_기분_식당.md](오늘의_기분_식당.md), 화면과 규칙은 [기획서](docs/PRD.md), 잰 숫자는 [실험.md](실험.md)에 있습니다.
+더 깊은 설계는 [오늘의_기분_식당.md](오늘의_기분_식당.md), 화면과 규칙은 [기획서](docs/PRD.md), 실험 결과는 [실험.md](실험.md)에 있습니다.
 
 <details>
 <summary><b>AI 고르기와 하루 한도</b></summary>
@@ -191,8 +191,9 @@ python cafe/server.py --watch --share
 | `cafe/server.py`, `cafe/share.py`, `cafe/watch.py` | 서버, 팀 링크, 저장하면 다시 켜기 |
 | `cafe/static/` | 화면과 조리 동작 |
 | `design/blender/` | 3D 모형의 블렌더 원본과 만드는 코드 |
-| `cafe/evaluate.py`, `tests/` | 추천 재기, 자동 검사(`python -m pytest tests`) |
-| `cafe/grade.py` | 추천 채점. AI 없이 재려면 `python cafe/grade.py --no-ai` |
+| `cafe/evaluate.py`, `tests/` | 추천 점수 계산, 자동 검사(`python -m pytest tests`) |
+| [`tests/guest/`](tests/guest/README.md) | AI를 손님으로 앉혀 식당을 써 보고 감상을 듣는 방법 |
+| `cafe/grade.py` | 추천 채점. AI 없이 계산하려면 `python cafe/grade.py --no-ai` |
 
 </details>
 

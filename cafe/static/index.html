@@ -43,6 +43,7 @@
   #order label{font-size:20px;display:grid;gap:10px}
   .line{width:100%;font-size:22px;padding:12px 14px;background:#fff8e2;border:0;box-shadow:inset 0 0 0 3px var(--wood);border-radius:0;user-select:text}
   .line::placeholder{color:#8f6f52}
+  #mood{display:block;resize:none;overflow-y:auto;max-height:11em;field-sizing:content} /* a long day wraps to the next line instead of sliding out of sight */
   .line:focus-visible{outline:none;box-shadow:inset 0 0 0 3px var(--red)}
   #menu{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
   #menu:empty{display:none}
@@ -218,7 +219,7 @@
 <section class="layer" id="title"><button id="pin-up" type="button"><span>게시판</span></button><h1>오늘의 기분 식당</h1><div class="row"><span id="date"></span><button class="big bob" id="enter">들어간다</button><button class="link" id="openbook"></button><p id="about"></p></div></section>
 <section class="layer" id="talk"><div><button class="px" id="say"><span class="tag" id="who"></span><span id="line" aria-hidden="true"></span></button><button class="big bob" id="eat">먹는다</button></div></section>
 <section class="layer" id="order"><form class="px"><span class="tag">주인장</span>
-  <label><span id="ask"></span><input class="line" id="mood" maxlength="120" autocomplete="off" placeholder="어떤 하루였는지 한 줄로 입력해 주세요"></label>
+  <label><span id="ask"></span><textarea class="line" id="mood" rows="1" maxlength="120" autocomplete="off" enterkeyhint="send" placeholder="어떤 하루였는지 한 줄로 입력해 주세요"></textarea></label>
   <p id="heard"></p>
   <div id="menu" role="group" aria-label="메뉴 고르기"></div>
   <p id="hint" role="status"></p>
@@ -676,6 +677,10 @@ async function order(){if(phase!=='order')return;sound.send();const mine=evening
 $('#order form').onsubmit=e=>{e.preventDefault();chosen?order():tell()};
 $('#mood').oninput=()=>{if(!busy&&!$('#hint').classList.contains('care'))hint('')};
 $('#enter').onclick=()=>{sound.door();go('hello')}; $('#leave').onclick=()=>{evening=NEW();go('title')}; $('#skip').onclick=()=>{sound.stopCook();go('serve')}; $('#out').onclick=()=>{if(phase==='pick')t0=Math.min(t0,clock-CARD)}; $('#eat').onclick=()=>{if(phase==='wait'){sound.pick();go('eat')}};
+
+/* the line of the day: Enter sends it, and the box grows by hand in a browser that does not know field-sizing */
+$('#mood').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();$('#order form').requestSubmit()}});
+if(!CSS.supports('field-sizing','content'))for(const when of ['input','focus'])$('#mood').addEventListener(when,()=>{const m=$('#mood');m.style.height='auto';m.style.height=m.scrollHeight+6+'px'});
 
 /* a remembered evening drops in as an old receipt */
 function recall(m){const r=$('#recall');r.classList.remove('on');if(!m)return;const q=m.dish||{}, d=DISH[q.id]||Object.values(DISH).find(x=>x.id&&x.name===(q.name||q)); // a past day comes with the dish itself (greeting) or only its name (menu, eating)
