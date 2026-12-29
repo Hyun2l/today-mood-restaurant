@@ -617,11 +617,14 @@ class Keeper:
             if self.memory.add_note(visit.guest, "plan", today, f"{plan['what']} ({plan['on']})", {**plan, "from": number}):
                 saved.append(f"앞으로 있을 일 '{plan['what']}'")
         _today, never, passed = cannot_eat(visit.said)
+        diary_never = cannot_eat(f"{visit.said}. {diary}")[1] if diary else set()
         unsaid = {name for said in visit.heard for name in cannot_eat(said)[1] if said not in visit.said or name not in passed} - never          # 간직하는 말만 읽어서는 모르는 것. 되물음에 답하며 지나갈 까닭을 댄 재료는 뺀다
         liking = thought.get("taste_note", "")
-        avoid = unsaid | allergens_noted(liking, visit.said)[1]
+        noted_avoid = allergens_noted(liking, visit.said)[1]
+        missing = (unsaid | never | diary_never) - noted_avoid
+        avoid = noted_avoid | missing
         passed -= avoid                      # AI가 알레르기라고 적었으면 그날만 못 먹는 것이 아니다
-        taste = " / ".join(filter(None, [liking[:100], ", ".join(sorted(passed)) + " 그날만 못 먹음" if liking and passed else "", ", ".join(sorted(unsaid)) + " 못 먹음" if unsaid else ""]))
+        taste = " / ".join(filter(None, [liking[:100], ", ".join(sorted(passed)) + " 그날만 못 먹음" if liking and passed else "", ", ".join(sorted(missing)) + " 못 먹음" if missing else ""]))
         if taste:
             if self.memory.add_note(visit.guest, "taste", today, taste, {"avoid": sorted(avoid), "from": number}):
                 saved.append("입맛")
