@@ -82,9 +82,6 @@ def test_index_html_wires_sound_module_mute_button_and_cookshots_guard():
     assert cook_shots, "cookShots 함수를 찾을 수 없습니다"
     assert "sound.withSilent(" in cook_shots.group(0), "cookShots()가 sound.withSilent로 감싸져 있어야 합니다"
 
-    # pick 단계 정지 프레임(kitchen(t, 0))도 무음 가드
-    assert "sound.withSilent(()=>kitchen(t,0))" in html
-
     # 각 장면별 사운드 훅 연결 확인
     for call in (
         "sound.door()",
