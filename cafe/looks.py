@@ -1,10 +1,10 @@
-"""요리마다 흔히 아는 모습으로 담는 법. 조각은 design/blender/food에서 만든 모형이고, 이름은 거기 적힌 이름에서 번호와 dish_를 뺀 것이다.
+"""요리별로 흔히 아는 모습대로 담는 법. 조각은 design/blender/food에서 만든 모형, 이름은 거기 적힌 이름에서 번호와 dish_를 뺀 것.
 
 lay는 담는 순서대로 적은 조각들: [이름, 번호, x, y, z, 앞뒤 기울기, 도는 각도, 옆 기울기, 크기, 입힐 색].
-y=0은 국물 윗면, 접시 바닥, 도마 윗면이고, y가 None이면 국물에 잠겨 윗부분만 보인다. 앞(손님 쪽)이 +z이고, 그릇 안쪽 반지름은 .33, 접시는 .36이다.
-입힐 색은 셋 가운데 하나다: "#f0a050" 흰 조각을 물들인다, "*1.3" 밝게 한다, "=.8" 조명을 받지 않고 칠한 색 그대로 보인다.
+y=0은 국물 윗면, 접시 바닥, 도마 윗면. y가 None이면 국물에 잠겨 윗부분만 보이는 상태. 앞(손님 쪽)이 +z, 그릇 안쪽 반지름은 .33, 접시는 .36.
+입힐 색은 셋 가운데 하나: "#f0a050" 흰 조각 물들이기, "*1.3" 밝게 하기, "=.8" 조명을 받지 않고 칠한 색 그대로 표시.
 
-LOOKS에 없는 요리는 template()이 재료를 그릇 모양에 맞게 담는다. 그래서 요리를 더할 때 이 파일을 고치지 않아도 된다.
+LOOKS에 없는 요리는 template()이 재료를 그릇 모양에 맞게 배치 (요리를 추가할 때 이 파일 수정 불필요).
 """
 from math import cos, pi, sin, sqrt
 
@@ -17,7 +17,7 @@ def one(name, x=0.0, z=0.0, y=0.0, s=1.0, turn=0.0, lean=0.0, side=0.0, i=0, tin
 
 
 def heap(n, names, r=.2, h=.1, y=0.0, s=1.0, x=0.0, z=0.0, tilt=.28, tint=None, spin=1.7, start=0):
-    """가운데가 솟게 수북이. 바깥 아래부터 쌓는다."""
+    """가운데가 솟게 수북이 담기. 바깥 아래부터 쌓는 순서."""
     names, out = [names] if isinstance(names, str) else names, []
     for k in range(n):
         i = n - 1 - k
@@ -27,7 +27,7 @@ def heap(n, names, r=.2, h=.1, y=0.0, s=1.0, x=0.0, z=0.0, tilt=.28, tint=None, 
 
 
 def rim(n, name, r, y=0.0, s=1.0, a0=0.0, lean=0.0, turn=0.0, tint=None, x=0.0, z=0.0, arc=2 * pi):
-    """한 바퀴(또는 부채꼴로) 둘러 담기. 조각의 윗변이 바깥을 본다."""
+    """한 바퀴(또는 부채꼴로) 둘러 담기. 조각의 윗변은 바깥 방향."""
     return [R3(name, i, x + r * cos(a0 + arc * i / n), y, z + r * sin(a0 + arc * i / n), lean, turn - (a0 + arc * i / n), 0.0, s, tint) for i in range(n)]
 
 
@@ -178,7 +178,7 @@ PANS = {
 
 
 def template(kind, fire, tint, add, noodle):
-    """LOOKS에 없는 요리. 재료 셋을 그릇 모양에 맞게 담는다."""
+    """LOOKS에 없는 요리. 재료 셋을 그릇 모양에 맞게 배치."""
     a, b, c = add
     thick = tint in ("크림", "카레", "토마토", "로제", "초코", "콩", "호박", "팥")
     green = tint in ("맑은", "된장", "빨강")                    # 송송 썬 파를 올리는 국물
@@ -230,7 +230,7 @@ def template(kind, fire, tint, add, noodle):
 
 
 def lay_out(name, kind, fire, tint, soup, add, noodle):
-    """화면에 보낼 담는 법. soup은 빛깔에서 온 국물 색이고, LOOKS에 적은 색이 먼저다."""
+    """화면에 보낼 담는 법. soup은 빛깔에서 온 국물 색, LOOKS에 적은 색 우선."""
     look = dict(shell="plate", soup=None, oil=False, thick=False, skin=None, pot=None) | (LOOKS.get(name) or template(kind, fire, tint, add, noodle))
     dry, pan = PANS.get(name, (False, None))
     dry = dry or (look["shell"] == "rice" and fire == "pan")

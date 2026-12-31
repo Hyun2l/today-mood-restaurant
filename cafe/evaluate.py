@@ -1,4 +1,4 @@
-"""추론을 넣기 전과 넣은 뒤, 그리고 에이전트 루프와 단발 AI를 같은 문장으로 견준다.
+"""추론을 넣기 전과 넣은 뒤, 그리고 에이전트 루프와 단발 AI를 같은 문장으로 비교.
 
   python cafe/evaluate.py            손님 말 그대로 찾기 / 속뜻을 풀고 찾기 (문장마다 AI 한 번)
   python cafe/evaluate.py --pick     에이전트 루프 주인장이 고르는 것까지 (문장마다 AI 두세 번)
@@ -7,8 +7,8 @@
   python cafe/evaluate.py --more     앞서 하다 만 것을 이어서
   python cafe/evaluate.py --again    AI를 부르지 않고, 저장해 둔 속뜻으로 순위만 다시 (찾는 방식을 바꿨을 때)
 
-정답은 data/test_sentences.json에 미리 적어 둔다. 결과는 data/test_result.json에 남는다.
-서버와 다른 폴더(store_test)를 쓰므로 서버를 켠 채 돌려도 된다.
+정답은 data/test_sentences.json에 미리 작성. 결과는 data/test_result.json에 저장.
+서버와 다른 폴더(store_test)를 쓰므로 서버를 켠 채 실행 가능.
 """
 
 from __future__ import annotations
@@ -31,7 +31,7 @@ from store import Store
 from think import plain, think
 
 SENTENCES, RESULT = config.DATA / "test_sentences.json", config.DATA / "test_result.json"
-NOW = datetime(2026, 12, 22, 19, 30)          # 날짜와 시각이 답을 흔들지 않게 묶어 둔다
+NOW = datetime(2026, 12, 22, 19, 30)          # 날짜와 시각 고정 (답에 주는 영향 방지)
 
 
 def place_of(names: list[str], good: list[str]) -> int:
@@ -68,7 +68,7 @@ def ordered_dishes(answer: dict) -> list[str]:
 
 
 def evaluate_pick(keeper: Keeper, text: str, now: datetime = NOW, *, one_shot: bool = False) -> tuple[list[str], bool, float]:
-    """한 문장에 대해 주인장 고르기를 실행하고 (요리 목록, ai_failed 여부, 소요 초)를 돌려준다."""
+    """한 문장에 대해 주인장 고르기를 실행하고 (요리 목록, ai_failed 여부, 소요 초) 반환."""
     start = time.monotonic()
     answer = keeper.order(Visit("시험"), text, now, one_shot=one_shot)
     return ordered_dishes(answer), pick_failed(answer), round(time.monotonic() - start, 1)
@@ -84,7 +84,7 @@ def is_failed(row: dict, key: str) -> bool:
 
 
 def summarize_failures(rows: list[dict]) -> dict[str, int]:
-    """속뜻 풀기와 고르기 단계의 AI 실패(ai_failed) 건수를 집계한다."""
+    """속뜻 풀기와 고르기 단계의 AI 실패(ai_failed) 건수 집계."""
     thought_failed = sum(1 for r in rows if "error" in r or (r.get("ai_failed") and "thought" not in r))
     picked_rows = [r for r in rows if "picked" in r]
     one_shot_rows = [r for r in rows if "one_shot" in r]
@@ -105,10 +105,10 @@ def summarize_failures(rows: list[dict]) -> dict[str, int]:
 
 
 def rank(kitchen: Kitchen, row: dict) -> None:
-    """같은 문장을 세 가지로 찾는다."""
+    """같은 문장을 세 가지 방식으로 검색."""
     text, thought = row["text"], row.get("thought")
     row["raw"] = [d["name"] for d in kitchen.find(text)]
-    if not thought:          # AI로 풀어 보지 않은 문장은 손님 말 그대로만 찾는다
+    if not thought:          # AI로 풀어 보지 않은 문장은 손님 말 그대로만 검색
         return
     row["thought_out"] = [d["name"] for d in kitchen.find(thought["when_query"], thought["taste_query"])]
     row["both"] = [d["name"] for d in kitchen.find([text, thought["when_query"]], thought["taste_query"], day=[thought[k] for k in ("day_query", "when_query") if thought.get("day_query")])]
@@ -134,12 +134,12 @@ def main(argv: list[str] | None = None) -> None:
     if args.limit < 0:
         parser.error("--limit은 0보다 커야 합니다")
     settings = config.load()
-    result = RESULT.with_name("test_result_part.json") if args.limit else RESULT          # 일부만 돌린 것이 온전한 결과를 덮어쓰지 않게 한다
+    result = RESULT.with_name("test_result_part.json") if args.limit else RESULT          # 일부만 실행한 결과가 전체 결과를 덮어쓰는 것 방지
     if not settings.has_llm and not args.again:
         raise SystemExit("AI가 정해지지 않았습니다. .env를 먼저 적어 주세요.")
     llm = LLM(settings.base_url, settings.model, settings.api_key, settings.effort, timeout=600) if settings.has_llm else None
     embedder = Embedder(settings.store / "menu_vectors.npz")
-    embedder._load()        # 맥에서는 벡터DB를 연 뒤에 모델을 올리면 죽는다
+    embedder._load()        # macOS: 벡터DB보다 모델 먼저 로드 (순서 바뀌면 crash)
     store = Store(settings.store.parent / "store_test")
     kitchen, memory = Kitchen(store, embedder, load_menu()), Memory(store, embedder)
     keeper = Keeper(llm, kitchen, memory)
@@ -156,7 +156,7 @@ def main(argv: list[str] | None = None) -> None:
     items = json.loads(SENTENCES.read_text(encoding="utf-8"))["items"]
     items = items[:args.limit] if args.limit else items
 
-    known = {line for dish in kitchen.menu.values() for line in dish.days + dish.when}      # 요리표에 똑같이 적힌 문장은 따로 센다
+    known = {line for dish in kitchen.menu.values() for line in dish.days + dish.when}      # 요리표에 똑같이 적힌 문장은 별도 집계
     saved = json.loads(RESULT.read_text(encoding="utf-8")) if args.more and RESULT.is_file() else {"items": []}
     if args.more and saved.get("model", settings.model) != settings.model:
         raise SystemExit(f"저장된 결과는 {saved['model']}로 계산한 것이라 {settings.model}과 섞을 수 없습니다. --more 없이 처음부터 돌려 주세요.")
@@ -216,7 +216,7 @@ def main(argv: list[str] | None = None) -> None:
 
 
 def _print_comparison(rows: list[dict]) -> None:
-    """에이전트 루프(--pick)와 단발 AI(--one-shot) 결과를 나란히 비교 출력한다."""
+    """에이전트 루프(--pick)와 단발 AI(--one-shot) 결과를 나란히 비교 출력."""
     paired = [r for r in rows if "picked" in r and "one_shot" in r and r.get("kind") == "day"]
     if not paired:
         return

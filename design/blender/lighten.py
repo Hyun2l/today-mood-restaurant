@@ -1,4 +1,4 @@
-"""게임에 넣을 수 있게 면 수를 줄인다. 쓰는 법은 characters.py에 있다."""
+"""게임에 넣기 위한 면 수 축소. 사용법은 characters.py 참고."""
 import bpy,sys
 src,out=sys.argv[-2:]; bpy.ops.wm.open_mainfile(filepath=src)
 T=lambda o:sum(len(p.vertices)-2 for p in o.data.polygons)

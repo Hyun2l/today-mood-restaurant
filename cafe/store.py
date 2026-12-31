@@ -1,4 +1,4 @@
-"""벡터DB(Milvus Lite) 여는 곳. 파일 하나에 요리와 기억을 따로 담는다."""
+"""벡터DB(Milvus Lite) 여는 곳. 파일 하나에 요리와 기억을 분리해 저장."""
 
 from __future__ import annotations
 
@@ -10,11 +10,11 @@ import numpy as np
 from embed import DIM
 
 
-TIDY = 200          # 새로 넣은 줄이 이만큼 쌓이면 정리한다
+TIDY = 200          # 정리를 실행하는 새 줄 수
 
 
 class Store:
-    """Milvus Lite는 파일 하나를 한 프로세스만 연다. 서버를 켠 채 시험을 돌릴 때는 다른 폴더를 쓴다."""
+    """Milvus Lite는 파일 하나를 한 프로세스만 열 수 있음. 서버를 켠 채 시험을 실행할 때는 다른 폴더 사용."""
 
     def __init__(self, folder: Path) -> None:
         from pymilvus import MilvusClient
@@ -23,12 +23,12 @@ class Store:
         self.folder = folder
         self.lock = RLock()
         self._loose: dict[str, int] = {}
-        # 기본값은 10초마다 확인 신호를 보내는데, Milvus Lite가 그걸 너무 잦다고 보고 연결을 끊는다. 5분으로 늘린다.
+        # 확인 신호 간격을 기본값 10초에서 5분으로 변경 (10초는 너무 잦아 Milvus Lite가 연결 차단)
         calm = {"grpc.keepalive_time_ms": 300_000, "grpc.keepalive_permit_without_calls": False}
         self.client = MilvusClient(uri=str(folder / "diner.db"), grpc_options=calm)
 
     def ensure(self, name: str, fields: list[tuple[str, str, int]]) -> None:
-        """fields는 (이름, 'text'|'int', 최대 글자 수). 벡터 칸과 번호 칸은 늘 있다."""
+        """fields는 (이름, 'text'|'int', 최대 글자 수). 벡터 칸과 번호 칸은 항상 포함."""
         from pymilvus import DataType
 
         with self.lock:
@@ -58,7 +58,7 @@ class Store:
         with self.lock:
             for start in range(0, len(rows), 200):
                 self.client.insert(name, rows[start:start + 200])
-            # 새로 넣은 줄은 정리하기 전까지 하나씩 훑어서 느리다. 10,000줄에서 찾기가 886ms, 정리한 뒤에는 9ms였다(실험.md 6번)
+            # 새로 넣은 줄은 정리 전까지 하나씩 훑으므로 느린 검색 (10,000줄에서 정리 전 886ms, 정리 후 9ms, 실험.md 6번)
             self._loose[name] = self._loose.get(name, 0) + len(rows)
             if self._loose[name] >= TIDY:
                 self.client.flush(name)
@@ -82,7 +82,7 @@ class Store:
         with self.lock:
             if not self.client.has_collection(name):
                 return 0
-            self.client.load_collection(name)      # 껐다 켜면 내려가 있어서 먼저 올린다
+            self.client.load_collection(name)      # 재시작하면 내려가 있으므로 먼저 로드
             return len(self.client.query(collection_name=name, filter="id >= 0", output_fields=["id"], limit=16000))
 
     def close(self) -> None:
@@ -91,5 +91,5 @@ class Store:
 
 
 def quote(text: str) -> str:
-    """검색 조건에 넣을 글자. 따옴표로 조건을 깨지 못하게 한다."""
+    """검색 조건에 넣을 글자. 따옴표로 조건이 깨지는 것 방지."""
     return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'

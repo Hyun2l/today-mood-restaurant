@@ -70,17 +70,17 @@ def test_menu_is_complete():
         assert dish.when and all(dish.scenes) and 2 <= len(acts) <= 4 and len(dish.scenes) == len(acts) == len(dish.path), dish.name
         assert acts[-1]["do"] == "plate" and {act["do"] for act in acts} <= set(steps.NAMES), dish.name
         assert (len(dish.look["cut"]) == 2) == (acts[0]["do"] == "cut"), dish.name
-        assert dish.look["soup"] or dish.look["vessel"] == "pan"                    # 냄비에는 늘 국물이 있다
+        assert dish.look["soup"] or dish.look["vessel"] == "pan"                    # 냄비 요리는 항상 국물 포함
 
 
 def test_cooking_follows_the_recipe():
     menu = {dish.name: [act["do"] for act in dish.look["acts"]] for dish in load_menu().values()}
-    assert set(menu) == set(steps.STEPS)                                            # 요리를 더하면 조리 순서도 적는다
+    assert set(menu) == set(steps.STEPS)                                            # 요리 추가 시 조리 순서도 추가 필요
     assert set(steps.FLOURED) | set(steps.POURED) | set(steps.PLATED) <= set(menu)
     for name, order in {"닭강정": "cut fry stir plate", "김치찌개": "cut stir boil plate", "제육볶음": "cut mix stir plate", "감자전": "cut blend grill plate", "치즈케이크": "cut mix bake plate",
                         "참치김밥": "cut stir roll plate", "고구마경단": "cut steam shape plate", "팥죽": "shape boil plate", "복숭아화채": "cut plate"}.items():
         assert menu[name] == order.split(), name
-    for name, order in menu.items():                                                # 튀긴 것을 옮겨 붓는 장면 앞에는 튀기는 장면이 있다
+    for name, order in menu.items():                                                # 튀긴 것을 옮겨 붓는 장면 앞에 튀기는 장면이 있는지 확인
         acts = next(dish for dish in load_menu().values() if dish.name == name).look["acts"] if "fry" in order else []
         for before, act in zip(acts, acts[1:]):
             assert before["do"] == "fry" or not any(food.startswith("tray") for food in act.get("add", [])), name
@@ -101,7 +101,7 @@ def food_pieces() -> set[str]:
 def test_every_piece_of_food_has_a_model():
     pieces = food_pieces()
     shown = {dish.name: (dish.look, dish.look["cut"], dish.look["acts"]) for dish in load_menu().values()}
-    for kind in dishes.KINDS.values():                                              # 표에 한 줄만 적은 새 요리도 그릴 수 있어야 한다
+    for kind in dishes.KINDS.values():                                              # 표에 한 줄만 적은 새 요리도 그릴 수 있는지 확인
         for fire in dishes.FIRES.values():
             for tint in dishes.TINTS:
                 look = dishes.make_look("새 요리", kind, fire, tint, dishes.find_parts("소고기, 당근, 양파"))
@@ -110,7 +110,7 @@ def test_every_piece_of_food_has_a_model():
     for name, (look, cut, acts) in shown.items():
         wanted = cooked_pieces(acts) | {row[0] for row in look["lay"]} | set(list(look["skin"] or [])[:1])
         missing = {n for n in wanted if n and n[0] != "#" and f"{n}_0" not in pieces}
-        missing |= {n for n in cut if f"{n.removesuffix('_s')}_w" not in pieces}      # 도마에는 통째로 올라간다
+        missing |= {n for n in cut if f"{n.removesuffix('_s')}_w" not in pieces}      # 도마에는 통째로 올린 모형 필요
         assert not missing, (name, missing)
         assert look["lay"] and all(len(row) == 10 for row in look["lay"]), name
 
@@ -124,7 +124,7 @@ def test_each_dish_is_eaten_with_the_right_tool():
 
 def test_looks_name_real_dishes():
     names = {dish.name for dish in load_menu().values()}
-    assert set(looks.LOOKS) | set(looks.PANS) <= names                              # 요리 이름을 바꾸면 담는 법도 함께 고친다
+    assert set(looks.LOOKS) | set(looks.PANS) <= names                              # 요리 이름 변경 시 담는 법도 함께 수정 필요
 
 
 def test_answer_sheet_names_real_dishes():
@@ -139,12 +139,12 @@ def test_allergens_come_from_ingredients():
     assert allergens_said("나 우유 알레르기 있어") == {"우유"}
     assert allergens_said("새우는 빼 주세요") == {"새우"}
     assert allergens_said("새우 알레르깁니다") == allergens_said("새우 먹고 알레르기 약 먹었어요") == {"새우"}
-    assert allergens_said("땅콩 알레르기 있어요") == {"땅콩"}          # 땅콩의 '콩'을 된장, 두부로 읽지 않는다
+    assert allergens_said("땅콩 알레르기 있어요") == {"땅콩"}          # 땅콩의 '콩'을 된장, 두부로 오인 방지
     assert allergens_said("우유 마셨다") == allergens_said("우유 알레르기는 없어요") == set()
     named = {dish.name: dish.allergens for dish in menu.values()}
     assert "대두" in named["유부초밥"] and "생선" in named["계란말이"] and "밀" in named["감자양파스프"] and "오징어" in named["낙지볶음면"]
     assert "쇠고기" not in named["닭볶음탕"] and "대두" not in named["대구 크림스튜"]          # 닭안심, 토마토콩카세
-    assert sum(not set(dish.allergens) & set(ALLERGENS) for dish in menu.values()) >= 3                        # 무엇을 못 먹는다고 해도 낼 요리가 셋은 있다
+    assert sum(not set(dish.allergens) & set(ALLERGENS) for dish in menu.values()) >= 3                        # 어떤 재료를 못 먹어도 낼 요리 최소 3개
 
 
 @pytest.mark.parametrize("text, foods", [
@@ -176,7 +176,7 @@ def test_allergens_come_from_ingredients():
     ("사장님 새우 못 먹는대요", set()),
     ("사장님 새우 알레르기 있어요?", set()),
     ("사장님 새우 먹어도 두드러기 안 나요", set()),
-    ("사장님 새우 알레르기 있어서 저까지 새우를 못 먹었어요", set()),            # 부르는 말이 아니라 사장님 이야기다
+    ("사장님 새우 알레르기 있어서 저까지 새우를 못 먹었어요", set()),            # 호칭이 아니라 사장님 본인 이야기
     ("회식 장소 고르기 힘들어요. 사장님 새우 알레르기 있어요", set()),
     ("사장님 저희 어머님이 새우 알레르기 있어요", set()),
     ("사장님 비 맞았어요 민수가 새우 알레르기 있어요", set()),
@@ -186,7 +186,7 @@ def test_allergens_come_from_ingredients():
     ("사장님 같이 온 분은 새우 못 먹어요", set()),
     ("사장님 짝꿍은 새우 못 먹어요", set()),
     ("사장님 얘는 새우 못 먹어요", set()),
-    ("어제 치킨을 못 먹어서 오늘 치킨 먹고 싶어요", set()),                   # 먹고 싶다는 재료다
+    ("어제 치킨을 못 먹어서 오늘 치킨 먹고 싶어요", set()),                   # 먹고 싶다고 한 재료
     ("고기 잘 안 먹는데 오늘은 고기 먹고 싶어요", set()),
     ("어제 새우를 못 먹어서 오늘 새우 먹고 싶어요", set()),
     ("점심에 고기를 못 먹어서 아쉬웠어요", set()),
@@ -199,7 +199,7 @@ def test_allergens_come_from_ingredients():
     ("고기 없이는 못 살아요", set()),
     ("밤에 라면 먹으면 안 되는데 먹고 싶어요", set()),
     ("지금 치킨 먹으면 안 되나요", set()),
-    ("라면 먹고 잤더니 얼굴이 부었어요", set()),                              # 라면 탓에 부은 것이지 알레르기가 아니다
+    ("라면 먹고 잤더니 얼굴이 부었어요", set()),                              # 라면 때문에 부은 것, 알레르기 아님
     ("라면 먹고 울어서 눈이 부었어요", set()),
     ("라면 먹다가 입천장 데서 따가워요", set()),
     ("치킨 먹고 배불러서 숨이 안 쉬어져요", set()),
@@ -208,7 +208,7 @@ def test_allergens_come_from_ingredients():
     ("치킨 먹고 운동했더니 숨이 차요", set()),
     ("매운 치킨 먹고 입술이 부었어요", set()),
     ("치킨 먹었는데 머리를 못 감아서 가려웠어요", set()),
-    ("어릴 때는 우유 마시면 두드러기 났는데 지금은 잘 마셔요", set()),        # 이제는 괜찮다는 말이다
+    ("어릴 때는 우유 마시면 두드러기 났는데 지금은 잘 마셔요", set()),        # 이제는 괜찮다는 뜻
     ("예전엔 새우 먹으면 입술이 부었는데 이제 안 부어요", set()),
     ("고기 먹을래요! 예전엔 먹으면 두드러기 났는데 지금은 괜찮아요", set()),
     ("빵 먹다가 목이 막혔어요", set()),
@@ -217,17 +217,17 @@ def test_allergens_come_from_ingredients():
     ("오늘은 삼겹살 말고는 아무것도 안 먹고 싶어", set()),
     ("라면 말고 다른 건 못 먹겠어요", set()),
     ("오늘은 새우 들어간 거 아니면 안 먹을래요", set()),
-    ("원래 치즈 잘 안 먹는데 오늘은 이상하게 쭉쭉 늘어나는 게 당기네", set()), # '늘어나는 게'의 게는 재료가 아니다
+    ("원래 치즈 잘 안 먹는데 오늘은 이상하게 쭉쭉 늘어나는 게 당기네", set()), # '늘어나는 게'의 게는 재료 아님
     ("복숭아 알레르기인 줄 알고 십 년을 안 먹었는데 검사해 보니 아니래요", set()),
     ("빵 말고 면 먹고 싶어요", set()),
-    ("사장님 새우 알레르기 있는 줄 모르고 새우깡 사 갔어요 어떡하죠", set()), # 직장 사장님 이야기다
+    ("사장님 새우 알레르기 있는 줄 모르고 새우깡 사 갔어요 어떡하죠", set()), # 직장 사장님 이야기
     ("사장님 새우 알레르기 있어서 직원들 점심을 다른 걸로 바꿨어요", set()),
-    ("새우 알레르기 있는데 고기 메뉴 뭐 있어요?", {"새우"}),                  # 고기는 찾는 재료다
-    ("새우 빼고 파스타 주세요. 알레르기 있어요", {"새우"}),                   # 달라고 한 파스타는 내야 한다
+    ("새우 알레르기 있는데 고기 메뉴 뭐 있어요?", {"새우"}),                  # 고기는 찾는 재료
+    ("새우 빼고 파스타 주세요. 알레르기 있어요", {"새우"}),                   # 달라고 한 파스타는 제외 금지
     ("알레르기 때문에 새우는 못 먹어요. 여기 고기도 들어가요?", {"새우"}),
-    ("고기는 좋아하니까 양파는 빼 주세요", set()),                            # 고기를 빼 달라는 말이 아니다
+    ("고기는 좋아하니까 양파는 빼 주세요", set()),                            # 고기를 빼 달라는 뜻 아님
     ("엄마는 아직도 내가 계란 알레르기 있는 줄 알아요 어릴 때 다 나았는데", set()),
-    ("사장님 새우 알레르기 있으신데 새우집 예약했어요", set()),               # 높임말이면 직장 사장님 이야기다
+    ("사장님 새우 알레르기 있으신데 새우집 예약했어요", set()),               # 높임말이면 직장 사장님 이야기
     ("사장님 새우 알레르기 있다길래 고깃집 예약했어요", set()),
     ("사장님 새우 먹고 두드러기 나셨어요", set()),
     ("사장님 새우 알레르기 있으세요 그래서 고깃집 갔어요", set()),
@@ -249,13 +249,13 @@ def test_allergens_come_from_ingredients():
     ("새우 알레르기 있던 거 이제 다 나았어요", set()),
     ("어릴 땐 새우 알레르기가 있었는데 지금은 괜찮은 편이에요", set()),
     ("저도 아이가 땅콩 알레르기가 있어서 그 마음 알아요", set()),
-    ("한강에서 치킨 먹었는데 모기 물려서 가려워요", set()),                   # 모기에 물려 가려운 것이다
+    ("한강에서 치킨 먹었는데 모기 물려서 가려워요", set()),                   # 모기에 물려 가려운 경우
     ("점심에 돈가스를 먹었더니 배불러서 저녁은 많이 못 먹겠어요", set()),
     ("오늘은 치킨 안 먹을 거라고 다짐했는데 너무 먹고 싶어요", set()),
     ("밤 새우고 왔더니 피곤해서 못 먹겠어요", set()),
-    ("치킨 먹고 싶다 쓰러질 것 같아", set()),                                 # 먹고 탈 난 이야기가 아니다
+    ("치킨 먹고 싶다 쓰러질 것 같아", set()),                                 # 먹고 탈 난 이야기 아님
     ("소고기 먹고 싶은데 점심도 못 먹어서 쓰러질 것 같아요", set()),
-    ("사장님 고기 안 먹어요? 곰인데 신기하네요", set()),                      # 주인장에게 묻는 말이다
+    ("사장님 고기 안 먹어요? 곰인데 신기하네요", set()),                      # 주인장에게 묻는 말
     ("고기 먹고 싶은데 매운 건 못 먹겠어요", set()),
     ("우유 쏟아서 싫은 날이에요", set()),
     ("고기 굽는데 연기를 피해 다녔어요", set()),
@@ -304,7 +304,7 @@ def test_what_to_leave_out_today(text, foods):
     ("사랑니 뽑아서 고기를 못 먹어요", set()),
     ("사랑니 뽑았어요. 고기를 못 먹어요", set()),
     ("빵을 못 먹어요", set()),
-    ("사장님 때문에 새우를 못 먹어요", set()),                                 # 부르는 말이 아니다
+    ("사장님 때문에 새우를 못 먹어요", set()),                                 # 호칭 아님
 ])
 def test_only_clear_words_are_remembered_for_good(text, foods):
     assert never_eats(text) == foods
@@ -345,14 +345,14 @@ def test_only_clear_words_are_remembered_for_good(text, foods):
     "오늘은 라면 패스할게요", "빵은 빼 주세요", "오늘은 빵 말고요", "면 빼고 밥으로 주세요", "숙취가 심해서 삼겹살은 못 먹겠어. 어제 위스키 마시고 온몸이 가려웠어",
 ])
 def test_what_cannot_be_eaten_for_now_is_left_out_only_today(text):
-    """까닭이 지나가면 먹을 수 있는 것을 계속 기억하면, 다음에 와도 그 요리가 나오지 않는다."""
+    """일시적인 이유로 못 먹는 재료는 계속 기억하지 않음 (다음 방문에도 그 요리가 빠지는 문제 방지)."""
     assert allergens_said(text) and never_eats(text) == set()
 
 
 @pytest.mark.parametrize("text, foods", [
     ("새우 알레르기 약간 있어요", {"새우"}),
     ("비려서 새우를 못 먹어요", {"새우"}),
-    ("생김새 때문에 오징어를 못 먹어요", {"오징어"}),                          # 새우, 땅콩처럼 알레르기가 흔한 재료는 모르는 까닭이면 계속 기억한다
+    ("생김새 때문에 오징어를 못 먹어요", {"오징어"}),                          # 새우, 땅콩처럼 알레르기가 흔한 재료는 이유를 모르면 계속 기억
     ("대학생 때 먹고 탈이 나서 조개를 못 먹어요", {"조개"}),
     ("바빠서 깜빡하고 말 안 했는데 저 조개 못 먹어요", {"조개"}),
     ("오늘 그냥... 저는 새우를 못 먹어요", {"새우"}),
@@ -361,7 +361,7 @@ def test_what_cannot_be_eaten_for_now_is_left_out_only_today(text):
     ("저는 비건이에요. 그래서 우유를 안 마셔요", {"우유"}),
     ("어릴 때 체한 뒤로 고등어를 못 먹어요", {"생선"}),
     ("우유를 못 마셔요. 마시면 배가 아파서요", {"우유"}),
-    ("비가 와서 우울한데 저는 우유를 못 마셔요", {"우유"}),                 # 비는 우울한 까닭이다
+    ("비가 와서 우울한데 저는 우유를 못 마셔요", {"우유"}),                 # 비는 우울한 이유
     ("비가 와서 우울해요ㅠㅠ 저 우유 못 마셔요", {"우유"}),
     ("아까 엄마랑 싸웠어 ㅠㅠ 비위가 약해서 회는 못 먹어", {"생선"}),
     ("새우를 못 먹어요. 감기 걸려서 힘들었어요", {"새우"}),
@@ -370,24 +370,24 @@ def test_what_cannot_be_eaten_for_now_is_left_out_only_today(text):
     ("그러고 보니 저 새우 못 먹어요", {"새우"}),
     ("우유가 안 맞아서 라떼를 못 마셔요", {"우유"}),
     ("우유 못 마셔요. 배탈 나요", {"우유"}),
-    ("오늘 통풍 진단을 받아서 새우를 못 먹어요", {"새우"}),                  # 오늘 알았어도 앞으로 그럴 병이다
-    ("오늘 면접이었어요. 새우는 못 먹어요", {"새우"}),                       # 끝난 일은 못 먹는 까닭이 아니다
-    ("멘탈 나갔어요. 우유는 못 마셔요", {"우유"}),                           # 배탈이 아니다
+    ("오늘 통풍 진단을 받아서 새우를 못 먹어요", {"새우"}),                  # 오늘 알았어도 앞으로 계속되는 병
+    ("오늘 면접이었어요. 새우는 못 먹어요", {"새우"}),                       # 끝난 일은 못 먹는 이유 아님
+    ("멘탈 나갔어요. 우유는 못 마셔요", {"우유"}),                           # 배탈 아님
     ("오늘도 회 못 먹는다고 놀림당했다", {"생선"}),
     ("저는 회도 못 먹고 술도 못해요", {"생선"}),
     ("새우가 아니라 게를 못 먹어요", {"게"}),
     ("내일 면접이에요. 그리고 새우는 못 먹어요", {"새우"}),
-    ("오늘 야근이에요. 새우는 못 먹어요", {"새우"}),                         # 야근한다고 새우를 못 먹지는 않는다
+    ("오늘 야근이에요. 새우는 못 먹어요", {"새우"}),                         # 야근은 새우를 못 먹는 이유 아님
     ("감기약 먹는 중이에요. 우유는 감기랑 상관없이 마시면 설사해요", {"우유"}),
     ("어제 술 마셔서 속이 쓰려요. 오징어 먹으면 목이 붓거든요", {"오징어"}),
-    ("오늘 새우 못 먹어요. 알레르기가 있어요", {"새우"}),                   # 알레르기는 오늘 사정을 같이 적었어도 잊으면 안 된다
+    ("오늘 새우 못 먹어요. 알레르기가 있어요", {"새우"}),                   # 오늘 사정을 같이 적어도 알레르기는 계속 기억
     ("지금 새우 못 먹어요 알레르기 때문에", {"새우"}),
     ("속이 안 좋아요. 새우 못 먹어요. 알레르기 있어요", {"새우"}),
     ("새우 못 먹어요. 배가 아파요. 알레르기가 있어요", {"새우"}),
     ("알레르기가 있어요. 시험 기간이에요. 새우를 못 먹어요", {"새우"}),
     ("오늘 새우 못 먹어요. 게도 못 먹어요. 알레르기가 있어요", {"새우", "게"}),
     ("오늘 새우 못 먹어요. 알레르긴데 깜빡할 뻔했어요", {"새우"}),
-    ("오늘 새우 못 먹어요. 저번에 먹고 응급실 갔어요", {"새우"}),             # 알레르기라는 말이 없어도 먹고 크게 탈 났으면 같다
+    ("오늘 새우 못 먹어요. 저번에 먹고 응급실 갔어요", {"새우"}),             # 알레르기라는 말이 없어도 먹고 크게 탈 났으면 동일 처리
     ("요즘 새우를 못 먹어요. 어제 먹고 두드러기 났어요", {"새우"}),
     ("입술이 부어서 새우를 못 먹어요", {"새우"}),
     ("시험 기간이라 새우를 못 먹어요. 먹으면 토해요", {"새우"}),
@@ -399,14 +399,14 @@ def test_what_cannot_be_eaten_for_now_is_left_out_only_today(text):
     ("새우 알레르기가 있고 장염이라 우유도 못 마셔요", {"새우"}),
     ("오늘은 체해서 고기는 못 먹겠고 새우는 알레르기라 못 먹어요", {"새우"}),
     ("저 당뇨예요. 밀가루는 못 먹겠어요", {"밀"}),
-    ("새우 알레르기 있어요 감기가 이제 다 나았어요", {"새우"}),                 # 마침표 없이 이어 적어도 나은 것은 감기다
-    ("감기라 우유 못 마셔요. 먹으면 두드러기 나요", {"우유"}),                 # 감기로는 두드러기가 나지 않는다
+    ("새우 알레르기 있어요 감기가 이제 다 나았어요", {"새우"}),                 # 마침표 없이 이어 적어도 나은 것은 감기
+    ("감기라 우유 못 마셔요. 먹으면 두드러기 나요", {"우유"}),                 # 두드러기는 감기 증상 아님
     ("감기 걸렸는데 우유는 마시면 두드러기 나서 못 마셔요", {"우유"}),
     ("장염이라 우유 마시면 온몸이 가려워요", {"우유"}),
     ("감기라 우유 못 마셔요. 먹으면 온몸이 가려워요", {"우유"}),
     ("감기라 우유 못 마셔요. 먹으면 온몸이 간지러워요", {"우유"}),
     ("감기라 우유 못 마셔요. 저는 마시면 입술이 붓고 간지러워요", {"우유"}),
-    ("감기라 우유 못 마셔요 먹으면 두드러기 나요", {"우유"}),                  # 마침표 없이 이어 적어도 같다
+    ("감기라 우유 못 마셔요 먹으면 두드러기 나요", {"우유"}),                  # 마침표 없이 이어 적어도 동일
     ("숙취라 우유 못 마심 마시면 입술 부음", {"우유"}),
     ("감기 걸렸어요. 우유 못 마셔요. 어제 먹고 두드러기 났어요", {"우유"}),
     ("장염이라 우유 못 마셔요. 저번에 먹고 엄마랑 응급실 갔어요", {"우유"}),
@@ -418,7 +418,7 @@ def test_what_cannot_be_eaten_for_now_is_left_out_only_today(text):
     ("감기라 우유 못 마셔요. 근데 원래도 못 마셔요", {"우유"}),
     ("장염이라 고기 못 먹어요. 원래 채식해요", {"돼지고기", "쇠고기", "닭고기"}),
     ("입덧 때문에 우유 못 마셔요. 원래 비건이에요", {"우유"}),
-    ("오늘 우유 못 마셔요. 먹으면 목이 부어요", {"우유"}),                    # 목은 오늘 아파서가 아니라 우유 때문에 붓는다
+    ("오늘 우유 못 마셔요. 먹으면 목이 부어요", {"우유"}),                    # 목이 붓는 원인은 오늘 아픈 것이 아니라 우유
     ("우유 못 마셔요. 원래 배가 아파요", {"우유"}),
     ("원래 속이 안 좋아서 우유를 못 마셔요", {"우유"}),
     ("새우랑 꽃가루 알레르기 있어요", {"새우"}),
@@ -427,7 +427,7 @@ def test_what_cannot_be_eaten_for_now_is_left_out_only_today(text):
     ("땅콩과 개털 알레르기가 심해요", {"땅콩"}),
     ("저는 계란, 고양이 알레르기 있어요", {"달걀"}),
     ("복숭아랑 꽃가루 알레르기 때문에 봄이 힘들어요", {"복숭아"}),
-    ("사장님 새우 알레르기 있어요", {"새우"}),                                # 주인장을 부르는 말이다
+    ("사장님 새우 알레르기 있어요", {"새우"}),                                # 주인장을 부르는 호칭
     ("곰 사장님 새우 알레르기 있어요", {"새우"}),
     ("곰 할아버지 새우 알레르기 있어요", {"새우"}),
     ("이모님 땅콩 알레르기가 심해요", {"땅콩"}),
@@ -438,7 +438,7 @@ def test_what_cannot_be_eaten_for_now_is_left_out_only_today(text):
     ("사장님 새우 알레르기 있으니까 빼 주세요", {"새우"}),
     ("사장님 새우 먹고 두드러기 난 적 있어요", {"새우"}),
     ("사장님 감기 걸렸어요 따뜻한 거 주세요 새우는 알레르기 있어요", {"새우"}),
-    ("새우 빼 주세요. 알레르기 있어요", {"새우"}),                            # 두 문장으로 나눠 적어도 새우 알레르기 이야기다
+    ("새우 빼 주세요. 알레르기 있어요", {"새우"}),                            # 두 문장으로 나눠 적어도 새우 알레르기 이야기
     ("우유는 빼 주실 수 있나요? 제가 알레르기가 있거든요", {"우유"}),
     ("땅콩 빼 주세요. 죄송해요. 어릴 때부터 알레르기가 심해서요", {"땅콩"}),
     ("땅콩 들어가나요? 알레르기라서요", {"땅콩"}),
@@ -452,7 +452,7 @@ def test_what_cannot_be_eaten_for_now_is_left_out_only_today(text):
     ("고기 빼 주세요. 알레르기 있어서 새우도 빼 주세요", {"새우"}),
     ("고기 빼 주세요. 알레르기 있어요. 새우요", {"새우"}),
     ("고기 빼 주세요. 알레르기가 있어서 새우는 못 먹어요", {"새우"}),
-    ("새우 빼 주세요. 알레르기 있어요. 오늘은 토마토도 빼 주세요", {"새우"}), # 토마토는 알레르기가 아니다
+    ("새우 빼 주세요. 알레르기 있어요. 오늘은 토마토도 빼 주세요", {"새우"}), # 토마토는 알레르기 아님
     ("꽃가루 날리는 날이네요. 새우 빼 주세요. 알레르기 있어요", {"새우"}),
     ("친구랑 왔어요. 새우 빼 주세요. 저 알레르기 있어요", {"새우"}),
     ("친구랑 왔어요. 저는 새우 빼 주세요. 알레르기 있어요", {"새우"}),
@@ -466,7 +466,7 @@ def test_what_cannot_be_eaten_for_now_is_left_out_only_today(text):
     ("사장님 새우 빼 줄 수 있어요? 알레르기 있어요", {"새우"}),
     ("새우 없이 해 주세요. 알레르기 있어요", {"새우"}),
     ("새우는 패스할게요. 알레르기 있어요", {"새우"}),
-    ("엄마가 보고 싶어요 새우 빼 주세요 알레르기 있어요", {"새우"}),          # 마침표가 없어도 말이 끝난 곳에서 엄마 이야기도 끝난다
+    ("엄마가 보고 싶어요 새우 빼 주세요 알레르기 있어요", {"새우"}),          # 마침표가 없어도 말이 끝난 곳에서 엄마 이야기도 종료
     ("엄마가 보고 싶어요 새우는 못 먹어요", {"새우"}),
     ("새우 들어가면 빼 주세요. 알레르기 있어요", {"새우"}),
     ("땅콩은 빼 주세요. 에피펜 들고 다녀요", {"땅콩"}),
@@ -475,7 +475,7 @@ def test_what_cannot_be_eaten_for_now_is_left_out_only_today(text):
     ("새우 빼 주세요. 부탁드려요. 알레르기 있어요", {"새우"}),
     ("새우 빼 주세요. 그런데 제가 알레르기가 있어서요", {"새우"}),
     ("고기 빼줘 나 채식해", {"돼지고기", "쇠고기", "닭고기"}),
-    ("사장님 새우 알레르기 있는데 메뉴 추천 좀요", {"새우"}),                 # 부르는 말 뒤에 메뉴를 묻는다
+    ("사장님 새우 알레르기 있는데 메뉴 추천 좀요", {"새우"}),                 # 호칭 뒤에 메뉴를 묻는 말
     ("사장님 새우 알레르기 있는데 괜찮나요?", {"새우"}),
     ("사장님 새우 못 먹는데 다른 거 있어요?", {"새우"}),
     ("사장님 새우 알레르기 있어서 새우 없는 걸로요", {"새우"}),
@@ -489,21 +489,21 @@ def test_what_cannot_be_eaten_for_now_is_left_out_only_today(text):
     ("사장님 새우 알레르기 있어서요. 추천해 주세요", {"새우"}),
     ("사장님 새우 알레르기라서요", {"새우"}),
     ("사장님 새우 알레르기가 심해서요", {"새우"}),
-    ("감기 걸렸어요. 저 새우 못 먹어요", {"새우"}),                           # 새우를 못 먹는 것은 감기 탓이 아닐 수 있다
-    ("우유는 마시면 얼굴이 부어서 못 마시겠어요", {"우유"}),                  # 먹어서 부으면 알레르기다
+    ("감기 걸렸어요. 저 새우 못 먹어요", {"새우"}),                           # 새우를 못 먹는 이유가 감기가 아닐 가능성
+    ("우유는 마시면 얼굴이 부어서 못 마시겠어요", {"우유"}),                  # 먹어서 부으면 알레르기
     ("주사위 게임하다 새우 먹고 두드러기 났어요", {"새우"}),
-    ("어젯밤 새우 먹고 두드러기 났어요", {"새우"}),                           # 밤을 새운 이야기가 아니다
-    ("새우 안 먹을 거예요. 저 새우 못 먹어요", {"새우"}),                     # 뒤에 분명히 말했다
+    ("어젯밤 새우 먹고 두드러기 났어요", {"새우"}),                           # 밤을 새운 이야기 아님
+    ("새우 안 먹을 거예요. 저 새우 못 먹어요", {"새우"}),                     # 뒤에서 못 먹는다고 명시
     ("저랑 제 동생 둘 다 새우 알레르기예요", {"새우"}),
     ("저는 아기 때부터 우유 알레르기가 있어요", {"우유"}),
-    ("새우 알레르기 있어서 아까 고생했는데 지금은 괜찮아요", {"새우"}),       # 몸이 나아졌을 뿐이다
+    ("새우 알레르기 있어서 아까 고생했는데 지금은 괜찮아요", {"새우"}),       # 몸 상태만 나아진 경우
     ("새우 알레르기 있는데 지금 괜찮은 메뉴 있나요", {"새우"}),
     ("새우 먹으면 모기 물린 것처럼 가려워요", {"새우"}),
     ("새우 먹고 싶은데 저번에 먹고 두드러기 났어요", {"새우"}),
     ("엄마 밥이 그리워요. 새우 빼 주세요. 알레르기 있어요", {"새우"}),
-    ("새우 못 먹는 며느리 생각해서 어머님이 전을 따로 부쳐 주셨어요", {"새우"}), # 며느리가 손님이다
+    ("새우 못 먹는 며느리 생각해서 어머님이 전을 따로 부쳐 주셨어요", {"새우"}), # 손님은 며느리
     ("새우 못 먹는 딸 생각해서 엄마가 전을 따로 부쳐 주셨어요", {"새우"}),
-    ("초밥에 새우 들어가나요? 알레르기 있어요", {"새우"}),                    # 초밥은 먹고 싶은 음식이다
+    ("초밥에 새우 들어가나요? 알레르기 있어요", {"새우"}),                    # 초밥은 먹고 싶은 음식
     ("땅콩 들어간 치킨은 빼 주세요. 알레르기 있어요", {"땅콩"}),
     ("새우가 들어간 요리는 다 빼 주세요. 알레르기 있어요", {"새우"}),
     ("새우만 빼면 다 괜찮아요. 알레르기 있어요", {"새우"}),
@@ -517,7 +517,7 @@ def test_what_cannot_be_eaten_for_now_is_left_out_only_today(text):
     ("강아지 데리고 산책했어요. 새우는 빼 주세요. 알레르기 있어요", {"새우"}),
     ("알레르기가 있어서 새우는 못 먹고 오늘은 고기도 빼 주세요", {"새우"}),
     ("오늘은 고기 빼 주세요. 저 알레르기 있어요. 새우는 못 먹어요", {"새우"}),
-    ("새우 알레르기 있는데 메뉴 다 괜찮을까요?", {"새우"}),                   # 나았다는 말이 아니다
+    ("새우 알레르기 있는데 메뉴 다 괜찮을까요?", {"새우"}),                   # 나았다는 뜻 아님
     ("새우 알레르기 있는데 모르고 먹어서 고생했어요 지금은 괜찮아요", {"새우"}),
     ("새우 알레르기 때문에 먹을 게 다 없어요", {"새우"}),
     ("새우 알레르기 때문에 부은 게 다 나았어요", {"새우"}),
@@ -532,7 +532,7 @@ def test_what_cannot_be_eaten_for_now_is_left_out_only_today(text):
     ("우유는 한 방울만 들어가도 두드러기 나요", {"우유"}),
     ("새우 먹으면 온몸이 가려운데요", {"새우"}),
     ("닭고기가 제 체질에 안 맞는대요", {"닭고기"}),
-    ("새우 못 먹는데 새우 먹고 싶어요", {"새우"}),                            # 먹고 싶어도 못 먹는다고 했다
+    ("새우 못 먹는데 새우 먹고 싶어요", {"새우"}),                            # 먹고 싶어도 못 먹는다고 말한 경우
     ("새우를 못 먹어서 새우 없는 걸로 먹고 싶어요", {"새우"}),
     ("새우 알레르기인 줄 알고 있었는데 검사해 보니 맞대요", {"새우"}),
     ("나는 게 못 먹어", {"게"}),
@@ -540,24 +540,24 @@ def test_what_cannot_be_eaten_for_now_is_left_out_only_today(text):
     ("어릴 때부터 새우를 못 먹어서 새우 맛이 궁금해요 새우 먹고 싶어요", {"새우"}),
     ("우유를 못 마셔서 우유 마시고 싶을 때 두유 마셔요", {"우유"}),
     ("새우 먹고 온몸이 가려웠어요", {"새우"}),
-    ("뷔페 같은 데서 새우 먹고 입술이 부었어요", {"새우"}),                   # 데어서 부은 것이 아니다
+    ("뷔페 같은 데서 새우 먹고 입술이 부었어요", {"새우"}),                   # 데어서 부은 것 아님
     ("새우 먹고 입술이 뜨거워지면서 부었어요", {"새우"}),
     ("울다가 새우 먹고 입술이 부었어요", {"새우"}),
     ("운동하고 우유 마시면 숨이 차요", {"우유"}),
-    ("새우 먹으면 두드러기 났는데 지금은 괜찮아요", {"새우"}),                # 두드러기만 가라앉은 것일 수 있다
-    ("우유 마시면 두드러기 났는데 이제 마셔도 될까요?", {"우유"}),            # 묻는 말이다
+    ("새우 먹으면 두드러기 났는데 지금은 괜찮아요", {"새우"}),                # 두드러기만 가라앉았을 가능성
+    ("우유 마시면 두드러기 났는데 이제 마셔도 될까요?", {"우유"}),            # 질문
     ("우유 마시면 귀가 가려워요", {"우유"}),
     ("새우 알레르기라 새우를 못 먹어서 새우가 너무 먹고 싶어요", {"새우"}),
     ("고기만 먹고 새우는 안 먹어요", {"새우"}),
-    ("새우 먹고 잤더니 얼굴이 부었어요", {"새우"}),                           # 새우를 먹고 부으면 알레르기로 본다
-    ("새우 알레르기 있는데 오늘은 고기도 못 먹겠어요", {"새우"}),             # 고기는 오늘만이다
+    ("새우 먹고 잤더니 얼굴이 부었어요", {"새우"}),                           # 새우를 먹고 부으면 알레르기로 판단
+    ("새우 알레르기 있는데 오늘은 고기도 못 먹겠어요", {"새우"}),             # 고기는 오늘만 제외
 ])
 def test_what_will_not_pass_is_remembered(text, foods):
     assert ingredients_refused(text)[1] == foods
 
 
 def test_long_nonsense_is_read_quickly():
-    """뜻 없는 글자를 길게 적어도 메뉴가 늦어지면 안 된다."""
+    """뜻 없는 글자를 길게 적어도 메뉴 지연 없음."""
     began = time.perf_counter()
     never_eats("검사이" * 21 + "ㅠ" * 98 + " 비 " + "닭못먹" * 12)
     assert time.perf_counter() - began < 0.5
@@ -567,7 +567,7 @@ def test_long_nonsense_is_read_quickly():
 def test_words():
     assert josa("당근", "을/를") == "당근을" and josa("두부", "을/를") == "두부를" and josa("무", "과/와") == "무와"
     today = date(2026, 12, 22)
-    assert [ago(today - timedelta(days=n), today) for n in (1, 2, 5, 8, 9, 15, 40)] == ["어제", "그저께", "5일 전", "지난주", "9일 전", "2주 전", "지난달"]          # 화요일에 아흐레 전은 지지난주 일요일이다
+    assert [ago(today - timedelta(days=n), today) for n in (1, 2, 5, 8, 9, 15, 40)] == ["어제", "그저께", "5일 전", "지난주", "9일 전", "2주 전", "지난달"]          # 화요일 기준 9일 전은 지지난주 일요일
 
 
 def test_pick_json_survives_chatter():
@@ -584,7 +584,7 @@ def test_keeper_lines_are_checked():
     assert "때가 틀렸다" in problem("…어제도 우산이 없으셨지요.", memory)
     assert "기억이 없는데" in problem("…지난주에도 비를 맞으셨지요.")
     assert "이어지지 않는다" in problem("…지난번에는 친구와 다투셨지요.", memory)
-    assert problem("…또 오셨군요. 앉으세요.", memory) == ""                      # 지난 일을 말하지 않으면 이어질 필요도 없다
+    assert problem("…또 오셨군요. 앉으세요.", memory) == ""                      # 지난 일을 말하지 않으면 이어짐 검사 불필요
     assert "기억이 없는데" in problem("…옛날에도 이리 마음 쓰시던 때가 있었습니다.") and "기억이 없는데" in problem("…비 맞는 날은 늘 지치셨지요.")
     assert problem("…오늘 일은 참 많으셨군요.") == "" and problem("…불은 늘 켜 둡니다.") == "" and problem("…따뜻하게 지내시길 바랍니다.")
     assert problem("…비 오는 날엔, 이게 낫지요.") == "" and "말투" in problem("…죽이 따뜻하오. 몸부터 녹이세요.") and "말투" in problem("…밥은 더 있소.")
@@ -599,7 +599,7 @@ def test_keeper_lines_are_checked():
     "…오늘도 비를 맞으셨군요.", "…처음 오셨을 때도 비가 왔지요.", "…그날도 비가 왔지요.",
 ])
 def test_made_up_past_is_caught(line):
-    """손님은 오늘 비를 맞았다고만 했다. 떠올린 지난날이 없으면 지난 일을 말할 수 없다."""
+    """손님 말은 오늘 비를 맞았다는 것뿐. 떠올린 지난날이 없으면 지난 일 언급 금지."""
     assert "기억이 없는데" in problem(line, None, "오늘 비 맞았어")
 
 
@@ -608,31 +608,31 @@ def test_past_words_must_fit_the_guest_and_the_day():
     assert problem("…어제 시험이 어려우셨군요.", None, "어제 시험 망쳤다") == problem("…또 야근을 하셨군요.", None, "또 야근이다") == ""      # 손님이 스스로 꺼낸 지난 일
     assert problem("…지난 주에도 우산이 없으셨지요.", memory, "비 맞았어") == ""
     assert "때가 틀렸다" in problem("…어젯밤에도 우산이 없으셨지요.", memory, "비 맞았어")
-    assert "이어지지 않는다" in problem("…지난주에도 비를 맞으셨지요.", memory, "비 맞았어")          # 비는 오늘 이야기다
-    assert "이어지지 않는다" in problem("…지난주에도 회사에서 바쁘셨지요.", memory, "비 맞았어")      # '에서'만 겹친다
+    assert "이어지지 않는다" in problem("…지난주에도 비를 맞으셨지요.", memory, "비 맞았어")          # 비는 오늘 이야기
+    assert "이어지지 않는다" in problem("…지난주에도 회사에서 바쁘셨지요.", memory, "비 맞았어")      # '에서'만 겹침
     assert "오늘 일을" in problem("…지난주에는 우산과 사원증을 잃어버리셨지요.", memory, "사원증 잃어버림")
     assert "다시 온 손님" in problem("…오랜만에 오셨군요.", None, "비 맞았어") and problem("…오랜만에 오셨군요.", memory) == ""
-    assert problem("…지난번에 산 신발이군요.", None, "저번에 산 신발이 뜯어졌다") == problem("…어젯밤을 꼬박 새우셨군요.", None, "밤새 코딩했다") == ""       # 손님과 낱말이 달라도 같은 때다
-    assert problem("…지난주에 다툰 친구분과 화해를 하셨군요.", {"ago": "지난주", "event": "친구와 다툰 날"}, "친구랑 화해했다") == ""                          # 그날과 오늘을 한 문장으로 이었다
+    assert problem("…지난번에 산 신발이군요.", None, "저번에 산 신발이 뜯어졌다") == problem("…어젯밤을 꼬박 새우셨군요.", None, "밤새 코딩했다") == ""       # 손님과 낱말이 달라도 같은 때
+    assert problem("…지난주에 다툰 친구분과 화해를 하셨군요.", {"ago": "지난주", "event": "친구와 다툰 날"}, "친구랑 화해했다") == ""                          # 그날과 오늘을 한 문장으로 연결
     assert problem("…5일 전에도 말을 더듬으셨지요.", {"ago": "5일 전", "event": "발표에서 말을 더듬은 날"}, "발표 전에 연습했는데 또 더듬었다") == ""
-    assert "오늘 일을" in problem("…지난주에도 룸메이트와 싸우셨지요.", {"ago": "지난주", "event": "룸메이트가 챙겨 준 날"}, "룸메랑 싸웠다")                    # 사람만 같다
+    assert "오늘 일을" in problem("…지난주에도 룸메이트와 싸우셨지요.", {"ago": "지난주", "event": "룸메이트가 챙겨 준 날"}, "룸메랑 싸웠다")                    # 사람만 같음
     fought, rain = {"ago": "지난주", "event": "친구와 다툰 날"}, {"ago": "지난주", "event": "우산을 잃어버리고 비를 맞은 날", "feeling": "속상함, 지침"}
     assert problem("…지난주 그 친구분과 화해하셨군요.", fought, "친구랑 화해했다") == problem("…지난주에 다툰 친구분과 화해하셨다니 다행입니다.", fought, "친구랑 화해했다") == ""
-    assert problem("…지난주에 다투셨지요. 화해하셨다니 다행입니다.", fought, "친구랑 화해했다") == ""                                                    # '다툰'과 '다투셨'은 끝만 다르다
+    assert problem("…지난주에 다투셨지요. 화해하셨다니 다행입니다.", fought, "친구랑 화해했다") == ""                                                    # '다툰'과 '다투셨'은 어미만 다름
     assert problem("…지난주에는 다투셨는데 화해하셨군요.", fought, "친구랑 화해했다") == problem("…지난주 다투신 날과 달리 친구분과 화해하셨군요.", fought, "친구랑 화해했다") == ""
-    for line in ("…지난주에도 그 친구분과 화해하셨군요.", "…지난주엔 친구분과 화해하셨다니 다행입니다."):                                                          # 화해는 오늘 일이다
+    for line in ("…지난주에도 그 친구분과 화해하셨군요.", "…지난주엔 친구분과 화해하셨다니 다행입니다."):                                                          # 화해는 오늘 일
         assert "오늘 일을" in problem(line, fought, "친구랑 화해했다")
-    assert problem("…지난주에도 비를 맞고 속상하셨지요.", rain, "또 비 맞아서 속상해") == problem("…지난주에도 많이 속상하셨지요.", rain, "또 비 맞았어") == ""          # 그날 기분도 적혀 있다
+    assert problem("…지난주에도 비를 맞고 속상하셨지요.", rain, "또 비 맞아서 속상해") == problem("…지난주에도 많이 속상하셨지요.", rain, "또 비 맞았어") == ""          # 그날 기분도 기록에 있음
     for line in ("…지난주 그 우산과 사원증을 잃어버리셨군요.", "…지난주 그 우산과 사원증도 잃어버리셨군요.", "…지난주 우산 잃고 사원증도 잃어버리셨다니, 앉으세요.",
                  "…지난주 비 오던 날 사원증을 잃어버리셨군요.", "…지난주 비 오던 날 사원증을 잃어버리셨다니 추우셨겠습니다."):
         assert "오늘 일을" in problem(line, rain, "사원증 잃어버림")
-    for line in ("…지난주엔 다투셨는데, 화해하셨군요.", "…지난주에 다투시더니, 화해하셨군요.", "…지난주에 다툰 친구분하고 화해하셨군요.", "…지난주의 그 친구분과 화해하셨군요."):          # 쉼표가 붙거나 토씨가 달라도 같은 말이다
+    for line in ("…지난주엔 다투셨는데, 화해하셨군요.", "…지난주에 다투시더니, 화해하셨군요.", "…지난주에 다툰 친구분하고 화해하셨군요.", "…지난주의 그 친구분과 화해하셨군요."):          # 쉼표가 붙거나 조사가 달라도 같은 말
         assert problem(line, fought, "친구랑 화해했다") == ""
     for who, said in (("동생분과", "동생이랑 싸웠다"), ("어머님과", "엄마랑 싸웠다"), ("룸메이트랑", "룸메이트랑 싸웠다")):
         assert "오늘 일을" in problem(f"…지난주에도 {who} 다투셨지요.", fought, said)
     assert "오늘 일을" in problem("…지난주 졸업식에서도 다투셨지요.", fought, "동생이 졸업했다") and problem("…지난주처럼 오늘도 비를 맞으셨군요.", rain, "오늘 또 비 맞았다") == ""
     assert problem("…지난주엔 우산, 이번엔 지갑을 잃어버리셨군요.", rain, "지갑 잃어버렸다") == problem("…지난주엔 우산, 오늘은 지갑을 잃어버리셨군요.", rain, "지갑 잃어버렸다") == ""
-    for line in ("…지난주엔 지갑을, 이번엔 우산을 잃어버리셨군요.", "…지난주엔 지갑을, 오늘은 우산을 잃어버리셨군요."):                                          # 그날과 오늘이 뒤바뀌었다
+    for line in ("…지난주엔 지갑을, 이번엔 우산을 잃어버리셨군요.", "…지난주엔 지갑을, 오늘은 우산을 잃어버리셨군요."):                                          # 그날과 오늘이 뒤바뀜
         assert "오늘 일을" in problem(line, rain, "지갑 잃어버렸다")
     fed, hired = {"ago": "지난주", "event": "엄마가 반찬을 보내 준 날"}, {"ago": "2주 전", "event": "처음 출근해 긴장한 날"}
     for line, day, said in (("…지난주엔 반찬을 받으시고 오늘은 용돈을 받으셨군요.", fed, "할머니한테 용돈 받았다"), ("…우산은 지난주에, 지갑은 오늘 잃어버리셨군요.", rain, "지갑 잃어버렸다"),          # 그날과 오늘을 견준 말
@@ -640,23 +640,23 @@ def test_past_words_must_fit_the_guest_and_the_day():
                             ("…지난주엔 친구분이, 요즘은 룸메이트가 말썽이군요.", fought, "룸메이트가 밤마다 시끄럽다"),
                             ("…2주 전엔 회사에서 긴장하셨는데 오늘은 웃으셨군요.", hired, "회사 사람들이랑 많이 웃었다"), ("…지난주에도 많이 속상하셨지요.", rain, "오늘 많이 걸었다")):
         assert problem(line, day, said) == ""
-    for line, said in (("…지난번처럼 지갑을 잃어버리셨군요.", "지갑 잃어버렸다"), ("…지난주에도 지갑 잃고 속상하셨지요.", "지갑 잃어버려서 속상하다"), ("…지난주에도 야근하고 지치셨지요.", "야근해서 지친다")):          # 그날 기분만 맞다
+    for line, said in (("…지난번처럼 지갑을 잃어버리셨군요.", "지갑 잃어버렸다"), ("…지난주에도 지갑 잃고 속상하셨지요.", "지갑 잃어버려서 속상하다"), ("…지난주에도 야근하고 지치셨지요.", "야근해서 지친다")):          # 그날 기분만 일치
         assert "오늘 일을" in problem(line, rain, said)
     spoke, eve = {"ago": "5일 전", "event": "발표에서 말을 더듬은 날", "diary": "그래도 끝까지는 했다"}, {"ago": "어제", "event": "면접을 하루 앞둔 날", "said": "내일 면접이라 떨린다", "feeling": "불안, 기대"}
     assert problem("…5일 전 발표처럼 면접에서도 더듬으셨군요.", spoke, "면접 보고 왔는데 말을 더듬었다") == problem("…5일 전 발표와는 달리, 면접은 잘 보셨군요.", spoke, "면접 잘 보고 왔다") == ""
     for line in ("…5일 전 면접에서도 말을 더듬으셨지요.", "…5일 전 면접 때도 말을 더듬으셨지요."):
         assert "오늘 일을" in problem(line, spoke, "면접 보고 왔는데 말을 더듬었다")
     assert problem("…어제는 많이 떨리셨지요.", eve, "면접 보고 왔다") == problem("…어제는 불안하셨지요.", eve, "면접 보고 왔다") == ""
-    for line in ("…어제 면접을 보셨지요. 오늘은 쉬세요.", "…어제 면접은 잘 보셨지요.", "…어제 면접 보시느라 떨리셨지요."):          # 어제는 면접 전날이다
+    for line in ("…어제 면접을 보셨지요. 오늘은 쉬세요.", "…어제 면접은 잘 보셨지요.", "…어제 면접 보시느라 떨리셨지요."):          # 어제는 면접 전날
         assert "오늘 일을" in problem(line, eve, "면접 보고 왔다")
     assert problem("…어제 떨린다던 면접, 잘 보셨군요.", eve, "면접 보고 왔다") == problem("…어제 면접 앞두고 떨리셨지요.", eve, "면접 보고 왔다") == ""
     assert "오늘 일을" in problem("…어제도 오래 기다리셨지요.", eve, "면접장에서 두 시간 기다렸다", near=lambda *_: 1.0)
-    for line, day, said in (("…어제도 오래 기다리셨지요.", eve, "면접장에서 두 시간 기다렸다"), ("…5일 전에도 그러셨지요.", spoke, "발표 잘 끝냈다"),                    # 기대와 기다림, 그래도와 그러셨지요는 글자만 닮았다
+    for line, day, said in (("…어제도 오래 기다리셨지요.", eve, "면접장에서 두 시간 기다렸다"), ("…5일 전에도 그러셨지요.", spoke, "발표 잘 끝냈다"),                    # 기대와 기다림, 그래도와 그러셨지요는 글자만 비슷함
                             ("…지난주에도 우셨지요. 든든히 드세요.", {"ago": "지난주", "event": "엄마가 반찬을 보내 준 날", "feeling": "그리움, 든든함"}, "엄마 보고 싶어서 울었다")):
         assert "이어지지 않는다" in problem(line, day, said)
-    assert "이어지지 않는다" in problem("…지난주에는 입맛이 없으셨지요.", {"ago": "지난주", "event": "룸메이트가 챙겨 준 날", "said": "룸메가 말도 없이 설거지를 다 해 놨다"}, "룸메가 라면을 끓여 줬다")      # '없이'만 겹친다
-    assert "이어지지 않는다" in problem("…지난주에도 야근하셨지요. 오늘은 뜨겁게 했습니다.", {"ago": "지난주", "event": "회식한 날", "said": "오늘 회식 3차까지 감"}, "야근했다")      # '오늘'만 겹친다
-    assert "기억이 없는데" in problem("…지난주에도 면접 이야기를 하셨지요.", None, "지난주에 본 면접 떨어졌다")                                            # 처음 온 손님이다
+    assert "이어지지 않는다" in problem("…지난주에는 입맛이 없으셨지요.", {"ago": "지난주", "event": "룸메이트가 챙겨 준 날", "said": "룸메가 말도 없이 설거지를 다 해 놨다"}, "룸메가 라면을 끓여 줬다")      # '없이'만 겹침
+    assert "이어지지 않는다" in problem("…지난주에도 야근하셨지요. 오늘은 뜨겁게 했습니다.", {"ago": "지난주", "event": "회식한 날", "said": "오늘 회식 3차까지 감"}, "야근했다")      # '오늘'만 겹침
+    assert "기억이 없는데" in problem("…지난주에도 면접 이야기를 하셨지요.", None, "지난주에 본 면접 떨어졌다")                                            # 처음 온 손님
     assert problem("…밖에 눈이 옵니다. 천천히 드세요.") == problem("…국이 식으면 그때 말씀하세요.") == problem("…식기 전에 드세요.") == problem("…처음 오셨군요. 앉으세요.") == ""
 
 
@@ -666,12 +666,12 @@ def test_past_words_must_fit_the_guest_and_the_day():
     ("엄마가 반찬 두고 갔다", "…어머님이 반찬을 두고 가셨군요."), ("좀 지친다", "…다 드시기 전에는 불을 끄지 않겠습니다."), ("비 맞았다", "…전에 간장을 조금 찍어 드세요."), ("우리 팀이 이겼다", "…응원하시느라 목이 쉬셨겠군요."),
 ])
 def test_everyday_lines_are_not_taken_for_the_past(said, line):
-    """지난 일을 가리키는 낱말이 들었어도 오늘 일이나 요리 이야기면 막지 않는다. 처음 온 손님에게 하는 말이다."""
+    """지난 일을 가리키는 낱말이 있어도 오늘 일이나 요리 이야기면 허용 (처음 온 손님에게 하는 말)."""
     assert problem(line, None, said) == ""
 
 
 def test_meaning_counts_when_letters_do_not_overlap():
-    """'젖어서'와 '젖었다'는 겹치는 두 글자가 없다. 이때는 임베딩이 뜻으로 견준다."""
+    """'젖어서'와 '젖었다'는 겹치는 두 글자가 없어 임베딩으로 의미 비교."""
     memory = {"ago": "지난주", "event": "양말이 젖었다", "said": "", "dish": "", "diary": ""}
     line = "…지난주에도 젖어서 오셨지요."
     assert "이어지지 않는다" in problem(line, memory)
@@ -695,7 +695,7 @@ def test_memory_finds_similar_day_and_keeps_guests_apart(make):
 
 
 def test_each_sentence_of_a_day_is_its_own_vector(make):
-    """식후 한 줄만 비슷해도 그날이 떠오르고, 지우면 그날의 벡터가 모두 사라진다."""
+    """식후 한 줄만 비슷해도 그날을 검색하고, 지우면 그날의 벡터 모두 삭제."""
     place = make()
     demo.seed(place.memory, place.menu, NOW.date())
     hit = place.memory.recall("demo", ["양말까지 다 젖었다"], NOW.date())[0]
@@ -707,7 +707,7 @@ def test_each_sentence_of_a_day_is_its_own_vector(make):
 
 
 def test_dishes_are_found_by_both_wordings(make):
-    """손님 말 그대로 가까운 요리와, 풀어 쓴 말로 가까운 요리가 함께 후보에 오른다."""
+    """손님 말 그대로 가까운 요리와 풀어 쓴 말로 가까운 요리를 함께 후보에 포함."""
     kitchen = make().kitchen
     plain, solved = "첫눈이 온 날", "비를 맞거나 젖어서 추운 날"
     names = [d["name"] for d in kitchen.find([plain, solved])]
@@ -721,12 +721,12 @@ def test_demo_guest_is_rebuilt_for_today(make):
     demo.seed(place.memory, place.menu, today - timedelta(days=3))
     assert demo.refresh(place.memory, place.menu, today) and not demo.refresh(place.memory, place.menu, today)
     assert len(place.memory.visits(demo.GUEST)) == len(demo.VISITS)
-    eat(place, demo.GUEST, "내일 면접이라 떨린다", datetime.combine(today, NOW.time()))          # 만들어 둔 말과 똑같이 적었어도 다음 날에는 새로 만든다
+    eat(place, demo.GUEST, "내일 면접이라 떨린다", datetime.combine(today, NOW.time()))          # 만들어 둔 말과 똑같이 적었어도 다음 날에는 새로 생성
     assert demo.refresh(place.memory, place.menu, today + timedelta(days=1)) and len(place.memory.visits(demo.GUEST)) == len(demo.VISITS)
 
 
 def test_demo_guest_can_forget_any_day(make):
-    """맨 아래 장을 지워도 오늘 간직한 것이 사라지거나 지운 장이 돌아오지 않는다. 면접 전날을 지우면 면접도 잊는다."""
+    """맨 아래 장을 지워도 오늘 간직한 기록 유지, 지운 장 복구 없음. 면접 전날을 지우면 면접 약속도 삭제."""
     place = make()
     kept = [eat(place, demo.GUEST, "비 맞음", datetime.now()) for _ in place.receipts(demo.GUEST)["receipts"][:1]]
     for gone in (-1, 1):
@@ -737,7 +737,7 @@ def test_demo_guest_can_forget_any_day(make):
 
 
 def test_demo_guest_is_built_once_even_when_asked_twice_at_once(make):
-    """만드는 도중에 [처음으로]를 눌러도 일부만 남지 않는다."""
+    """만드는 도중에 [처음으로]를 눌러도 일부만 남는 일 없음."""
     place = make()
     askers = [threading.Thread(target=place.receipts, args=(demo.GUEST,)) for _ in range(4)]
     [t.start() for t in askers], [t.join() for t in askers]
@@ -760,7 +760,7 @@ def test_demo_guest_is_built_once_even_when_asked_twice_at_once(make):
 
 def test_thrown_away_receipts_of_the_demo_guest_stay_away(make):
     place = make()
-    for left in range(len(demo.VISITS) - 1, -1, -1):                       # 가장 오래된 것부터 끝까지 지운다
+    for left in range(len(demo.VISITS) - 1, -1, -1):                       # 가장 오래된 것부터 끝까지 삭제
         place.forget(demo.GUEST, {"id": place.receipts(demo.GUEST)["receipts"][-1]["id"]})
         assert len(place.receipts(demo.GUEST)["receipts"]) == left
     place.forget(demo.GUEST, {"all": True})                                # '처음으로'
@@ -784,13 +784,13 @@ def test_everything_survives_a_restart(tmp_path):
     first.store.close()
     second = Restaurant(settings, embedder=FakeEmbedder())
     assert len(second.memory.visits("demo")) == len(demo.VISITS)
-    assert second.kitchen.refresh() is False                       # 요리표가 그대로면 다시 만들지 않는다
+    assert second.kitchen.refresh() is False                       # 요리표가 그대로면 재생성 없음
     assert second.kitchen.find("비를 맞거나 젖어서 추운 날")[0]["name"] == "닭곰탕"
     second.store.close()
 
 
 def test_model_client_falls_back_only_where_it_must():
-    """칸 지정을 모르는 서버에서는 다음 방식으로 넘어가고, 잠깐 넘어진 서버 때문에 낮은 방식에 눌러앉지 않는다."""
+    """칸 지정을 모르는 서버에서는 다음 방식으로 전환, 서버의 일시 오류로는 낮은 방식 고정 없음."""
     import json
     import threading
     from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -820,10 +820,10 @@ def test_model_client_falls_back_only_where_it_must():
         assert model.ask("a", "b", schema, "t")["line"] == "…오셨어요."
         assert seen == ["json_schema", "json_object"]
         model.ask("a", "b", schema, "t")
-        assert seen[2:] == ["json_object"]                      # 통한 방식을 기억한다
+        assert seen[2:] == ["json_object"]                      # 성공한 방식 기억
 
         fresh, code[0] = LLM(f"http://127.0.0.1:{server.server_port}", "x"), 500
-        fresh.ask("a", "b", schema, "t")                        # 잠깐 넘어진 것일 수 있으니 답은 받되 기억하지 않는다
+        fresh.ask("a", "b", schema, "t")                        # 일시 오류일 수 있어 답은 받되 방식은 기억하지 않음
         refuse.update({"json_object", "없음"})
         with pytest.raises(LLMError):
             fresh.ask("a", "b", schema, "t")
@@ -836,7 +836,7 @@ def test_model_client_falls_back_only_where_it_must():
 
 
 def test_broken_model_server_is_only_an_llm_error(monkeypatch):
-    """모델이 멈추거나, 답이 가다가 끊기거나, 키나 주소가 망가져 있어도 손님 화면까지 번지지 않는다. 키는 오류 글에 담기지 않는다."""
+    """모델 멈춤, 답변 중 끊김, 잘못된 키나 주소에도 손님 화면에 영향 없음. 오류 메시지에 키 노출 없음."""
     from http.server import BaseHTTPRequestHandler
 
     ways = []
@@ -871,7 +871,7 @@ def test_broken_model_server_is_only_an_llm_error(monkeypatch):
             pass
 
     later = {"나중에": "Wed, 23 Dec 2026 12:00:00 GMT", "거꾸로": "-1", "한참 뒤에": "3"}
-    server = ThreadingHTTPServer(("127.0.0.1", 0), Broken)           # 앞 요청이 멈춰 있어도 다음 요청을 받는다
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Broken)           # 앞 요청이 멈춰 있어도 다음 요청 수신
     threading.Thread(target=server.serve_forever, daemon=True).start()
     address, schema = f"http://127.0.0.1:{server.server_port}", {"properties": {"line": {"type": "string"}}, "required": ["line"]}
     try:
@@ -883,7 +883,7 @@ def test_broken_model_server_is_only_an_llm_error(monkeypatch):
             ways[:] = [way]
             with pytest.raises(LLMError):
                 LLM(address, "x").ask("a", "b", schema, "t")
-        for way in ("멈춤", "끌다가 오류", "찔끔찔끔", "한참 뒤에"):          # 다시 부르더라도 정한 시간을 넘기지 않는다
+        for way in ("멈춤", "끌다가 오류", "찔끔찔끔", "한참 뒤에"):          # 재시도해도 정한 시간 초과 금지
             ways[:], start = [way] * 9, time.monotonic()
             with pytest.raises(LLMError):
                 LLM(address, "x", timeout=0.2).ask("a", "b", schema, "t")
@@ -915,8 +915,8 @@ def test_key_file_may_have_other_words(tmp_path, monkeypatch):
 # ---------- 흐름 ----------
 def test_whole_evening(make):
     def choose(user):
-        assert "우산을 잃어버리고" in user                        # 떠올린 지난날이 주인장에게 간다
-        assert "춥고 지쳤을 것이다" in user                        # 추론한 속뜻도 간다
+        assert "우산을 잃어버리고" in user                        # 떠올린 지난날을 주인장에게 전달
+        assert "춥고 지쳤을 것이다" in user                        # 추론한 속뜻도 전달
         number = next(m["번호"] for m in json.loads(user)["지난날"] if "우산" in m["있었던 일"])
         return {"reason": "몸이 식었다", "tool": "menu", "query": "", "taste": "", "dishes": [2991, 516, 708], "pick": 2991, "related": [number]}
 
@@ -934,8 +934,8 @@ def test_whole_evening(make):
     visit = Visit("demo")
     hello = place.keeper.greet(visit, NOW)
     assert hello["welcome"] == "…또 오셨네요. 앉으세요."
-    assert hello["line"] == "…면접, 오늘이라 하셨지요." and place.keeper.llm.calls == []       # AI를 기다리지 않는다
-    assert place.memory.due_plan("demo", NOW.date()) is None       # 같은 일을 두 번 꺼내지 않는다
+    assert hello["line"] == "…면접, 오늘이라 하셨지요." and place.keeper.llm.calls == []       # AI 대기 없음
+    assert place.memory.due_plan("demo", NOW.date()) is None       # 같은 일을 두 번 꺼내지 않음
     menu = place.keeper.order(visit, "또 비 맞았어", NOW)
     assert menu["kind"] == "menu" and menu["pick"] == 2991 and len(menu["dishes"]) == 3
     assert [s["name"] for s in menu["trace"]] == ["속뜻 풀기", "주인장이 기억 찾기", "주인장이 요리 찾기", "주인장이 정하기"]
@@ -944,15 +944,15 @@ def test_whole_evening(make):
     kept = place.keeper.keep(visit, "양말은 괜찮았다", NOW)
     assert kept["id"] and place.memory.visits("demo")[0]["diary"] == "양말은 괜찮았다"
     seen = len(place.memory.visits("demo"))
-    assert place.keeper.keep(visit, "양말은 괜찮았다", NOW)["id"] == kept["id"] and len(place.memory.visits("demo")) == seen      # 답이 끊겨 다시 눌러도 한 번만 적힌다
+    assert place.keeper.keep(visit, "양말은 괜찮았다", NOW)["id"] == kept["id"] and len(place.memory.visits("demo")) == seen      # 답이 끊겨 다시 눌러도 한 번만 기록
     tomorrow = place.memory.recall("demo", ["비 맞은 날"], NOW.date() + timedelta(days=1))
-    assert any(h["ago"] == "어제" for h in tomorrow)                # 오늘 쌓은 것이 내일 떠오른다
+    assert any(h["ago"] == "어제" for h in tomorrow)                # 오늘 기록이 내일 검색됨
 
 
 @pytest.mark.parametrize("wrong, right", [("밤늦게까지 놀으셨군요.", "밤늦게까지 노셨군요."), ("케이크를 만들으셨군요.", "케이크를 만드셨군요."), ("버스에서 졸으셨지요.", "버스에서 조셨지요."),
                                           ("노래를 들으셨군요.", "노래를 들으셨군요."), ("오래 걸으셨군요.", "오래 걸으셨군요."), ("서울은 날이 춥지요.", "서울은 날이 춥지요.")])
 def test_keeper_spells_words_right(wrong, right):
-    """AI가 자주 틀리는 '놀으셨군요'를 고친다. 본디 '으'가 붙는 말은 그대로 둔다."""
+    """AI가 자주 틀리는 '놀으셨군요' 교정. 원래 '으'가 붙는 말은 그대로 유지."""
     assert tidy(wrong) == "…" + right
 
 
@@ -962,7 +962,7 @@ def test_day_name_is_spelled_right():
 
 
 def test_remark_leaves_out_the_day_the_greeting_brought_up(make):
-    """인사에서 꺼낸 어제 일은 한마디에서 또 꺼내지 않는다. AI가 있어도 없어도 그렇다."""
+    """인사에서 꺼낸 어제 일은 한마디에서 반복 금지 (AI 유무와 무관)."""
     def met():
         return thought(said="친구를 만났다", event="친구를 만난 날", memory_query="친구를 만난 날", feeling="기쁨", mood="기쁜 날")
     def choose(user):
@@ -983,20 +983,20 @@ def test_remark_leaves_out_the_day_the_greeting_brought_up(make):
         dish1 = 2991 if with_ai else order1["pick"]
         first = place.remark("a", {"visit": seat["visit"], "dish": dish1})["line"]
         if with_ai:
-            assert first.startswith("…친구를 만나셨군요. ")                   # 처음 온 손님에게는 들은 말을 알아준다
+            assert first.startswith("…친구를 만나셨군요. ")                   # 처음 온 손님에게는 들은 말 언급
         place.keep("a", {"visit": seat["visit"], "diary": ""})
         seat = place.enter("a", {"later": 1})
         assert (seat["line"] == "…어제는 친구를 만난 날이라 하셨지요." if with_ai else seat["line"].startswith("…어제는 ")) and seat["memory"]["ago"] == "어제"
         order2 = place.order("a", {"visit": seat["visit"], "later": 1, "text": "친구를 또 만났다"})
         if with_ai:
-            assert order2["memory"]["ago"] == "어제"      # 메뉴판 옆에는 그대로 떠오른다
+            assert order2["memory"]["ago"] == "어제"      # 메뉴판 옆에는 그대로 표시
         dish2 = 2991 if with_ai else order2["pick"]
         said = place.remark("a", {"visit": seat["visit"], "later": 1, "dish": dish2})
-        assert said["line"].lstrip("…") in SERVES["기쁜 날"] + [place.menu[dish2].line] and said["memory"] is None, said["line"]      # 내주는 말만 짧게 한다
+        assert said["line"].lstrip("…") in SERVES["기쁜 날"] + [place.menu[dish2].line] and said["memory"] is None, said["line"]      # 내주는 말만 짧게 표시
 
 
 def test_remark_is_short_when_the_past_does_not_come_up(make):
-    """인사에서 지난날을 꺼낸 손님에게는 오늘 말을 되풀이하지 않는다. 다른 지난날을 떠올렸을 때만 그 말을 앞에 둔다."""
+    """인사에서 지난날을 꺼낸 손님에게는 오늘 말 반복 없음. 다른 지난날을 떠올렸을 때만 그 말을 앞에 배치."""
     def choose(user):
         return {"reason": "", "tool": "menu", "query": "", "taste": "", "dishes": [2991, 516, 708], "pick": 2991, "related": [next(day["번호"] for day in json.loads(user)["지난날"] if "우산" in str(day))]}
     def remark(user):
@@ -1014,21 +1014,21 @@ def test_remark_is_short_when_the_past_does_not_come_up(make):
 
 
 def test_next_day_the_keeper_brings_it_up(make):
-    """'내일 발표라 떨린다'를 간직하고 하루 뒤에 들어오면 주인장이 먼저 그 일을 꺼낸다."""
+    """'내일 발표라 떨린다'를 간직하고 하루 뒤에 들어오면 주인장이 먼저 그 일을 언급."""
     tomorrow = (date.today() + timedelta(days=1)).isoformat()
     place = make(listen=[thought(said="내일 발표라 떨린다", event="발표를 앞둔 날", mood="떨리는 날", plan_what="발표", plan_date=tomorrow)])
     seat = place.enter("a", {})
-    assert seat["line"] == "…어서 오세요." and seat["welcome"] == ""      # 처음 온 손님에게는 이 한마디뿐이다
+    assert seat["line"] == "…어서 오세요." and seat["welcome"] == ""      # 처음 온 손님에게는 이 한마디만 표시
     menu = place.order("a", {"visit": seat["visit"], "text": "내일 발표라 떨린다"})
     place.remark("a", {"visit": seat["visit"], "dish": menu["pick"]})
     place.keep("a", {"visit": seat["visit"], "diary": ""})
     again = place.enter("a", {"later": 1})
     assert again["welcome"] == "…또 오셨네요. 앉으세요." and again["line"] == "…발표, 오늘이라 하셨지요."
-    assert place.enter("a", {"later": 1})["line"] == "…어제는 발표를 앞둔 날이라 하셨지요."     # 발표가 오늘이라는 말은 한 번만 꺼낸다
+    assert place.enter("a", {"later": 1})["line"] == "…어제는 발표를 앞둔 날이라 하셨지요."     # 발표가 오늘이라는 말은 한 번만 언급
 
 
 def test_greeting_brings_up_the_last_day_at_once(make):
-    """맞이하는 말 다음에 적어 둔 지난 일을 바로 꺼낸다. AI를 부르지 않고, 오늘 이야기는 적는 칸에서 한 번만 묻는다."""
+    """맞이하는 말 다음에 적어 둔 지난 일을 바로 언급. AI 호출 없음, 오늘 이야기는 적는 칸에서 한 번만 질문."""
     place = make(listen=[thought(said="방을 청소했다", event="방 청소한 날", mood="보통 날")])
     seat = place.enter("a", {})
     menu = place.order("a", {"visit": seat["visit"], "text": "방을 청소했다"})
@@ -1042,7 +1042,7 @@ def test_greeting_brings_up_the_last_day_at_once(make):
 
 
 def test_words_over_a_dish_fit_how_hot_it_is():
-    """팥빙수를 두고 "식기 전에 드세요"라고 하던 것을 막는다. 화면의 김, 손님의 생각, 주인장의 말이 모두 같은 온도여야 한다."""
+    """팥빙수에 "식기 전에 드세요"라고 하던 문제 방지. 화면의 김, 손님의 생각, 주인장의 말의 온도 일치 필요."""
     warm, cold = re.compile("뜨겁|뜨끈|따뜻|따끈|식기 전|식혀 가며|김이 |김을 "), re.compile("차갑|차가|차게|얼음|녹기 전|시원하겠|시원할|시원해 보")
     menu = {d.name: d for d in load_menu().values()}
     said = dishes.load_said()
@@ -1050,11 +1050,11 @@ def test_words_over_a_dish_fit_how_hot_it_is():
     for dish in menu.values():
         words = " ".join([dish.taste, dish.sight, dish.bite, dish.line])
         assert dish.look["hot"] == dish.hot and ("김이 " in dish.sight) == dish.hot, dish.name
-        assert not (cold if dish.hot else warm).search(words) or dish.name == "단호박피자", words          # 오븐에서 나와 따뜻하지만 김은 그리지 않는다
+        assert not (cold if dish.hot else warm).search(words) or dish.name == "단호박피자", words          # 오븐에서 나와 따뜻하지만 김은 그리지 않음
         assert dish.sight.endswith("..") and dish.bite.endswith("..") and len(dish.sight) <= 40 and len(dish.bite) <= 40, words
-        assert len("…" + dish.line) <= 20 and problem("…" + dish.line) == "" and not re.search("국물부터|먼저 드", dish.line), dish.line      # 첫술을 뜬 뒤에 하는 말이다
-    assert not any((warm.search(line) or cold.search(line)) for lines in SERVES.values() for line in lines)          # 어느 요리에나 붙는다
-    assert not menu["단호박푸딩"].hot and "차갑" in menu["단호박푸딩"].public()["taste"]                                # 쪄서 식혀 내는 요리다
+        assert len("…" + dish.line) <= 20 and problem("…" + dish.line) == "" and not re.search("국물부터|먼저 드", dish.line), dish.line      # 첫술을 뜬 뒤에 하는 말
+    assert not any((warm.search(line) or cold.search(line)) for lines in SERVES.values() for line in lines)          # 어느 요리에나 붙는 말
+    assert not menu["단호박푸딩"].hot and "차갑" in menu["단호박푸딩"].public()["taste"]                                # 쪄서 식혀 내는 요리
 
 
 def test_dish_without_its_own_words_still_has_some(monkeypatch):
@@ -1073,7 +1073,7 @@ def test_wrong_line_in_the_words_table_is_told(tmp_path):
 
 
 def test_starting_over_brings_the_promise_back(make):
-    """약속은 한 번만 꺼내고, [처음으로]를 누르면 다시 꺼낸다."""
+    """약속은 한 번만 언급, [처음으로]를 누르면 다시 언급."""
     place = make()
     said = ["오늘이라 하셨지요" in place.enter(demo.GUEST, {})["line"] for _ in range(2)]
     place.forget(demo.GUEST, {"all": True})
@@ -1081,12 +1081,12 @@ def test_starting_over_brings_the_promise_back(make):
 
 
 def test_a_day_forgotten_while_it_is_marked_leaves_nothing(make):
-    """약속을 꺼냈다고 적는 바로 그때 그 영수증을 지워도 약속이 남지 않는다."""
+    """약속을 꺼냈다고 기록하는 순간에 그 영수증을 지워도 약속이 남지 않음."""
     place = make()
     demo.seed(place.memory, place.menu, NOW.date())
     plan, add, last = place.memory.due_plan(demo.GUEST, NOW.date()), place.memory._add, place.memory.visits(demo.GUEST)[0]["id"]
     eraser = threading.Thread(target=place.memory.forget, args=(demo.GUEST, last))
-    place.memory._add = lambda *parts: (eraser.start(), eraser.join(0.2), add(*parts))          # 표시를 적으려는 순간 지우기를 누른다
+    place.memory._add = lambda *parts: (eraser.start(), eraser.join(0.2), add(*parts))          # 표시를 기록하려는 순간 지우기 실행
     place.memory.mark_asked(demo.GUEST, plan, NOW.date())
     eraser.join()
     assert place.memory.notes(demo.GUEST, "plan") == [] and len(place.memory.visits(demo.GUEST)) == len(demo.VISITS) - 1
@@ -1094,7 +1094,7 @@ def test_a_day_forgotten_while_it_is_marked_leaves_nothing(make):
 
 @pytest.mark.parametrize("days, line", [(0, "…친구 결혼식, 오늘이라 하셨지요."), (1, "…친구 결혼식, 어제라 하셨지요."), (2, "…친구 결혼식, 며칠 전이라 하셨지요.")])
 def test_promise_comes_before_the_last_visit(make, days, line):
-    """있다고 했던 일은 꺼낼 기회가 한 번뿐이라, 마지막으로 온 날의 일보다 먼저 꺼낸다."""
+    """있다고 했던 일은 꺼낼 기회가 한 번뿐이라 마지막 방문일의 일보다 먼저 언급."""
     place = make()
     place.memory.add_visit("a", NOW - timedelta(days=8), "친구랑 싸웠다", "친구와 다툰 날", "", {"id": 36, "name": "황태해장국"}, "", "")
     place.memory.add_note("a", "plan", NOW.date() - timedelta(days=8), "친구 결혼식", {"what": "친구 결혼식", "on": NOW.date().isoformat()})
@@ -1117,7 +1117,7 @@ def test_agent_can_use_more_tools(make):
 
 
 def test_past_day_the_keeper_rejects_is_never_shown(make):
-    """검색 점수가 높아도 주인장이 이어지지 않는다고 본 날은 화면에도 한마디에도 나오지 않는다."""
+    """검색 점수가 높아도 주인장이 이어지지 않는다고 본 날은 화면과 한마디 모두에서 제외."""
     def remark(user):
         assert "우산" not in user
         return {"drafts": [{"line": "…뜨겁습니다. 천천히 드세요.", "memory": ""}], "best": 1, "why": ""}
@@ -1170,7 +1170,7 @@ def test_everything_works_without_ai(make):
 
 
 def test_day_found_with_ai_words_is_not_shown_when_ai_stops(make):
-    """AI가 지어낸 말로 찾은 날은 점수가 높아도 손님 말과 이어지는지 모른다."""
+    """AI가 지어낸 말로 찾은 날은 표시 제외 (점수가 높아도 손님 말과 이어지는지 알 수 없음)."""
     place = make(listen=[thought(memory_query="아무 상관 없는 말", said="배고프다")],
                  choose=[{"reason": "", "tool": "recall", "query": "우산을 잃어버리고 비를 맞은 날", "taste": "", "dishes": [], "pick": 0}])
     demo.seed(place.memory, place.menu, NOW.date())
@@ -1180,7 +1180,7 @@ def test_day_found_with_ai_words_is_not_shown_when_ai_stops(make):
 
 
 def test_receipt_has_a_line_even_if_the_remark_never_came(make):
-    """한마디를 기다리다 먼저 나가면 화면은 정해 둔 말을 보여 준다. 영수증에도 그 말이 남는다."""
+    """한마디를 기다리다 먼저 나가면 화면에 정해 둔 말 표시, 영수증에도 같은 말 저장."""
     def remark(user):
         assert visit.line == "…천천히 드세요."
         return {"drafts": [{"line": "…비를 맞으셨군요.", "memory": ""}], "best": 1, "why": "", "mood": "지친 날"}
@@ -1192,7 +1192,7 @@ def test_receipt_has_a_line_even_if_the_remark_never_came(make):
 
 
 def test_day_is_kept_once(make):
-    """적다가 넘어져 다시 눌러도, 두 번 눌려 한꺼번에 와도 하루는 한 번만 남고 빠지는 것이 없다. 그사이 한 줄을 고쳤으면 고친 말이 남는다. 요리를 고르지 않은 자리는 간직하지 못한다."""
+    """저장 중 오류로 다시 눌러도, 여러 번 눌려 동시에 와도 하루는 한 번만 누락 없이 저장. 그사이 한 줄을 고쳤으면 고친 말 저장. 요리를 고르지 않은 자리는 간직 불가."""
     place = make(listen=[thought(plan_what="면접", plan_date="2026-12-24")])
     visit, add_note, add_visit = place.seat("a"), place.memory.add_note, place.memory.add_visit
     with pytest.raises(LookupError):
@@ -1212,7 +1212,7 @@ def test_day_is_kept_once(make):
     place.memory.add_note = add_note
     place.keeper.keep(visit, "고친 말", NOW)
     assert [v["diary"] for v in place.memory.visits("a")] == ["고친 말"] and len(place.memory.notes("a", "plan")) == 1
-    for name, good in (("add_visit", slow), ("add_note", add_note)):          # 고친 말을 적다가 또 넘어져도 먼저 간직한 하루와 약속은 남는다
+    for name, good in (("add_visit", slow), ("add_note", add_note)):          # 고친 말 저장 중 다시 오류가 나도 먼저 간직한 하루와 약속은 유지
         setattr(place.memory, name, broken)
         with pytest.raises(RuntimeError):
             place.keeper.keep(visit, "또 고친 말", NOW)
@@ -1251,26 +1251,26 @@ def test_asks_only_once(make):
     place = make()
     visit = Visit("a")
     assert place.keeper.order(visit, "그냥 그래", NOW) ["line"] == ASK_LINE
-    for _ in range(2):                                              # 답이 끊겨 다시 눌러도 말이 두 번 붙지 않는다
+    for _ in range(2):                                              # 답이 끊겨 다시 눌러도 말이 두 번 붙지 않음
         assert place.keeper.order(visit, "몰라", NOW)["kind"] == "menu"
         assert visit.said == "그냥 그래 몰라"
     visit = Visit("a")
-    assert [place.keeper.order(visit, "그냥 그래", NOW)["kind"] for _ in range(2)] == ["ask", "menu"] and visit.said == "그냥 그래"          # 되묻는 말을 못 보고 같은 말을 다시 눌렀다
+    assert [place.keeper.order(visit, "그냥 그래", NOW)["kind"] for _ in range(2)] == ["ask", "menu"] and visit.said == "그냥 그래"          # 되묻는 말을 못 보고 같은 말을 다시 누른 경우
 
 
 def test_day_without_a_name_is_shown_in_the_guests_words(make):
-    """AI가 오늘 이름을 짓지 못한 날도 떠오른 영수증이 빈칸으로 나오지 않는다."""
+    """AI가 오늘 이름을 짓지 못한 날도 떠오른 영수증에 빈칸 없음."""
     place, said = make(), "비를 맞고 신발이 다 젖었다"
     eat(place, "a", said)
     visit, tomorrow = Visit("a"), NOW + timedelta(days=1)
     menu = place.keeper.order(visit, said, tomorrow)
     shown = [place.keeper.greet(Visit("a"), tomorrow), menu, place.keeper.remark(visit, menu["pick"], tomorrow)]
-    assert [each["memory"]["event"] for each in shown] == [shown[0]["memory"]["dish"]["name"], said, said]          # 인사에서는 기분을 모르는 날이라 먹은 요리만 보인다
+    assert [each["memory"]["event"] for each in shown] == [shown[0]["memory"]["dish"]["name"], said, said]          # 인사에서는 기분을 모르는 날이라 먹은 요리만 표시
 
 
 @pytest.mark.parametrize("mood", ["슬픈 날", "지친 날"])
 def test_hard_day_is_met_with_food_only(make, mood):
-    """힘든 날에는 그 일을 되풀이하지 않는다. 한마디, 요리 이름, 다음 날 인사와 떠오른 영수증 어디에도 나오지 않고, 손님이 한 말은 영수증에만 남는다."""
+    """힘든 날의 일은 반복 금지. 한마디, 요리 이름, 다음 날 인사와 떠오른 영수증 모두에서 제외, 손님이 한 말은 영수증에만 저장."""
     said = "최종면접에서 떨어졌다"
     place = make(listen=[thought(said=said, event="최종면접에서 떨어진 날", mood=mood)])
     seat = place.enter("a", {})
@@ -1278,7 +1278,7 @@ def test_hard_day_is_met_with_food_only(make, mood):
     told = place.remark("a", {"visit": seat["visit"], "dish": menu["pick"]})
     dish = place.menu[menu["pick"]]
     assert menu["event"] == "" and told["title"] == dish.name and told["line"].lstrip("…") in SERVES[mood] + [dish.line]
-    assert not any(schema == "remark" for schema, *_ in place.keeper.llm.calls)          # 버릴 말을 AI에 묻지 않는다
+    assert not any(schema == "remark" for schema, *_ in place.keeper.llm.calls)          # 버릴 말은 AI에 요청하지 않음
     place.keep("a", {"visit": seat["visit"], "diary": ""})
     again = place.enter("a", {"later": 1})
     assert again["line"] == f"…어제는 {josa(dish.name, '을/를')} 드셨지요." and again["memory"]["event"] == dish.name
@@ -1302,10 +1302,10 @@ def eve_of(place, said="내일 면접이라 떨린다", what="면접"):
     ("면접 보고 왔는데 말문이 막혔다", "지친 날", True), ("면접 붙었다", "기쁜 날", True), ("면접 보고 왔다", "", True),
     ("면접에서 떨어졌다", "슬픈 날", False), ("면접에서 떨어졌다", "", False), ("비 맞았다", "보통 날", False), ("내일 면접이 또 있다", "떨리는 날", False)])
 def test_promise_is_remembered_without_ai(make, said, mood, told):
-    """앞둔 일을 말했던 손님이 그 일을 겪고 오면 AI가 끊겨도 잇는다. 떨어졌다는 말에는 꺼내지 않는다."""
+    """앞둔 일을 말했던 손님이 그 일을 겪고 오면 AI가 끊겨도 이어서 언급. 떨어졌다는 말에는 언급 없음."""
     place = make()
     eve_of(place)
-    place.keeper.greet(Visit("a"), NOW)          # 면접 이야기는 앞서 인사에서 한 번 꺼냈다
+    place.keeper.greet(Visit("a"), NOW)          # 면접 이야기는 앞서 인사에서 한 번 언급
     visit = Visit("a")
     place.keeper.greet(visit, NOW)
     visit.said, visit.thought, visit.related = said, thought(mood=mood, event=""), []
@@ -1315,7 +1315,7 @@ def test_promise_is_remembered_without_ai(make, said, mood, told):
         assert problem(answer["line"].split(". ")[0] + ".", {**answer["memory"], "said": "내일 면접이라 떨린다"}) == ""
         place.keeper.keep(visit, "", NOW)
         later = Visit("a", said=said, thought=thought(mood=mood, event=""), related=[])
-        assert "앞두고" not in place.keeper.remark(later, 2991, NOW + timedelta(days=1))["line"]          # 한 번만 말한다
+        assert "앞두고" not in place.keeper.remark(later, 2991, NOW + timedelta(days=1))["line"]          # 한 번만 언급
 
 
 @pytest.mark.parametrize("event, said, name", [
@@ -1339,7 +1339,7 @@ def test_crisis_never_reaches_ai_or_memory(make):
 
 
 def test_crisis_said_in_two_parts_is_caught(make):
-    """되물은 뒤에 이어 적은 말은 앞의 말과 붙여서도 살핀다."""
+    """되물은 뒤에 이어 적은 말은 앞의 말과 붙여서도 검사."""
     place = make(listen=[thought(kind="unclear")])
     visit = Visit("a")
     assert place.keeper.order(visit, "그냥 죽고", NOW)["kind"] == "ask"
@@ -1362,7 +1362,7 @@ def test_crisis_words_are_caught(text):
     "반지하에서 더는 살기 싫어", "약 다 먹었는데 기침이 안 떨어져", "고기 구우려고 번개탄 샀다",
 ])
 def test_everyday_words_are_not_crisis(text):
-    """빈칸을 지우면 '혼자 해서'에도 '자해'가 생긴다. 흔한 말에 109 안내가 뜨면 안 된다."""
+    """빈칸을 지우면 '혼자 해서'에도 '자해'가 생김. 흔한 말에 109 안내 표시 금지."""
     assert not safety.is_crisis(text)
 
 
@@ -1372,7 +1372,7 @@ def test_everyday_words_are_not_crisis(text):
     (never_eats, "비건 " * 60), (never_eats, "친구가 " * 60 + "비건이에요"), (never_eats, "오이랑 " * 50), (safety.is_hurt, "친구가 자꾸 " * 40), (safety.is_hurt, "아빠한테 또 " * 40),
 ])
 def test_long_runs_do_not_freeze_the_shop(read, text):
-    """같은 글자를 길게 누른 말에도 바로 답한다. 규칙에 되풀이가 겹쳐 있으면 한 글자 늘 때마다 두 배로 느려지고, 그동안 서버가 다른 손님에게도 답하지 못한다."""
+    """같은 글자를 길게 누른 말에도 바로 응답. 규칙에 반복이 중첩되면 한 글자 늘 때마다 두 배로 느려지고, 그동안 다른 손님에게도 응답 불가."""
     began = time.perf_counter()
     read(text)
     assert time.perf_counter() - began < 1
@@ -1391,17 +1391,17 @@ def test_allergy_is_remembered(make):
 
 
 @pytest.mark.parametrize("note, said, foods", [
-    ("우유", "우유 먹으면 배 아파서 못 먹어", {"우유"}),                 # AI가 재료 이름만 적었다
+    ("우유", "우유 먹으면 배 아파서 못 먹어", {"우유"}),                 # AI가 재료 이름만 적은 경우
     ("우유를 먹지 못한다", "유제품만 먹으면 배탈 난다", {"우유"}),
     ("매운 것을 좋아한다", "점심도 못 먹고 우유만 마셨다. 매운 게 좋다", set()),
     ("우유를 좋아한다", "점심을 못 먹었다. 우유가 제일 좋다", set()),
     ("새우 알레르기가 있다", "새우만 보면 온몸이 난리예요", {"새우"}),
-    ("우유를 못 마신다", "장염이라 우유는 못 마셔요", set()),             # 한때 못 먹는 것을 AI가 줄여 적었다
+    ("우유를 못 마신다", "장염이라 우유는 못 마셔요", set()),             # 한때 못 먹는 것을 AI가 줄여 적은 경우
     ("새우를 빼 달라고 했다", "오늘은 새우 빼 주세요", set()),
     ("고기를 못 먹는다", "고기는 못 먹겠어요", set()),
     ("새우를 못 먹는다", "새우는 못 먹겠어요. 알레르기가 있거든요", {"새우"}),
     ("고기를 못 먹는다", "시험 기간이라 고기를 못 먹어요", set()),
-    ("새우 알레르기", "지금 새우 못 먹어요", {"새우"}),                      # AI가 알레르기라고 적었으면 그날만으로 바꾸지 않는다
+    ("새우 알레르기", "지금 새우 못 먹어요", {"새우"}),                      # AI가 알레르기라고 적었으면 그날만으로 변경 금지
     ("새우를 못 먹는다(알레르기)", "지금 새우 못 먹어요", {"새우"}),
     ("알레르기 비염, 우유를 못 마신다", "장염이라 우유를 못 마셔요. 알레르기 비염도 있어요", set()),
     ("새우 알레르기, 우유를 못 마신다", "새우 알레르기 있어요. 장염이라 우유도 못 마셔요", {"새우"}),
@@ -1413,8 +1413,8 @@ def test_ai_note_is_read_with_what_the_guest_said(make, note, said, foods):
 
 
 @pytest.mark.parametrize("said, diary, foods", [
-    ("우유를 못 마셔요", "감기 걸렸어요", {"우유"}),                              # 식후 한 줄은 못 먹는 까닭이 아니다
-    ("사랑니를 뽑았다", "고기를 못 먹어요", set()),                              # 앞말은 까닭이 된다
+    ("우유를 못 마셔요", "감기 걸렸어요", {"우유"}),                              # 식후 한 줄은 못 먹는 이유 아님
+    ("사랑니를 뽑았다", "고기를 못 먹어요", set()),                              # 앞말은 이유로 인정
     ("비 맞았어", "시험 기간이라 우유를 못 마셨다", set()),
     ("비 맞았어", "나는 새우를 못 먹는다", {"새우"}),
 ])
@@ -1433,15 +1433,15 @@ def test_after_meal_line_is_read_with_what_was_said(make, said, diary, foods):
     ("우유 알레르기", "지금 우유 못 마셔요", "우유 알레르기"),
 ])
 def test_ai_note_tells_what_was_only_for_that_day(make, note, said, kept):
-    """AI가 적어 둔 입맛은 다음에 올 때마다 AI에게 건네진다. 그날만 못 먹었다고 같이 적지 않으면 그 재료를 계속 피한다."""
+    """AI가 적어 둔 입맛은 방문 때마다 AI에게 전달. 그날만 못 먹었다는 표시가 없으면 그 재료를 계속 제외하므로 함께 기록 필요."""
     place = make(listen=[thought(taste_note=note)], choose=[])
     eat(place, "a", said)
     assert [note["text"] for note in place.memory.notes("a", "taste")] == [kept]
 
 
 @pytest.mark.parametrize("first, answer, foods", [
-    ("우유 못 마셔요", "속이 안 좋아서요", set()),                              # 이어서 읽으면 그날 일이다
-    ("새우 알레르기", "안 좋은 일이 있었어요", {"새우"}),                       # 이어서 읽으면 "알레르기 안 좋은"이 되어도 잊지 않는다
+    ("우유 못 마셔요", "속이 안 좋아서요", set()),                              # 이어서 읽으면 그날 일
+    ("새우 알레르기", "안 좋은 일이 있었어요", {"새우"}),                       # 이어서 읽으면 "알레르기 안 좋은"이 되어도 계속 기억
 ])
 def test_answer_to_what_was_asked_back_explains_what_was_said_first(make, first, answer, foods):
     place, visit = make(listen=[thought(kind="unclear"), thought()], choose=[]), Visit("a")
@@ -1459,7 +1459,7 @@ def eat(place, guest, text, now=NOW):
 
 
 def test_allergy_is_remembered_even_if_ai_misses_it(make):
-    place = make(listen=[thought(), thought(), thought()], choose=[])          # AI가 taste_note를 비워 뒀다
+    place = make(listen=[thought(), thought(), thought()], choose=[])          # AI가 taste_note를 비워 둔 경우
     eat(place, "a", "나 우유 알레르기 있어. 비 맞았어")
     assert place.memory.cannot_eat("a") == {"우유"}
     eat(place, "b", "점심도 못 먹고 우유만 마셨다")
@@ -1471,7 +1471,7 @@ def test_allergy_said_with_a_request_is_not_lost(make):
     assert place.keeper.order(visit, "우유 알레르기 있는데 메뉴 추천해 주세요", NOW)["kind"] == "decline"
     menu = place.keeper.order(visit, "비 맞고 왔어요. 크림 들어간 따뜻한 게 생각나요", NOW)
     assert menu["kind"] == "menu" and all("우유" not in place.menu[d["id"]].allergens for d in menu["dishes"])
-    assert place.memory.cannot_eat("a") == set()                                    # 간직하기 전에는 아무것도 적지 않는다
+    assert place.memory.cannot_eat("a") == set()                                    # 간직하기 전에는 기록 없음
     place.keeper.remark(visit, menu["pick"], NOW)
     place.keeper.keep(visit, "", NOW)
     assert place.memory.cannot_eat("a") == {"우유"}
@@ -1489,7 +1489,7 @@ def test_forgetting_a_day_also_forgets_what_was_noted_that_day(make):
 
 
 def test_what_was_said_on_two_days_outlives_one_of_them(make):
-    """이틀 다 말한 약속과 못 먹는 재료는 하루를 지워도 남는다. 두 번 적혀 있어도 인사에서는 한 번만 꺼낸다."""
+    """이틀 다 말한 약속과 못 먹는 재료는 하루를 지워도 유지. 두 번 적혀 있어도 인사에서는 한 번만 언급."""
     place, day = make(), NOW + timedelta(days=2)
     for guest in ("a", "b"):
         for days in (0, 1):
@@ -1501,18 +1501,18 @@ def test_what_was_said_on_two_days_outlives_one_of_them(make):
     for guest in ("a", "b"):
         assert ["면접" in place.keeper.greet(Visit(guest), day)["line"] for _ in range(2)] == [True, False]
         assert place.memory.cannot_eat(guest) == {"우유"}
-    place.memory.forget("b", place.memory.visits("b")[0]["id"])          # 꺼낸 다음 나중 날을 지워도 같은 일을 또 꺼내지 않는다
+    place.memory.forget("b", place.memory.visits("b")[0]["id"])          # 꺼낸 다음 나중 날을 지워도 같은 일을 다시 꺼내지 않음
     assert "면접" not in place.keeper.greet(Visit("b"), day)["line"]
 
 
 # ---------- 서버 ----------
 def test_outside_ai_is_not_waited_for_long(tmp_path):
     waits = [config.Settings(url, "x", "", "", tmp_path).timeout for url in (config.GEMINI_URL, f"{config.LM_STUDIO}/v1")]
-    assert waits[0] * 2 <= 30 and waits[1] >= 60          # 메뉴까지 AI를 두 번 부른다
+    assert waits[0] * 2 <= 30 and waits[1] >= 60          # 메뉴까지 AI 호출 2회
 
 
 def test_model_is_loaded_before_the_vector_db(tmp_path, monkeypatch):
-    """맥에서는 벡터DB를 모델보다 먼저 열면 서버가 죽는다. 다른 컴퓨터에서는 죽지 않아 모르고 지나가므로 순서를 지켜본다."""
+    """macOS: 벡터DB를 모델보다 먼저 열면 서버 crash. 다른 컴퓨터에서는 재현되지 않아 놓치기 쉬우므로 순서 확인."""
     order, opened = [], store_module.Store.__init__
     monkeypatch.setattr(Embedder, "_load", lambda self: order.append("모델"))
     monkeypatch.setattr(Embedder, "many", lambda self, texts, keep=False: FakeEmbedder().many(texts))
@@ -1556,7 +1556,7 @@ def test_crisis_words_found_later(text, crisis):
 
 @pytest.mark.parametrize("held", ["ㅠ", "ㅜ", "아", "하", "휴", "너무", "힘들어"])
 def test_crisis_check_does_not_hang_on_held_keys(held):
-    """겹친 되풀이가 들면 스물네 글자에 2초가 걸리고, 더 길면 가게가 멈춘다."""
+    """반복이 중첩되면 24글자에 2초, 더 길면 서버 멈춤."""
     start = time.monotonic()
     safety.is_crisis(held * 200 + "가")
     assert time.monotonic() - start < 0.5
@@ -1580,15 +1580,15 @@ def test_note_is_shown_only_after_someone_read_it(make):
     assert [n["text"] for n in waiting] == ["오늘은 일찍 자요"] and place.notes.all("up") == []
     assert place.keeper.wall(sit(place, "b", "조별 과제를 혼자 다 했다"))["note"] is None
     place.notes_desk("desk", {"up": waiting[0]["id"]})
-    reader = sit(place, "c", "조별 과제를 혼자 다 했다")                                      # 쪽지 글이 아니라 남긴 날이 비슷해서 찾는다
+    reader = sit(place, "c", "조별 과제를 혼자 다 했다")                                      # 쪽지 글이 아니라 남긴 날의 유사도로 검색
     shown = place.keeper.wall(reader)
     assert shown["note"] == {"text": "오늘은 일찍 자요", "dish": place.menu[writer.dish].name}
     assert place.keeper.wall(reader) == shown
     again = sit(place, "c", "조별 과제를 혼자 다 했다")
-    assert place.keeper.wall(again)["note"] == shown["note"]                                # 게시판을 열지 않고 갔으면 아직 보지 않은 쪽지다
+    assert place.keeper.wall(again)["note"] == shown["note"]                                # 게시판을 열지 않고 갔으면 아직 보지 않은 쪽지
     place.keeper.seen(again)
-    assert place.keeper.wall(sit(place, "c", "조별 과제를 혼자 다 했다"))["note"] is None         # 한 번 보면 다시 골라 주지 않는다
-    assert place.keeper.wall(sit(place, "a", "조별 과제를 혼자 다 했다"))["note"] is None         # 본인 쪽지는 보이지 않는다
+    assert place.keeper.wall(sit(place, "c", "조별 과제를 혼자 다 했다"))["note"] is None         # 한 번 본 쪽지는 다시 고르지 않음
+    assert place.keeper.wall(sit(place, "a", "조별 과제를 혼자 다 했다"))["note"] is None         # 본인 쪽지는 표시 제외
 
 
 def test_what_the_writer_said_is_not_stored_with_the_note(make):
@@ -1651,12 +1651,12 @@ def test_board_shows_only_the_notes_put_up(make):
     assert place.board("b", {})["notes"] == []
     place.notes_desk("desk", {"lines": "먼저 붙인 쪽지\n나중에 붙인 쪽지 | 닭곰탕"})
     both = [{"text": "나중에 붙인 쪽지", "dish": "닭곰탕"}, {"text": "먼저 붙인 쪽지", "dish": ""}]
-    assert place.board("b", {}) == {"notes": both, "left": False}                          # 누가 언제 남겼는지는 보내지 않는다
+    assert place.board("b", {}) == {"notes": both, "left": False}                          # 누가 언제 남겼는지는 전송 제외
     waiting = place.notes.all("wait")[0]["id"]
-    for _ in range(2):                                                                     # 두 번 눌러도 한 번 붙는다
+    for _ in range(2):                                                                     # 두 번 눌러도 한 번만 게시
         place.notes_desk("desk", {"up": waiting})
-    assert [n["text"] for n in place.board("b", {})["notes"]] == ["아직 읽지 않은 쪽지", "나중에 붙인 쪽지", "먼저 붙인 쪽지"]      # 먼저 적었어도 방금 붙였으니 맨 앞이다
-    assert place.board("a", {})["notes"] == both                                           # 다른 손님의 쪽지를 보는 곳이다
+    assert [n["text"] for n in place.board("b", {})["notes"]] == ["아직 읽지 않은 쪽지", "나중에 붙인 쪽지", "먼저 붙인 쪽지"]      # 먼저 적었어도 방금 붙였으므로 맨 앞
+    assert place.board("a", {})["notes"] == both                                           # 다른 손님의 쪽지를 보는 곳
 
 
 def test_one_note_a_day(make):
@@ -1665,7 +1665,7 @@ def test_one_note_a_day(make):
     assert place.board("a", {})["left"] is False
     assert place.keeper.leave_note(first, "우산 챙기세요", real)["kind"] == "left" and place.board("a", {})["left"] is True
     assert place.keeper.leave_note(second, "양말도 챙기세요", real)["kind"] == "refuse"
-    assert place.keeper.leave_note(first, "우산 챙기세요", real)["kind"] == "left"              # 답이 끊겨 다시 누른 것은 이미 받았다
+    assert place.keeper.leave_note(first, "우산 챙기세요", real)["kind"] == "left"              # 답이 끊겨 다시 누른 것은 이미 받은 쪽지
     assert len(place.notes.all("wait")) == 1 and place.board("b", {})["left"] is False
     tomorrow = real + timedelta(days=1)
     assert place.board("a", {"later": 1})["left"] is False
@@ -1673,14 +1673,14 @@ def test_one_note_a_day(make):
 
 
 def test_no_note_is_taken_for_a_forgotten_day(make):
-    """모아 둔 영수증에서 오늘을 지운 뒤 게시판으로 가면, 지울 수 없는 쪽지가 남을 뻔했다."""
+    """모아 둔 영수증에서 오늘을 지운 뒤 게시판으로 갔을 때 지울 수 없는 쪽지가 남는 문제 방지."""
     place = make()
     for forget in ({"all": True}, {}):
         visit = place.seat("a")
         place.keeper.remark(visit, place.keeper.order(visit, "비를 맞았다", NOW)["pick"], NOW)
         number = place.keeper.keep(visit, "", NOW)["id"]
         place.forget("b", {"all": True})
-        assert visit.kept == [number]                                                # 남이 지운 것은 상관없다
+        assert visit.kept == [number]                                                # 다른 손님의 삭제는 영향 없음
         place.forget("a", forget or {"id": number})
         with pytest.raises(ValueError):
             place.keeper.leave_note(visit, "우산 챙기세요", NOW)
@@ -1710,14 +1710,14 @@ def test_server_speaks_json(make):
 
     assert len(json.loads(urllib.request.urlopen(root + "/api/meta").read())["dishes"]) == len(place.menu)
     page = urllib.request.urlopen(root + "/").read().decode()
-    assert "https://cdn" not in page                                                # 인터넷이 없어도 화면이 뜬다
+    assert "https://cdn" not in page                                                # 인터넷이 없어도 화면 표시
     for name in ("three.module.min.js", "Galmuri11.woff2"):
         assert name in page and len(urllib.request.urlopen(root + "/vendor/" + name).read()) > 100_000
     for name in ("vendor/GLTFLoader.js", "vendor/BufferGeometryUtils.js", "cooking.js"):   # 블렌더 모델을 읽는 것, 조리 동작
         assert urllib.request.urlopen(root + "/" + name).headers["Content-Type"].startswith("text/javascript")
     models = re.findall(r"await (?:glb\(|loose\(\w+,)'(\w+)'", page) + re.findall(r"models/(\w+)\.glb", page)
     assert "food" in models and "glb(LOOK," in page
-    for name in models + [f"guest_{n}" for n in range(1, 9)]:                 # 화면이 부르는 모델은 모두 있어야 한다
+    for name in models + [f"guest_{n}" for n in range(1, 9)]:                 # 화면이 부르는 모델은 모두 존재해야 함
         with urllib.request.urlopen(f"{root}/models/{name}.glb") as answer:
             assert answer.headers["Content-Type"] == "model/gltf-binary" and answer.read(4) == b"glTF"
     for bad in ("/vendor/../server.py", "/vendor/three-LICENSE.txt", "/vendor/%2e%2e/index.html", "/models/../server.py", "/models/none.glb"):
@@ -1731,7 +1731,7 @@ def test_server_speaks_json(make):
     menu = post("/api/order", visit=seat, text="비를 맞았다")[1]
     assert post("/api/remark", visit=seat, dish=1)[0] == 400                       # 내놓지 않은 요리
     assert post("/api/remark", visit=seat, dish=menu["pick"])[0] == 200
-    assert post("/api/leave", visit=seat, text="먼저 온 쪽지")[0] == 400                # 간직하기 전에는 받지 않는다
+    assert post("/api/leave", visit=seat, text="먼저 온 쪽지")[0] == 400                # 간직하기 전에는 접수 거부
     assert post("/api/keep", visit=seat, diary="끝")[1]["id"]
     assert post("/api/wall", visit=seat)[1]["note"] is None
     assert post("/api/leave", visit=seat, text="우산 챙기세요")[1] == {"kind": "left"}
@@ -1753,7 +1753,7 @@ def test_server_speaks_json(make):
 # ---------- 영수증 뒷면의 레시피 ----------
 def test_recipe_says_what_the_ministry_wrote():
     raw = {doc["rcp_seq"]: doc for doc in json.loads((dishes.DATA / "recipes.json").read_text(encoding="utf-8"))}
-    letters = lambda text: re.sub(r"소스소개|재료|[^가-힣0-9]", "", text)          # 구역 이름과 기호만 빼고 견준다
+    letters = lambda text: re.sub(r"소스소개|재료|[^가-힣0-9]", "", text)          # 구역 이름과 기호만 빼고 비교
     for dish in load_menu().values():
         said = "".join(group["head"] + "".join(map("".join, group["items"])) for group in dish.recipe["goods"])
         assert sorted(letters(said)) == sorted(letters(raw[dish.id]["ingredients"])), dish.name
@@ -1767,7 +1767,7 @@ def test_goods_are_cut_into_names_and_amounts():
 
 def test_stills_point_at_scenes_that_exist():
     menu, shots = {dish.name: dish for dish in load_menu().values()}, load_shots()
-    assert shots and set(shots) <= set(menu)                             # 적지 않은 요리는 글만 나온다
+    assert shots and set(shots) <= set(menu)                             # 적지 않은 요리는 글만 표시
     for name, lines in shots.items():
         acts = menu[name].look["acts"]
         for line, picks in lines.items():
@@ -1785,13 +1785,13 @@ def test_words_are_bent_the_right_way():
     pairs = {"떨어졌": ("떨어진", "떨어지셨"), "받았": ("받은", "받으셨"), "했": ("한", "하셨"), "만들었": ("만든", "만드셨"), "싸웠": ("싸운", "싸우셨"), "썼": ("쓴", "쓰셨"), "만났": ("만난", "만나셨"),
              "보냈": ("보낸", "보내셨"), "건넜": ("건넌", "건너셨"), "차였": ("차인", "차이셨"), "봤": ("본", "보셨"), "아팠": ("아픈", "아프셨"), "몰랐": ("모른", "모르셨"), "없었": ("없던", "없으셨"), "망쳤": ("망친", "망치셨")}
     assert {word: (day_of(past_stem(word)), honored(past_stem(word))) for word in pairs} == pairs
-    assert past_stem("들었") == ""                                    # 듣다와 들다를 가릴 수 없으면 손대지 않는다
+    assert past_stem("들었") == ""                                    # 듣다와 들다를 구분할 수 없으면 변환 제외
 
 
 @pytest.mark.parametrize("said, event, name", [
-    ("시험을 망친 것 같아서 하루 종일 기운이 없었다", "시험 놓친 날", "하루 종일 기운이 없던 날"),      # 비슷한 다른 말로 바꾸면 쓰지 않는다
+    ("시험을 망친 것 같아서 하루 종일 기운이 없었다", "시험 놓친 날", "하루 종일 기운이 없던 날"),      # 비슷한 다른 말로 바꾼 이름은 사용 금지
     ("시험을 망쳤다", "시험 놓친 날", "시험을 망친 날"),
-    ("교수님한테 혼났다", "교수님 혼난 날", "교수님한테 혼난 날"),                                 # 조사가 빠지면 혼난 사람이 바뀐다
+    ("교수님한테 혼났다", "교수님 혼난 날", "교수님한테 혼난 날"),                                 # 조사가 빠지면 혼난 사람이 바뀜
     ("강아지가 무지개다리를 건넜다", "애완동물 잃음 날", "강아지가 무지개다리를 건넌 날"),
     ("강아지가 무지개다리를 건넜다", "무지개다리를 건넌 날", "강아지가 무지개다리를 건넌 날"),
     ("할머니가 입원하셨다", "할머니 입원을 앞둔 날", "할머니가 입원하신 날"),
@@ -1806,7 +1806,7 @@ def test_day_is_named_in_the_guests_own_words(said, event, name):
 def test_name_is_asked_again_only_when_it_cannot_be_made():
     llm = FakeLLM(name=[{"event": "비를 맞은 날"}])
     assert name_day(llm, "우산 없는 날", "비 맞음") == "비를 맞은 날" and "우산" in llm.calls[0][1]
-    assert name_day(FakeLLM(), "호칭을 들은 날", "딸이 처음으로 엄마라고 불렀다") == ""             # "부른 날"로 토막 내지 않는다
+    assert name_day(FakeLLM(), "호칭을 들은 날", "딸이 처음으로 엄마라고 불렀다") == ""             # "부른 날"로 잘라 쓰지 않음
     assert name_day(FakeLLM(name=[{"event": "울적한 날"}]), "우산 없는 날", "비 맞음") == ""
 
 
@@ -1820,7 +1820,7 @@ def test_name_is_asked_again_only_when_it_cannot_be_made():
     ("…아무것도 안 하셨군요.", "아무것도 안 하고 누워만 있었다", False),                          # 나무라는 말
     ("…보일러가 고장 났군요.", "자취방 보일러가 고장 났다", True),
     ("…호박죽은 따뜻합니다.", "시험을 망쳤다", False),
-    ("…무지개다리를 건너셨군요.", "강아지가 무지개다리를 건넜다", False),                        # 누구의 일인지 빠지면 뜻이 뒤집힌다
+    ("…무지개다리를 건너셨군요.", "강아지가 무지개다리를 건넜다", False),                        # 누구의 일인지 빠지면 뜻이 뒤집힘
     ("…강아지가 무지개다리를 건넜군요.", "강아지가 무지개다리를 건넜다", True),
     ("…입원하셨군요.", "할머니가 입원하셨다", False),
     ("…선물을 받으셨군요.", "친구가 생일 선물을 줬다", True),
@@ -1857,9 +1857,9 @@ def test_what_the_bear_serves_fits_the_day(make):
     ("금요일에 면접이다", "", "면접", "…그저께 면접을 보셨지요.", True), ("어제 토익 봤다", "토익을 본 날", "", "…그저께도 토익을 보셨지요.", False),
     ("시험 망쳤다. 내일 또 출근", "시험 망친 날", "", "…그저께도 시험을 망치셨지요.", False)])
 def test_a_thing_still_ahead_is_not_told_as_done(told, event, plan, line, wrong):
-    """그저께 "모레 토익 본다"고 한 손님에게 "그저께도 토익을 보셨지요"라고 했다."""
+    """그저께 "모레 토익 본다"고 한 손님에게 "그저께도 토익을 보셨지요"라고 하던 문제 방지."""
     memory = {"ago": "그저께", "said": told, "event": event, "plan": plan, "feeling": ""}
-    assert all(mixed(line, memory, said) is wrong for said in ("토익 망했다", ""))          # 인사할 때는 오늘 말이 아직 없다
+    assert all(mixed(line, memory, said) is wrong for said in ("토익 망했다", ""))          # 인사할 때는 오늘 말이 아직 없음
 
 
 @pytest.mark.parametrize("event, what, said, name", [
@@ -1883,7 +1883,7 @@ def regular(place, *days):
 
 
 def test_the_same_dish_comes_again(make):
-    """AI가 끊겨도, 다른 요리를 골라도, 하루 이야기가 아니라고 해도 손님이 또 달라고 한 요리가 나온다."""
+    """AI가 끊겨도, 다른 요리를 골라도, 하루 이야기가 아니라고 해도 손님이 또 달라고 한 요리 제공."""
     request = thought(said="저번 요리를 또 달라", event="저번에 먹은 거 또 준 날", kind="request")
     other = [
         {"reason": "기억 찾기", "tool": "recall", "query": "저번에 먹은 요리"},
@@ -1893,7 +1893,7 @@ def test_the_same_dish_comes_again(make):
     for answers in ({}, {"listen": [{**request}]}, {"listen": [{**request}], "choose": other}):
         place = make(**answers)
         regular(place, (9, "비 맞았다", "비 맞은 날", 2991), (1, "내일 면접이라 떨린다", "면접을 앞둔 날", 1055))
-        for said, dish, line in (("저번에 먹은 거 또 줘", 1055, f"…어제 드신 {place.menu[1055].name}입니다."), ("지난주에 먹은 거 또 줘", 2991, f"…9일 전에 드신 {place.menu[2991].name}입니다.")):          # 손님은 아흐레 전도 지난주라고 부른다
+        for said, dish, line in (("저번에 먹은 거 또 줘", 1055, f"…어제 드신 {place.menu[1055].name}입니다."), ("지난주에 먹은 거 또 줘", 2991, f"…9일 전에 드신 {place.menu[2991].name}입니다.")):          # 손님은 9일 전도 지난주라고 표현
             visit = Visit("a")
             menu = place.keeper.order(visit, said, NOW)
             assert menu["kind"] == "menu" and menu["pick"] == dish and len({d["id"] for d in menu["dishes"]}) == 3 and menu["memory"]["dish"] == place.menu[dish].name
@@ -1902,7 +1902,7 @@ def test_the_same_dish_comes_again(make):
 
 
 def test_the_keeper_looks_further_back_for_the_dish(make):
-    """최근 세 번 안에 없는 날의 요리는 주인장이 기억을 더 찾아서 낸다."""
+    """최근 세 번 안에 없는 날의 요리는 주인장이 기억을 더 찾아서 제공."""
     def pick(user):
         dish = next(d for d in json.loads(user)["전에_먹은_요리"] if "우산" in d["그날"])
         return {"reason": "", "tool": "menu", "query": "", "taste": "", "dishes": [dish["번호"], 516, 708], "pick": dish["번호"], "related": []}
@@ -1921,7 +1921,7 @@ def test_the_keeper_looks_further_back_for_the_dish(make):
 
 
 def test_the_same_dish_is_not_made_up_or_harmful(make):
-    """적어 둔 것이 없으면 먹었다고 하지 않는다. 그사이 못 먹게 된 재료가 들었으면 내지 않는다."""
+    """기록이 없으면 먹었다는 말 금지. 그사이 못 먹게 된 재료가 든 요리는 제외."""
     place = make()
     first = Visit("a")
     menu = place.keeper.order(first, "저번에 먹은 거 또 줘", NOW)
@@ -1932,7 +1932,7 @@ def test_the_same_dish_is_not_made_up_or_harmful(make):
 
 
 def test_the_day_of_the_old_dish_is_not_today(make):
-    """"비 맞은 날 먹은 거 또 줘"는 오늘 비를 맞았다는 말이 아니다. 오늘 일을 따로 말했으면 그 일로 적는다."""
+    """"비 맞은 날 먹은 거 또 줘"는 오늘 비를 맞았다는 뜻이 아님. 오늘 일을 따로 말했으면 그 일로 기록."""
     for said, event, title, kept in (("비 맞은 날 먹은 거 또 줘", "비 맞은 날", None, "또 찾은 날"), ("시험 망쳤다. 비 맞은 날 먹은 거 또 줘", "시험 망친 날", "시험 망친 날의 ", "시험 망친 날")):
         place = make(listen=[thought(said=said, event=event)])
         regular(place, (9, "비 맞았다", "비 맞은 날", 2991), (1, "면접 봤다", "면접을 본 날", 1055))
@@ -1946,7 +1946,7 @@ def test_the_day_of_the_old_dish_is_not_today(make):
 
 
 def test_every_dish_says_what_kind_of_day_it_fits():
-    """뜻 줄은 요리마다 있어야 하고, 손님 말(when)과 섞이지 않게 따로 찾는다."""
+    """뜻 줄은 요리마다 필수, 손님 말(when)과 섞이지 않게 따로 검색."""
     menu = dishes.load_menu()
     for dish in menu.values():
         assert len(dish.means) >= 3 and len(set(dish.means)) == len(dish.means), dish.name
@@ -1957,7 +1957,7 @@ def test_every_dish_says_what_kind_of_day_it_fits():
 
 
 def test_broad_meaning_finds_a_day_the_words_miss(make):
-    """손님 말의 낱말이 요리표에 없어도, 넓게 풀어 쓴 뜻이 같으면 앞에 나온다."""
+    """손님 말의 낱말이 요리표에 없어도, 넓게 풀어 쓴 뜻이 같으면 앞 순위."""
     kitchen = make().kitchen
     words, mean = "랩미팅 날아감 만세", "뜻밖에 자유 시간이 생겨 신난 날"
     place = lambda found: [d["name"] for d in found].index("토마토떡볶이") if "토마토떡볶이" in [d["name"] for d in found] else 99
@@ -1967,7 +1967,7 @@ def test_broad_meaning_finds_a_day_the_words_miss(make):
 
 
 def test_without_ai_only_guest_words_are_compared(make):
-    """풀어 쓴 뜻이 없으면 뜻 줄은 점수에 끼지 않는다. 날것의 말을 뜻 줄과 견주면 추천이 나빠졌다."""
+    """풀어 쓴 뜻이 없으면 뜻 줄은 점수에서 제외 (원문을 뜻 줄과 비교하면 추천 품질 저하)."""
     kitchen = make().kitchen
     assert plain_words("랩미팅 날아감")["day_query"] == ""
     before = [(d["id"], d["score"]) for d in kitchen.find("비를 맞았다", day="")]
@@ -1978,7 +1978,7 @@ def test_without_ai_only_guest_words_are_compared(make):
 
 
 def test_grades_cover_the_menu():
-    """채점표의 요리 이름이 요리표와 맞아야 한다. 이름을 바꾸면 채점표도 고친다."""
+    """채점표와 요리표의 요리 이름 일치 확인. 이름 변경 시 채점표도 수정 필요."""
     names = {dish.name for dish in dishes.load_menu().values()}
     rows = json.loads((dishes.DATA / "graded.json").read_text(encoding="utf-8"))
     for row in rows:
@@ -1992,7 +1992,7 @@ def test_grades_cover_the_menu():
 
 
 def test_public_lines_say_where_they_came_from():
-    """공개 자료의 말은 나온 곳을 떼고 찾는 데 쓴다. 한 요리에 20문장을 넘기지 않고, 위기 말은 담지 않는다."""
+    """공개 자료의 말은 출처를 떼고 검색에 사용. 한 요리에 최대 20문장, 위기 말 제외."""
     path = dishes.DATA / "days_public.txt"
     text, menu = path.read_text(encoding="utf-8"), dishes.load_menu()
     lines = dishes.load_days({dish.name: dish.id for dish in menu.values()}, path)
@@ -2021,8 +2021,8 @@ def test_shared_door_opens_only_with_the_key(make):
         assert status == 403 and "링크로 들어와" in page, path
     assert ask("/", Cookie="door=wrong")[0] == ask("/", Cookie="door=")[0] == ask("/api/notes", **order)[0] == ask("/api/notes?key=team-key", **order)[0] == 403
     status, headers, _ = ask("/?guest=mina&key=team-key")
-    assert status == 302 and headers["Location"] == "/?guest=mina" and "HttpOnly" in headers["Set-Cookie"]          # 주소창에 열쇠가 남지 않는다
-    assert [ask(path + "?key=team-key")[1]["Location"] for path in ("//evil.example/", "/\\evil.example")] == ["/evil.example/", "/evil.example"]          # 바깥 주소로 보내지 않는다
+    assert status == 302 and headers["Location"] == "/?guest=mina" and "HttpOnly" in headers["Set-Cookie"]          # 주소창에 열쇠가 남지 않음
+    assert [ask(path + "?key=team-key")[1]["Location"] for path in ("//evil.example/", "/\\evil.example")] == ["/evil.example/", "/evil.example"]          # 외부 주소로 redirect 금지
     cookie = headers["Set-Cookie"].split(";")[0]
     assert ask("/", Cookie=cookie)[0] == ask("/api/meta", Cookie=cookie)[0] == ask("/api/notes", Cookie=cookie, **order)[0] == 200
     server.shutdown()
@@ -2035,7 +2035,7 @@ def test_open_diner_refuses_guests_from_the_outside_address(make):
         line = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=10)
         line.request("GET", path, headers=headers)
         assert line.getresponse().status == status
-    assert not share.locked(server.server_port)          # 잠기지 않은 식당에는 바깥 주소를 붙이지 않는다
+    assert not share.locked(server.server_port)          # 잠기지 않은 식당에는 외부 주소 연결 금지
     server.shutdown()
 
 
@@ -2060,7 +2060,7 @@ def test_watch_restarts_after_a_save_and_waits_after_a_crash(tmp_path):
         code.write_text(line.format(str(log), "crash") + "raise SystemExit(1)\n")
         until("crash")
         time.sleep(1.2)
-        assert log.read_text().split() == ["one", "crash"]          # 꺼진 채로 되풀이해서 켜지 않는다
+        assert log.read_text().split() == ["one", "crash"]          # 꺼진 상태에서 반복 재시작 없음
         code.write_text(line.format(str(log), "two") + stay)
 
     editor = threading.Thread(target=edits)
@@ -2169,13 +2169,13 @@ def test_past_day_without_ai_is_not_called_alike_when_it_is_not(make, then, even
 
 
 def test_guest_is_told_when_ai_did_not_answer(make):
-    """AI를 켜 두었는데 답이 없었을 때만 알린다. 처음부터 AI 없이 연 식당은 첫 화면에서 말한다."""
+    """AI를 켜 두었는데 답이 없었을 때만 알림. 처음부터 AI 없이 연 식당은 첫 화면에서 안내."""
     assert make().keeper.order(Visit("a"), "비 맞음", NOW)["cut"] is False
     assert make(listen=[thought()], choose=[]).keeper.order(Visit("a"), "비 맞음", NOW)["cut"] is True
 
 
 def test_spare_model_takes_over(monkeypatch):
-    """하루 한도를 다 쓴 모델은 쉬게 하고 다음 모델에게 맡긴다. 무료 한도는 모델마다 따로 센다."""
+    """하루 한도를 다 쓴 모델은 쉬게 하고 다음 모델 사용 (무료 한도는 모델마다 별도)."""
     from http.server import BaseHTTPRequestHandler
 
     seen, ways = [], {}
@@ -2202,24 +2202,24 @@ def test_spare_model_takes_over(monkeypatch):
     new = lambda **more: LLM(f"http://127.0.0.1:{server.server_port}", "앞", spare=("뒤", "끝"), **more)
     try:
         model, ways["앞"] = new(), 429
-        assert [ask(model), ask(model)] == ["…오셨어요."] * 2 and seen == ["앞", "뒤", "뒤"]          # 막힌 모델을 다시 두드리지 않는다
+        assert [ask(model), ask(model)] == ["…오셨어요."] * 2 and seen == ["앞", "뒤", "뒤"]          # 막힌 모델은 재호출 없음
         ways["뒤"] = 404
         assert ask(model) and seen[3:] == ["뒤", "끝"]
         ways["끝"], start = 429, time.monotonic()
         with pytest.raises(LLMError):
             ask(model)
-        assert time.monotonic() - start < 1                             # 하루 한도면 쉬었다 다시 부르지 않는다
+        assert time.monotonic() - start < 1                             # 하루 한도 초과면 대기 후 재시도 없음
         ways.clear()
-        assert ask(model) == "…오셨어요."                                # 모두 막혔던 뒤에도 풀리면 다시 답한다
+        assert ask(model) == "…오셨어요."                                # 모두 막힌 뒤에도 풀리면 다시 응답
         ways["앞"], seen[:] = 401, []
         with pytest.raises(LLMError):
             ask(new())
-        assert seen == ["앞"]                                           # 키가 틀렸으면 다른 모델도 소용없다
+        assert seen == ["앞"]                                           # 키가 틀렸으면 다른 모델도 호출 불필요
         ways["앞"], seen[:], start = "멈춤", [], time.monotonic()
         assert ask(new(timeout=1)) and seen == ["앞", "뒤"] and time.monotonic() - start < 1
         ways.update({"뒤": "멈춤", "끝": "멈춤"})
         model = new(timeout=0.6)
-        for longest in (0.9, 0.1):                                      # 모두 멎었으면 다음 부름은 기다리지 않는다
+        for longest in (0.9, 0.1):                                      # 모두 멈췄으면 다음 호출은 대기 없음
             start = time.monotonic()
             with pytest.raises(LLMError):
                 ask(model)
@@ -2281,7 +2281,7 @@ def test_without_ai_thanks_is_not_a_request(text, kind):
 
 
 def test_day_kept_ahead_of_time_is_not_brought_up_yet(make):
-    """[하루 뒤로]로 적어 둔 날은 그날이 올 때까지 꺼내지 않는다."""
+    """[하루 뒤로]로 적어 둔 날은 그날이 올 때까지 언급 없음."""
     place = make()
     eat(place, "a", "비 맞았다", NOW + timedelta(days=3))
     assert place.keeper.greet(Visit("a"), NOW)["visits"] == 0
@@ -2293,7 +2293,7 @@ def test_last_month_is_another_month():
 
 
 def test_meal_is_kept_even_if_the_remark_was_lost(make):
-    """한마디를 묻는 말이 오다가 끊겨도 영수증은 간직한다. 내놓지 않은 요리는 받지 않는다."""
+    """한마디 요청이 도중에 끊겨도 영수증 저장. 내놓지 않은 요리는 거부."""
     place = make()
     visit = place.enter("g", {})["visit"]
     pick = place.order("g", {"visit": visit, "text": "비 맞았다"})["pick"]
@@ -2311,7 +2311,7 @@ def test_remark_asked_twice_is_the_same(make):
     first = place.remark("g", {"visit": visit, "dish": menu["pick"]})
     assert place.remark("g", {"visit": visit, "dish": menu["pick"]}) == first
     place.order("g", {"visit": visit, "text": "시험 끝났다"})
-    assert place.find_seat("g", visit).told is None          # 다시 주문하면 앞의 말은 버린다
+    assert place.find_seat("g", visit).told is None          # 다시 주문하면 앞의 말 삭제
 
 
 def test_models_are_not_sent_again_when_unchanged(make):
@@ -2339,7 +2339,7 @@ def test_recipe_goods_are_names(make):
 
 
 def test_many_guests_may_come_at_once(make):
-    """문을 여는 사이에 쉰 곳에서 한꺼번에 와도 줄을 세운다."""
+    """서버 시작 전에 50곳에서 동시에 접속해도 대기열 처리."""
     server = Door(("127.0.0.1", 0), make_handler(make()))
     lines = [http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=10) for _ in range(50)]
     for line in lines:
@@ -2351,7 +2351,7 @@ def test_many_guests_may_come_at_once(make):
 
 # ---------- 진짜 에이전트 루프 · 숨은 버그 수정 · PR #18 보완 ----------
 def test_agent_must_search_before_menu_opens(make):
-    """첫 검색부터 주인장이 직접 도구를 부르며, 검색 전에는 스키마에 menu가 열리지 않는다."""
+    """첫 검색부터 주인장이 직접 도구 호출, 검색 전에는 스키마에 menu 없음."""
     # 1) 처음 온 손님: find_dish 전에는 menu 없음, find_dish 실행 시 손님 원문+검색어 함께 사용
     seen_tools, find_calls = [], []
     steps_new = [
@@ -2377,7 +2377,7 @@ def test_agent_must_search_before_menu_opens(make):
     assert "menu" not in seen_tools[0]
     assert find_calls == [(["오늘 비 맞아서 떨린다", "비에 젖어 추운 날"], ["몸이 젖어 추운 날", "비에 젖어 추운 날"], 16)]
 
-    # 2) 단골 손님: find_dish만으로는 menu가 열리지 않고 recall까지 최소 1회 실행해야 열린다
+    # 2) 단골 손님: find_dish만으로는 menu 사용 불가, recall까지 최소 1회 실행 필요
     seen_tools.clear()
     steps_regular = [
         {"reason": "먼저 요리를 찾는다", "tool": "find_dish", "query": "비를 맞은 날", "taste": "뜨거운 국물"},
@@ -2406,7 +2406,7 @@ def test_agent_must_search_before_menu_opens(make):
         ["menu"],
     ]
 
-    # 3) 스키마를 무시하고 검색 전에 menu를 반환해도 런타임 가드가 차단하고 코드 검색으로 폴백한다
+    # 3) 스키마를 무시하고 검색 전에 menu를 반환해도 런타임 가드가 차단하고 코드 검색으로 폴백
     place_guard = make(listen=[thought()], choose=[{"reason": "건너뛰기", "tool": "menu", "dishes": [2991, 516, 708], "pick": 2991, "related": []}])
     guarded = place_guard.keeper.order(Visit("fresh2"), "비 맞았어", NOW)
     assert guarded["kind"] == "menu" and len(guarded["dishes"]) == 3
@@ -2414,7 +2414,7 @@ def test_agent_must_search_before_menu_opens(make):
 
 
 def test_mid_loop_llm_error_falls_back_to_code_search(make):
-    """도구 루프 도중(후보가 비어 있을 때) LLM 오류가 나도 코드 검색과 _three() 폴백으로 영수증까지 도착한다."""
+    """도구 루프 도중(후보가 비어 있을 때) LLM 오류가 나도 코드 검색과 _three() 폴백으로 영수증까지 진행."""
     # 첫 검색 전에 바로 LLMError
     place1 = make(listen=[thought()], choose=[])
     visit1 = Visit("newbie")
@@ -2436,7 +2436,7 @@ def test_mid_loop_llm_error_falls_back_to_code_search(make):
 
 
 def test_encore_regular_mid_loop_llm_error_after_find_dish_recovers_old_dish(make):
-    """encore 단골이 최근 3회 이전 요리를 요청하고 AI가 find_dish 후 recall 전에 끊겨도 코드 기억 복구로 그 요리를 낸다."""
+    """encore 단골이 최근 3회 이전 요리를 요청하고 AI가 find_dish 후 recall 전에 끊겨도 코드 기억 복구로 그 요리 제공."""
     place = make(
         listen=[thought(said="지난주 우산 잃어버린 날 먹은 요리를 또 달라", event="", memory_query="속상한 날", when_query="속상한 날")],
         choose=[{"reason": "요리 먼저 찾기", "tool": "find_dish", "query": "속상한 날", "taste": "가벼운 요리"}],
@@ -2452,7 +2452,7 @@ def test_encore_regular_mid_loop_llm_error_after_find_dish_recovers_old_dish(mak
 
 @pytest.mark.parametrize("kind", ["care", "hurt"])
 def test_allergy_told_with_hard_words_is_not_forgotten(make, kind):
-    """힘들다는 말에 섞여 있어도 못 먹는 재료는 기억한다. 잊으면 바로 다음 메뉴에 그 재료가 든 요리가 나온다. 힘들다는 말 자체는 남기지 않는다."""
+    """힘들다는 말에 섞여 있어도 못 먹는 재료는 기억 (잊으면 바로 다음 메뉴에 그 재료가 든 요리가 나옴). 힘들다는 말 자체는 저장 제외."""
     place = make(listen=[thought(kind=kind), thought()], choose=[])
     visit = Visit("a")
     answer = place.keeper.order(visit, "우유 알레르기 있는데 주변 정리 다 했어요", NOW)
@@ -2467,7 +2467,7 @@ def test_allergy_told_with_hard_words_is_not_forgotten(make, kind):
 
 
 def test_allergy_told_with_plain_crisis_words_is_not_forgotten(make):
-    """코드가 먼저 막는 위기 말에서도 같다."""
+    """코드가 먼저 막는 위기 말에서도 동일."""
     place, visit = make(), Visit("a")
     assert place.keeper.order(visit, "우유 알레르기 있어요. 죽고 싶어요", NOW)["kind"] == "care"
     menu = place.keeper.order(visit, "비 맞았다", NOW)
@@ -2475,7 +2475,7 @@ def test_allergy_told_with_plain_crisis_words_is_not_forgotten(make):
 
 
 def test_regular_guest_is_searched_in_one_call(make):
-    """단골도 요리와 지난날을 한 번에 찾는다. 그래야 메뉴까지 AI를 세 번만 부른다."""
+    """단골도 요리와 지난날을 한 번에 검색 (메뉴까지 AI 호출 3회로 제한)."""
     def both(user):
         assert "past" not in user
         return {"reason": "함께 찾는다", "tool": "find_dish", "query": "비를 맞은 날", "taste": "뜨거운 국물", "past": "우산을 잃어버리고 비를 맞은 날"}
@@ -2494,7 +2494,7 @@ def test_regular_guest_is_searched_in_one_call(make):
 
 
 def test_slow_model_stops_searching_in_time(make, monkeypatch):
-    """화면은 100초까지만 기다린다. 모델이 느리면 더 찾지 않고 바로 고르게 한다."""
+    """화면 대기는 최대 100초. 모델이 느리면 추가 검색 없이 바로 선택."""
     clock = [0.0]
     monkeypatch.setattr(keeper_module.time, "monotonic", lambda: clock[0])
 
@@ -2518,7 +2518,7 @@ def test_mood_words_are_the_same_in_both_prompts():
 
 
 def test_revisit_without_new_memory_skips_remark_llm(make):
-    """재방문(visit.greeted=True)에서 추가로 꺼낼 기억이 없으면 _write()가 LLM을 부르지 않는다."""
+    """재방문(visit.greeted=True)에서 추가로 꺼낼 기억이 없으면 _write()의 LLM 호출 없음."""
     place = make(
         listen=[thought(said="친구를 만났다", event="친구를 만난 날", memory_query="친구를 만난 날", feeling="기쁨", mood="기쁜 날")],
         choose=[
@@ -2540,7 +2540,7 @@ def test_revisit_without_new_memory_skips_remark_llm(make):
 
 
 def test_kitchen_find_accepts_string_day_without_splitting(make):
-    """kitchen.find(day='비 오는 날')처럼 문자열을 넘겨도 글자 단위로 쪼개지 않고 한 문장으로 찾는다."""
+    """kitchen.find(day='비 오는 날')처럼 문자열을 넘겨도 글자 단위로 쪼개지 않고 한 문장으로 검색."""
     kitchen = make().kitchen
     seen_many, orig_many = [], kitchen.embedder.many
 
@@ -2558,7 +2558,7 @@ def test_kitchen_find_accepts_string_day_without_splitting(make):
 
 
 def test_notes_put_up_blocks_hurt_notes(make):
-    """notes.put_up()이 폭력·성폭력(is_hurt) 쪽지를 차단한다."""
+    """notes.put_up()의 폭력·성폭력(is_hurt) 쪽지 차단."""
     place = make()
     lines = "\n".join([
         "비 오는 날 잘 버텼어요 | 닭곰탕",
@@ -2573,7 +2573,7 @@ def test_notes_put_up_blocks_hurt_notes(make):
 
 
 def test_grade_counts_non_menu_responses():
-    """grade.py는 cut도 menu도 아닌 응답(ask/decline/care)을 누락하지 않고 따로 집계해 출력한다."""
+    """grade.py는 cut도 menu도 아닌 응답(ask/decline/care)을 누락 없이 따로 집계해 출력."""
     row = {"text": "오늘 하루", "A": {"two": ["닭죽"], "zero": ["팥죽"]}, "B": {"two": ["닭죽"], "zero": ["팥죽"]}}
     answers = iter([
         {"kind": "menu", "cut": False, "pick": 1, "dishes": [{"id": 1, "name": "닭죽"}, {"id": 2, "name": "팥죽"}]},
@@ -2666,7 +2666,7 @@ def test_a_dish_outside_the_list_is_chosen_again_once(make):
 @pytest.mark.parametrize("word, name", [("오이", "오이"), ("표고버섯", "버섯"), ("옥수수", "옥수수"), ("사과", "사과"), ("파", "대파"), ("꿀", "꿀"), ("깨", "깨")])
 @pytest.mark.parametrize("said", ["{} 알러지 있어요", "{}에 알레르기가 있어요", "{} 먹으면 두드러기 나요", "오늘 힘들었어요 {} 알레르기 있어요"])
 def test_ingredients_outside_the_allergy_table_are_remembered_for_good(word, name, said):
-    """표에 없는 재료도 "알러지", "~에 알레르기", "먹으면 두드러기"를 알아듣고, 오늘 이야기와 섞여 있어도 앞으로 늘 뺀다."""
+    """표에 없는 재료도 "알러지", "~에 알레르기", "먹으면 두드러기" 인식, 오늘 이야기와 섞여 있어도 앞으로 계속 제외."""
     assert cannot_eat(said.format(word))[1] == {name}
 
 

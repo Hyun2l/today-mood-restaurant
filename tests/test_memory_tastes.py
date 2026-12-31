@@ -106,7 +106,7 @@ def test_tastes_returns_contract_shape_labels_and_guest_isolation(make):
 
 
 def test_tastes_deduplicates_same_avoid_and_single_forget_clears_all_copies(make):
-    """같은 avoid 조합이 여러 날에 중복 저장돼 있어도 대표 1건으로 보이고, 한 번 삭제하면 모두 지워진다."""
+    """같은 avoid 조합이 여러 날에 중복 저장돼 있어도 대표 1건으로 표시, 한 번 삭제하면 모두 삭제."""
     place = make()
     mem = place.memory
 
@@ -171,7 +171,7 @@ def test_forget_taste_removes_from_cannot_eat_and_blocks_other_guest_or_kinds(ma
 
 
 def test_forget_taste_clears_cannot_eat_even_when_visit_said_mentions_allergy(make):
-    """영수증 원문(visit.said)에 알레르기가 적혀 있어도 입맛 해제 시 cannot_eat에서 즉시 빠지고, 이후 새 방문에서는 다시 기억된다."""
+    """영수증 원문(visit.said)에 알레르기가 적혀 있어도 입맛 해제 시 cannot_eat에서 즉시 제외, 이후 새 방문에서는 다시 기억."""
     place = make(listen=[thought(said="우유를 못 먹는다", taste_note="우유 알레르기"), thought()], choose=[])
     eat(place, "alice", "나 우유 알레르기 있어. 비 맞았어", NOW)
 
@@ -182,9 +182,9 @@ def test_forget_taste_clears_cannot_eat_even_when_visit_said_mentions_allergy(ma
     assert place.memory.forget_taste("alice", tastes[0]["id"]) is True
     assert place.memory.tastes("alice") == []
     assert place.memory.cannot_eat("alice") == set()
-    assert len(place.memory.visits("alice")) == 1  # 영수증 자체는 유지된다
+    assert len(place.memory.visits("alice")) == 1  # 영수증 자체는 유지
 
-    # 이후 새 방문에서 taste_note=""로 다시 말해도 cannot_eat과 tastes 모두에 다시 기억된다
+    # 이후 새 방문에서 taste_note=""로 다시 말해도 cannot_eat과 tastes 모두에 다시 기억
     eat(place, "alice", "다시 우유 알레르기 생겼어. 비 맞았어", NOW + timedelta(days=2))
     assert place.memory.cannot_eat("alice") == {"우유"}
     relearned = place.memory.tastes("alice")
@@ -260,7 +260,7 @@ def test_http_receipts_includes_tastes_and_forget_taste_endpoints(make):
         code, _ = post("/api/forget-taste", {"guest": "g1", "id": t2}, content_type="text/plain")
         assert code == 400
 
-        # 영수증 삭제(/api/forget)도 연결된 taste를 함께 정리하고 tastes 필드를 반환한다
+        # 영수증 삭제(/api/forget)도 연결된 taste를 함께 정리하고 tastes 필드 반환
         status, forgot = post("/api/forget", {"guest": "g1", "id": str(v1)})
         assert status == 200 and forgot["receipts"] == [] and forgot["tastes"] == []
     finally:
@@ -269,7 +269,7 @@ def test_http_receipts_includes_tastes_and_forget_taste_endpoints(make):
 
 
 def test_demo_guest_forgotten_taste_does_not_resurrect_on_receipts(make):
-    """?guest=demo에서 taste를 지운 뒤 /api/receipts를 다시 불러 set_demo()가 돌아도 지운 taste가 되살아나지 않는다."""
+    """?guest=demo에서 taste를 지운 뒤 /api/receipts를 다시 불러 set_demo()가 돌아도 지운 taste 복원 없음."""
     place = make()
 
     first = place.receipts(demo.GUEST)
@@ -289,7 +289,7 @@ def test_demo_guest_forgotten_taste_does_not_resurrect_on_receipts(make):
 
 
 def test_http_e2e_without_ai_allergy_expose_forget_and_relearn(make):
-    """AI 없이(llm=None) 알레르기 방문을 간직해도 GET /api/receipts tastes 노출·POST /api/forget-taste 해제·재방문 재노출이 모두 일치한다."""
+    """AI 없이(llm=None) 알레르기 방문을 간직해도 GET /api/receipts tastes 노출·POST /api/forget-taste 해제·재방문 재노출 모두 일치."""
     place = make()
     server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(place))
     threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -341,7 +341,7 @@ def test_http_e2e_without_ai_allergy_expose_forget_and_relearn(make):
 
 
 def test_empty_taste_note_ai_and_diary_allergy_expose_and_forget_taste(make):
-    """AI가 taste_note를 비워 둔 경우와 식후 한 줄(diary)에만 알레르기를 적은 경우 모두 tastes 노출과 해제가 정상 동작한다."""
+    """AI가 taste_note를 비워 둔 경우와 식후 한 줄(diary)에만 알레르기를 적은 경우 모두 tastes 노출과 해제 정상 동작."""
     # 1) AI ON + taste_note=""
     place_ai = make(listen=[thought(said="땅콩 알레르기 있어요", taste_note="")], choose=[])
     eat(place_ai, "empty_note", "땅콩 알레르기 있어요. 비 맞았어요", NOW)
@@ -377,7 +377,7 @@ def test_empty_taste_note_ai_and_diary_allergy_expose_and_forget_taste(make):
     ("기말 발표", "발표회"),
 ])
 def test_similar_plans_on_same_day_are_greeted_only_once(make, first_what, second_what):
-    """같은 날짜의 유사한 예정('면접' vs '회사 면접', '최종 발표' vs '발표' 등)은 재방문 인사에서 한 번만 꺼낸다."""
+    """같은 날짜의 유사한 예정('면접' vs '회사 면접', '최종 발표' vs '발표' 등)은 재방문 인사에서 한 번만 언급."""
     place = make()
     target_day = date(2026, 12, 24)
     day1, day2 = datetime(2026, 12, 22, 20, 0), datetime(2026, 12, 23, 20, 0)
@@ -391,12 +391,12 @@ def test_similar_plans_on_same_day_are_greeted_only_once(make, first_what, secon
     first_greet = place.keeper.greet(Visit("alice"), on_day)
     assert "오늘이라 하셨지요." in first_greet["line"]
 
-    # 두 번째 방문 인사에서는 같은 예정을 다시 꺼내지 않는다
+    # 두 번째 방문 인사에서는 같은 예정 재언급 없음
     assert place.memory.due_plan("alice", target_day) is None
     second_greet = place.keeper.greet(Visit("alice"), on_day)
     assert "오늘이라 하셨지요." not in second_greet["line"]
 
-    # 두 번째 영수증을 지워도 첫 번째 영수증의 유사 예정이 되살아나지 않는다
+    # 두 번째 영수증을 지워도 첫 번째 영수증의 유사 예정 복원 없음
     place.memory.forget("alice", v2)
     assert place.memory.due_plan("alice", target_day) is None
 
@@ -410,7 +410,7 @@ def test_similar_plans_on_same_day_are_greeted_only_once(make, first_what, secon
     ("병원 예약", "미용실 예약"),
 ])
 def test_distinct_plans_on_same_day_are_both_preserved(make, first_what, second_what):
-    """서로 다른 예정('면접' vs '치과' 등)은 같은 날이어도 합치지 않고 각각 유지한다."""
+    """서로 다른 예정('면접' vs '치과' 등)은 같은 날이어도 합치지 않고 각각 유지."""
     place = make()
     target_day = date(2026, 12, 24)
     day1, day2 = date(2026, 12, 22), date(2026, 12, 23)
@@ -429,7 +429,7 @@ def test_distinct_plans_on_same_day_are_both_preserved(make, first_what, second_
 
 
 def test_similar_plans_on_different_dates_are_not_merged(make):
-    """날짜가 다르면 비슷한 이름('면접' vs '회사 면접')이어도 각 날짜에 따로 인사한다."""
+    """날짜가 다르면 비슷한 이름('면접' vs '회사 면접')이어도 각 날짜에 따로 인사."""
     place = make()
     d1, d2 = date(2026, 12, 24), date(2026, 12, 27)
     place.memory.add_note("alice", "plan", date(2026, 12, 22), f"면접 ({d1.isoformat()})", {"what": "면접", "on": d1.isoformat(), "from": "1"})
@@ -443,7 +443,7 @@ def test_similar_plans_on_different_dates_are_not_merged(make):
 
 
 def test_similar_plan_survives_when_earlier_receipt_is_deleted_before_greeting(make):
-    """다른 날에 적은 유사 예정('면접', '회사 면접') 중 한 영수증을 인사 전에 지워도 남은 예정으로 정상 인사한다."""
+    """다른 날에 적은 유사 예정('면접', '회사 면접') 중 한 영수증을 인사 전에 지워도 남은 예정으로 정상 인사."""
     place = make()
     target_day = date(2026, 12, 24)
     v1 = str(place.memory.add_visit("alice", datetime(2026, 12, 22, 20, 0), "면접 있다", "면접 앞둔 날", "", {"id": 36, "name": "황태해장국"}, "", ""))

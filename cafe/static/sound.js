@@ -1,5 +1,5 @@
 /* 손님 화면 체감 효과음 (순수 Web Audio API, 외부 오디오 파일·네트워크 요청 없음).
-   심야식당·동물의 숲 감성의 따뜻하고 잔잔한 소리. 첫 사용자 입력 뒤 AudioContext를 연다. */
+   심야식당·동물의 숲 감성의 따뜻하고 잔잔한 소리. 첫 사용자 입력 뒤 AudioContext 생성. */
 
 const STORAGE_KEY = 'diner_muted';
 
@@ -51,7 +51,7 @@ function buildRainBuffer(c) {
   const len = Math.floor(c.sampleRate * 4);
   const fade = Math.min(2048, Math.floor(len * 0.05));
   const raw = new Float32Array(len + fade);
-  // Paul Kellet warm pink-noise filter (no raw white hiss, seamlessly loopable)
+  // Paul Kellet warm pink-noise filter (no raw white hiss, loops without a gap)
   let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0;
   for (let i = 0; i < raw.length; i++) {
     const w = Math.random() * 2 - 1;
@@ -94,7 +94,7 @@ function ensureCtx() {
       lp.connect(ctx.destination);
       noiseBuf = buildNoiseBuffer(ctx);
     }
-    if (ctx.state !== 'running') {      // 아이폰은 전화가 오면 interrupted가 된다
+    if (ctx.state !== 'running') {      // 아이폰은 전화가 오면 interrupted 상태로 변경
       ctx.resume().catch(() => {});
     }
     return ctx;

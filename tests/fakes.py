@@ -25,7 +25,7 @@ class FakeEmbedder:
 
 
 class FakeLLM:
-    """부른 순서대로 정해 둔 답을 준다. 함수면 불러서 답을 만든다."""
+    """부른 순서대로 정해 둔 답 반환. 함수면 호출해서 답 생성."""
 
     def __init__(self, **answers):
         self.answers = {name: list(queue) for name, queue in answers.items()}

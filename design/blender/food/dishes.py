@@ -1,6 +1,6 @@
-"""재료를 얹는 것만으로는 모양이 안 나오는 완성 요리들. 이름은 dish_요리_조각이고, 상 바닥이 y=0이다. 접시와 도마는 게임 것을 그대로 쓴다.
+"""재료를 얹는 것만으로는 모양이 안 나오는 완성 요리들. 이름은 dish_요리_조각, 상 바닥이 y=0. 접시와 도마는 게임 모형을 그대로 사용.
 
-혼자 돌리지 않고 build.sh가 넷을 한꺼번에 돌린다.
+단독 실행 대신 build.sh에서 넷을 한꺼번에 실행.
 """
 import sys
 from math import cos, pi, sin, sqrt
@@ -18,7 +18,7 @@ RICE = ["#ffffff", "#fffaf0", "#f6ead0"]
 
 
 def rolls():
-    # 유부초밥: 주름진 주머니에 밥이 소복하다
+    # 유부초밥: 주름진 주머니에 소복한 밥
     for k in (0, 1):
         p = f"dish_inari_{k}"
         blob(p, .128, .07, .09, lambda t, a: mix("#e6b05a", "#a8662c", .3 + 1.3 * grain(cos(a * TAU) * 4, t * 9, sin(a * TAU) * 4 + k)), (0, -.005, 0), e=.62, flat=.95, wob=lambda t, a: 1 + .035 * sin(a * TAU * 7 + t * 9), seg=32)
@@ -81,7 +81,7 @@ def slice_red(p, r, h, at, turn=(0, 0, 0)):
 
 
 def sweets():
-    # 케이크 한 조각: 뾰족한 끝부터 세 입. 자른 옆면에 켜가 보인다
+    # 케이크 한 조각: 뾰족한 끝부터 세 입, 켜가 보이는 자른 옆면
     T, R = .98, .52
 
     def wedge(p, r0, r1, y, h, color, out=0.0):
@@ -203,7 +203,7 @@ def bowls():
     for i, (x, z) in enumerate(sun(190, .985)):
         y = sqrt(max(0, 1 - x * x - z * z))
         pip("dish_mound_0", RICE[i % 3], x * .168, .11 * y, z * .15, .017, .0092, (0, i * 71, -x * 50))
-    # 면 타래: 바깥에서 안으로 네 겹. 물드는 색은 cafe/looks.py에 있다
+    # 면 타래: 바깥에서 안으로 네 겹 (물드는 색은 cafe/looks.py 참고)
     for k, (r, y, n) in enumerate(((.205, .066, 7), (.16, .098, 6), (.112, .13, 5), (.064, .152, 4))):
         for i in range(n):
             r1, w = r - .035 + .07 * i / max(1, n - 1), i * 1.7 + k

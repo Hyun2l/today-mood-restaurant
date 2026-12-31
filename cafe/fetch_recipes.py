@@ -1,8 +1,8 @@
-"""식품안전나라 공개 조리 페이지에서 레시피 전량을 모은다.
+"""식품안전나라 공개 조리 페이지에서 레시피 전량 수집.
 
-샘플 인증키는 5건만 준다. 같은 공공데이터(이용허락범위 제한 없음)의
-공개 상세 페이지에서 이름, 재료, 순서를 읽는다. 사진 주소는 저장하지 않는다.
-결과는 data/recipes.json이다. 이미 저장소에 있으므로 다시 돌릴 일은 거의 없다.
+샘플 인증키는 5건만 제공. 같은 공공데이터(이용허락범위 제한 없음)의
+공개 상세 페이지에서 이름, 재료, 순서 수집. 사진 주소는 저장 제외.
+결과는 data/recipes.json. 이미 저장소에 있으므로 다시 실행할 일은 거의 없음.
 (돌리려면 pip install beautifulsoup4)
 """
 
@@ -33,7 +33,7 @@ def fetch(url: str, data: bytes | None = None, timeout: int = 40) -> bytes:
 
 
 def lines(items: list[dict]) -> str:
-    """한 요리를 한 줄에 적는다. 바뀐 줄만 git에 보인다."""
+    """한 요리를 한 줄에 저장 (git에 바뀐 줄만 표시)."""
     return "[\n" + ",\n".join(json.dumps(item, ensure_ascii=False) for item in items) + "\n]\n"
 
 

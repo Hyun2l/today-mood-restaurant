@@ -1,4 +1,4 @@
-"""블렌더 파일을 화면에서 쓰는 .glb로 내보낸다. 모델을 고친 다음 한 번씩 돌린다.
+"""블렌더 파일을 화면에서 쓰는 .glb로 내보내기. 모델 수정 후 매번 실행 필요.
 
 /Applications/Blender.app/Contents/MacOS/Blender -b design/blender/kettle.blend --python design/blender/export.py
 """

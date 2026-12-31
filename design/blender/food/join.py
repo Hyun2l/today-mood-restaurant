@@ -1,7 +1,7 @@
-"""넷이 구운 조각을 한 파일로 모으고, 게임에서 도트로 보이는 크기에 맞게 면 수를 줄인다. build.sh가 돌린다.
+"""네 스크립트가 구운 조각을 한 파일로 모으고, 게임에서 도트로 보이는 크기에 맞게 면 수 축소. build.sh에서 실행.
 
-통째 재료(이름_w)는 화면에서 열두 토막으로 썰린다. 토막 사이의 단면이 흐트러지지 않게 토막마다 따로 줄인다.
-블렌더에서 열어 보기 좋게 이름 순서로 늘어놓는다. 게임은 모양만 읽어서 어디에 놓여 있든 상관없다.
+통째 재료(이름_w)는 화면에서 열두 토막으로 썰리는 모형. 토막 사이의 단면이 흐트러지지 않도록 토막마다 따로 축소.
+블렌더에서 보기 좋게 이름 순서로 배치 (게임은 모양만 읽으므로 위치는 무관).
 """
 import sys
 from pathlib import Path
@@ -14,7 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from tools import AT, start  # noqa: E402
 
 OUT, *BAKED = sys.argv[sys.argv.index("--") + 1:]
-KEEP = 260                                                   # 이보다 작은 조각은 그대로 둔다
+KEEP = 260                                                   # 이보다 작은 조각은 그대로 유지
 RATIO = {"dish": (.45, 3000), "whole": (.4, 3600), "bit": (.6, 900)}        # 줄이는 비율, 그래도 넘으면 안 되는 면 수
 
 
@@ -30,7 +30,7 @@ def lighten(o, ratio):
 
 
 def sliced(o, ratio):
-    """토막마다 떼어 줄인 다음 다시 붙인다. 블렌더 파일 속 x는 화면과 같다."""
+    """토막마다 떼어 줄인 다음 다시 붙이기. 블렌더 파일 속 x는 화면과 동일."""
     slabs = []
     for j in range(len(AT)):
         bm = bmesh.new()
@@ -71,6 +71,6 @@ for i, o in enumerate(sorted(bpy.data.objects, key=lambda o: o.name.removeprefix
     o.name = o.data.name = o.name.removeprefix("dish_")
     o.location = (i % 20 * 1.1, -(i // 20) * .9, 0)
 bpy.ops.outliner.orphans_purge(do_recursive=True)
-bpy.context.preferences.filepaths.save_version = 0             # 옛 판(.blend1)을 남기지 않는다
+bpy.context.preferences.filepaths.save_version = 0             # 이전 버전 파일(.blend1) 생성 방지
 bpy.ops.wm.save_as_mainfile(filepath=OUT, compress=True)
 print("조각", len(bpy.data.objects), "면", before, "->", after)

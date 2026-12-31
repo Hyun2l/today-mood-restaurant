@@ -1,4 +1,4 @@
-"""요리 찾기. 벡터DB의 menu 칸에서 '손님이 할 법한 말', '결국 어떤 날', '어떤 맛'을 따로 찾아 합친다."""
+"""요리 찾기. 벡터DB의 menu 칸에서 '손님이 할 법한 말', '결국 어떤 날', '어떤 맛'을 따로 검색해 합산."""
 
 from __future__ import annotations
 
@@ -11,12 +11,12 @@ from store import Store
 
 NAME = "menu"
 FIELDS = [("dish", "int", 0), ("kind", "text", 8), ("text", "text", 300)]
-MEANING_WEIGHT = 0.7      # 손님 말과 닮은 말보다 뜻이 닮은 날을 더 본다. 처음 보는 일은 낱말로는 못 찾는다(실험.md 8번)
-TASTE_WEIGHT = 0.1        # 맛은 조금만 본다. 0.4였을 때는 맛이 그날 일을 덮어 버렸다(실험.md 1번)
+MEANING_WEIGHT = 0.7      # 손님 말과 닮은 말보다 뜻이 닮은 날에 더 큰 비중 (처음 보는 일은 낱말로 검색 불가, 실험.md 8번)
+TASTE_WEIGHT = 0.1        # 맛은 작은 비중만 반영 (0.4에서는 맛이 그날 일보다 우선되는 문제, 실험.md 1번)
 
 
 def rows_of(menu: dict[int, Dish]) -> list[dict]:
-    """요리마다 맛 한 줄, 손님이 할 법한 말 여러 줄(when), 결국 어떤 날인지 여러 줄(mean). 날을 한 줄씩 나눠 넣어야 손님 말과 가깝게 붙는다."""
+    """요리마다 맛 한 줄, 손님이 할 법한 말 여러 줄(when), 결국 어떤 날인지 여러 줄(mean). 날은 한 줄씩 나눠 저장 (손님 말과의 유사도 확보)."""
     rows = []
     for dish in menu.values():
         rows.append({"dish": dish.id, "kind": "taste", "text": f"{dish.name}. {dish.taste}"})
@@ -33,7 +33,7 @@ class Kitchen:
         self.refresh()
 
     def refresh(self) -> bool:
-        """요리표가 바뀌었으면 벡터DB를 다시 만든다. 바뀐 문장만 새로 계산한다."""
+        """요리표가 바뀌었으면 벡터DB 재생성. 바뀐 문장만 새로 계산."""
         rows = rows_of(self.menu)
         mark = hashlib.sha1(json.dumps(rows, ensure_ascii=False).encode()).hexdigest()
         stamp = self.store.folder / "menu.stamp"
@@ -50,7 +50,7 @@ class Kitchen:
         return True
 
     def _best(self, texts: list[str], kind: str) -> dict[int, dict]:
-        """요리마다 가장 가까운 줄을 찾는다. 찾는 말이 여럿이면 말마다 찾은 점수를 평균 낸다."""
+        """요리마다 가장 가까운 줄 검색. 찾는 말이 여럿이면 말마다 찾은 점수의 평균 사용."""
         found: dict[int, list[dict]] = {}
         for vector in self.embedder.many(texts):
             closest: dict[int, dict] = {}
@@ -61,7 +61,7 @@ class Kitchen:
         return {dish: {"text": max(hits, key=lambda h: h["score"])["text"], "score": sum(h["score"] for h in hits) / len(texts)} for dish, hits in found.items()}
 
     def find(self, when: str | list[str], taste: str = "", avoid: set[str] | None = None, recent: set[int] | None = None, limit: int = 16, day: str | list[str] | None = None) -> list[dict]:
-        """day는 "결국 어떤 날"인지 넓게 풀어 쓴 말이다. AI가 없어 풀어 쓰지 못했으면 비우고, 그때는 손님 말끼리만 견준다. 날것의 말을 뜻 줄과 견주면 오히려 나빠진다(실험.md 8번). 못 먹는 재료가 든 요리는 아예 뺀다. 요즘 먹은 요리는 조금 뒤로 민다."""
+        """day는 "결국 어떤 날"인지 넓게 풀어 쓴 말. AI가 없어 풀어 쓰지 못했으면 비워 두고 손님 말끼리만 비교 (풀어 쓰지 않은 말을 뜻 줄과 비교하면 오히려 결과 악화, 실험.md 8번). 못 먹는 재료가 든 요리는 완전히 제외. 요즘 먹은 요리는 순위를 조금 낮춤."""
         whens = [text for text in dict.fromkeys([when] if isinstance(when, str) else when) if text.strip()] or [taste]
         by_when = self._best(whens, "when")
         if isinstance(day, str):

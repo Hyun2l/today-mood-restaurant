@@ -1,4 +1,4 @@
-"""홀과 주방을 만들 때 함께 쓰는 도구. hall.py와 kitchen.py가 불러 쓴다. 좌표는 화면(three.js)과 같다: x 오른쪽, y 위, z 앞."""
+"""홀과 주방 제작용 공용 도구 (hall.py, kitchen.py에서 사용). 좌표는 화면(three.js)과 동일: x 오른쪽, y 위, z 앞."""
 from math import cos, pi, radians, sin
 
 import bmesh
@@ -26,7 +26,7 @@ def material(color):
 
 
 def put(part, color, bm, at=(0, 0, 0), turn=(0, 0, 0), smooth=True):
-    """만든 모양을 제자리에 놓고, 같은 부분의 같은 색끼리 모은다. turn은 x, y, z축으로 도는 각도(도)."""
+    """만든 모양을 제자리에 배치하고 같은 부분의 같은 색끼리 묶기. turn은 x, y, z축으로 도는 각도(도)."""
     x, y, z = map(radians, turn)
     bm.transform(Matrix.Translation(at) @ Matrix.Rotation(y, 4, "Y") @ Matrix.Rotation(z, 4, "Z") @ Matrix.Rotation(x, 4, "X"))
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
@@ -56,7 +56,7 @@ def box(part, w, h, d, color, x, y, z, soft=.015, turn=(0, 0, 0), steps=2):
 
 
 def turned(part, color, outline, x=0, y=0, z=0, turn=(0, 0, 0), seg=20, wide=(1, 1)):
-    """물레로 돌린 모양. outline은 (반지름, 높이)를 위에서 아래로 적는다."""
+    """물레로 돌린 모양. outline은 위에서 아래 순서의 (반지름, 높이) 목록."""
     bm = bmesh.new()
     rings = []
     for r, h in outline:
@@ -79,7 +79,7 @@ def ball(part, color, x, y, z, rx, ry=None, rz=None, turn=(0, 0, 0), seg=16):
 
 
 def tube(part, color, points, r, seg=10, closed=False, flat=1.0):
-    """점을 따라가는 둥근 막대. flat으로 위아래를 눌러 납작하게 만든다."""
+    """점을 따라가는 둥근 막대. flat은 위아래를 눌러 납작하게 만드는 값."""
     pts = [Vector(p) for p in points]
     n = len(pts)
     bm = bmesh.new()
@@ -106,7 +106,7 @@ def ring(cx, cy, cz, rx, rz, n=40):
 
 
 def sheet(part, color, f, nu, nv, thick, keep=lambda u, v: True):
-    """천이나 나뭇잎처럼 얇은 면. f(u, v)는 0~1 사이의 두 값을 위치로 바꾼다."""
+    """천이나 나뭇잎처럼 얇은 면. f(u, v)는 0~1 사이의 두 값을 위치로 바꾸는 함수."""
     bm = bmesh.new()
     front = [[bm.verts.new(f(i / nu, j / nv)) for j in range(nv + 1)] for i in range(nu + 1)]
     for i in range(nu):
@@ -120,7 +120,7 @@ def sheet(part, color, f, nu, nv, thick, keep=lambda u, v: True):
 
 
 def save(name, out):
-    """모은 덩어리를 부분별로 나눠 .blend로 저장한다."""
+    """모은 덩어리를 부분별로 나눠 .blend로 저장."""
     swap = Matrix(((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))     # 화면 좌표를 블렌더 좌표로
     scene = bpy.context.scene.collection
     root = bpy.data.objects.new(name, None)

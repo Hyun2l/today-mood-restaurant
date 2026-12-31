@@ -1,6 +1,6 @@
 """재료 하나가 아니라 먹는 방식으로 하는 말. "비건이에요", "매운 건 못 먹어요", "오이 빼 주세요".
 
-알레르기 표(dishes.ALLERGENS)에 있는 재료는 dishes.py가 읽는다. 여기서는 표에 없는 재료(MORE)와 먹는 방식을 읽고, 손님이 스스로를 두고 분명하게 한 말만 읽는다. "비건 빵 먹었다", "친구가 채식을 한다"는 지나간다.
+알레르기 표(dishes.ALLERGENS)에 있는 재료는 dishes.py에서 처리. 여기서는 표에 없는 재료(MORE)와 먹는 방식을 처리하고, 손님이 자신에 대해 분명하게 한 말만 반영. "비건 빵 먹었다", "친구가 채식을 한다"는 제외.
 """
 
 from __future__ import annotations
@@ -24,7 +24,7 @@ MORE = {
 SAID = "|".join(said for said, _inside in MORE.values())
 HOT = re.compile(r"얼큰|(?<!생강)맵|매콤")
 
-# 먹는 방식. 앞에 있는 것이 먼저다. "페스코 채식"은 생선을 먹는다
+# 먹는 방식. 앞에 있는 것 우선 ("페스코 채식"은 생선 허용)
 WAYS = (
     (r"락토\s?프리", {"우유"}),
     (r"글루텐\s?프리", {"밀"}),
@@ -54,7 +54,7 @@ FOODS = rf"(?P<foods>(?:{SAID})(?:(?:이?랑|하고|[와과]|,)\s?(?:{SAID})){{0
 NEVER = r"(?:(?:잘|아예|절대|원래|진짜|너무|정말|좀|전혀)\s?)*(?:(?:못|안)\s?먹(?:어(?!\s?[봤보])|습|거든|는(?!\s?날)|음)|먹지\s?(?:못|않)(?!았)|싫어(?![졌지]|하[시셔신세])|싫습|싫다|극혐|혐오|약해|약합|약한\s?편|(?:못|안)\s?맞|(?:먹으면\s?)?안\s?[돼되됩])"
 LEAVE = r"(?:(?:오늘[은만]?|좀|꼭|다)\s?)*(?:빼\s?[주줘]|빼고(?!는)|말고(?!는)|없는\s?[걸거것]|없이|안\s?들어간|넣지\s?[마말]|못\s?먹겠)"
 SICKENS = (rf"{ALLERGY}(?!인?\s?줄\s?알|\S{{0,2}}\s?(?:(?:전혀|이제|지금은|다)\s)?(?:없|아니|나[았아]|사라))|(?:만\s?)?먹(?:으면|고|었더니|었다가)\s(?:\S+\s){{0,3}}?"
-           r"(?:두드[러레]기|발진|아나필락|가려[워운움웠]|가렵|간지[러럽]|(?:입술|혀|목|얼굴|몸)\S*\s(?:\S+\s)?(?:부[어었]|붓)|숨[이을]?\s?(?:막|못|안))")          # 탈이 난다는 말은 오늘 이야기와 섞여 있어도 앞으로 늘 뺀다
+           r"(?:두드[러레]기|발진|아나필락|가려[워운움웠]|가렵|간지[러럽]|(?:입술|혀|목|얼굴|몸)\S*\s(?:\S+\s)?(?:부[어었]|붓)|숨[이을]?\s?(?:막|못|안))")          # 탈이 난다는 말은 오늘 이야기와 섞여 있어도 앞으로 항상 제외
 SOUR = re.compile(rf"{LEAD}{FOODS}[은는을를도이가에]?\s?(?:(?P<sickens>{SICKENS})|(?P<never>{NEVER})|{LEAVE})")
 MILD = re.compile(rf"(?<![가-힣])매(?:운|콤한)\s?(?:거|것|건|걸|게|음식|요리|메뉴|맛|국물)?(?:[은는을를도이]|에)?\s?(?:(?P<never>{NEVER})|{LEAVE})|(?<!안\s)안\s?매운\s?(?:거|걸|것|음식|요리|메뉴|맛)|맵지\s?않(?:은|게)|덜\s?매운|(?P<born>맵찔이|맵린이)")
 TODAY = re.compile(r"오늘|지금|요즘|당분간|며칠|이번")
@@ -62,7 +62,7 @@ SICK = re.compile(r"속[이도]?\s?(?:안|쓰|아|뒤|별)|배[가도]?\s?(?:너
 
 
 def labels(taste: str, ingredients: str) -> set[str]:
-    """요리에 더 붙일 이름. 알레르기 표에 없는 재료와 매운맛이다."""
+    """요리에 추가할 이름. 알레르기 표에 없는 재료와 매운맛."""
     return {name for name, (_said, inside) in MORE.items() if re.search(inside, ingredients)} | ({SPICY} if HOT.search(taste) else set())
 
 
@@ -75,7 +75,7 @@ def diet(text: str) -> tuple[set[str], set[str]]:
             if hit.start() and re.match(r"[가-힣]", line[hit.start() - 1]) or re.search(SOMEONE, before) or re.match(NOT, after) or re.match(rf"{IS}?[가-힣]*\s?(?:아니|아닌)", after):
                 continue
             names = next(names for word, names in WAYS if re.fullmatch(word, hit[0]))
-            if re.match("할랄|무슬림|이슬람", hit[0]) and "돼지" in text:          # 돼지고기만 안 먹는다고 스스로 말했다. 그 말은 dishes.py가 읽는다
+            if re.match("할랄|무슬림|이슬람", hit[0]) and "돼지" in text:          # 돼지고기만 안 먹는다고 직접 말한 경우 (dishes.py에서 처리)
                 continue
             if re.match(NOW, after):
                 today |= names

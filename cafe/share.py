@@ -1,7 +1,7 @@
-"""식당을 팀에게 연다. python cafe/server.py --share
+"""식당을 팀에게 공유. python cafe/server.py --share
 
-Cloudflare Quick Tunnel로 이 컴퓨터의 식당에 바깥 주소를 붙인다. 가입할 것이 없고, 끄면 주소도 사라진다.
-주소에는 켤 때마다 새로 만드는 열쇠가 붙는다. 열쇠가 든 링크로 한 번 들어온 브라우저만 받는다.
+Cloudflare Quick Tunnel로 이 컴퓨터의 식당에 바깥 주소 연결. 가입 불필요, 끄면 주소도 삭제.
+주소에는 켤 때마다 새로 만드는 열쇠 포함. 열쇠가 든 링크로 한 번 들어온 브라우저만 접속 허용.
 """
 
 from __future__ import annotations
@@ -19,7 +19,7 @@ from threading import Thread
 from urllib.parse import parse_qs, urlencode, urlsplit
 
 COOKIE = "door"
-KEY_ENV = "DINER_DOOR_KEY"          # 다시 켜도 같은 열쇠를 쓰도록 watch.py가 넘겨준다
+KEY_ENV = "DINER_DOOR_KEY"          # 재시작해도 같은 열쇠를 쓰도록 watch.py에서 전달
 CLOSED = "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'><title>오늘의 기분 식당</title><p style='font:18px sans-serif;padding:2em'>팀에서 받은 링크로 들어와 주세요."
 
 
@@ -40,7 +40,7 @@ def has_cookie(header: str, key: str) -> bool:
 
 
 def unlock(path: str, key: str) -> tuple[str, str] | None:
-    """열쇠가 든 링크면 (열쇠를 뺀 주소, 브라우저에 맡길 쿠키)를 돌려준다."""
+    """열쇠가 든 링크의 (열쇠를 뺀 주소, 브라우저에 저장할 쿠키) 반환."""
     url = urlsplit(path)
     query = parse_qs(url.query)
     if not same(query.pop("key", [""])[0], key):
@@ -50,7 +50,7 @@ def unlock(path: str, key: str) -> tuple[str, str] | None:
 
 
 def locked(port: int) -> bool:
-    """식당이 켜졌고, 열쇠 없이는 못 들어오는가. 이걸 보고 나서 바깥 주소를 붙인다."""
+    """식당이 켜졌고 열쇠 없이는 못 들어오는지 확인. 확인 후 바깥 주소 연결."""
     try:
         urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=2).close()
     except urllib.error.HTTPError as error:
@@ -61,7 +61,7 @@ def locked(port: int) -> bool:
 
 
 def open_door(port: int, key: str) -> subprocess.Popen:
-    """바깥 주소를 받아 링크를 알린다. 켜 둔 동안 맥이 잠들지 않게 한다."""
+    """바깥 주소를 받아 링크 안내. 켜 둔 동안 맥의 잠자기 방지."""
     try:
         tunnel = subprocess.Popen(["cloudflared", "tunnel", "--no-autoupdate", "--url", f"http://127.0.0.1:{port}"], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, errors="replace")
     except FileNotFoundError:

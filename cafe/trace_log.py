@@ -1,8 +1,8 @@
-"""주방 뒤편의 단계별 기록을 선택적으로 파일에 남긴다.
+"""주방 뒤편의 단계별 기록을 선택적으로 파일에 저장.
 
-[간직하기] 전에는 아무것도 저장하지 않는다는 약속을 지키기 위해 평소에는 꺼져 있다.
-DINER_TRACE_LOG=1 또는 --trace-log 로 켰을 때만 store/traces/YYYY-MM-DD.jsonl 에 한 줄씩 덧붙인다.
-위기·폭력 말이 나온 자리는 켜져 있어도 절대 기록하지 않는다.
+[간직하기] 전에는 아무것도 저장하지 않는다는 약속에 따라 기본값은 꺼짐.
+DINER_TRACE_LOG=1 또는 --trace-log 로 켰을 때만 store/traces/YYYY-MM-DD.jsonl 에 한 줄씩 추가.
+위기·폭력 말이 나온 자리는 켜져 있어도 항상 기록에서 제외.
 """
 
 from __future__ import annotations
@@ -22,14 +22,14 @@ DEMO_GUEST = "demo"
 
 
 def guest_tag(guest: str) -> str:
-    """손님 이름은 그대로 남기지 않는다. 발표용 단골만 'demo'로 적고 나머지는 짧은 해시로 바꾼다."""
+    """손님 이름 원문은 기록에서 제외. 발표용 단골만 'demo'로 적고 나머지는 짧은 해시로 변환."""
     if not guest or guest == DEMO_GUEST:
         return guest
     return hashlib.sha256(guest.encode("utf-8")).hexdigest()[:12]
 
 
 class TraceLogger:
-    """요청 한 번의 주방 뒤편 단계를 JSONL 한 줄로 안전하게 덧붙인다."""
+    """요청 한 번의 주방 뒤편 단계를 JSONL 한 줄로 안전하게 추가."""
 
     def __init__(self, store_dir: Path | str, enabled: bool = False) -> None:
         self.folder = Path(store_dir) / "traces"
@@ -40,17 +40,17 @@ class TraceLogger:
         return self.folder / f"{when:%Y-%m-%d}.jsonl"
 
     def forget(self, guest: str) -> None:
-        """손님이 영수증을 지우면 그 손님의 줄을 모두 지운다. 꺼져 있어도 전에 켜서 남은 줄을 지운다. 손님 말이 그대로 들어 있기 때문이다."""
+        """손님이 영수증을 지우면 그 손님의 줄을 모두 삭제. 꺼져 있어도 전에 켜서 남은 줄까지 삭제 (손님 말이 그대로 들어 있음)."""
         tag = guest_tag(guest)
         with self._lock:
             for path in self.folder.glob("*.jsonl"):
                 lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
-                kept = [line for line in lines if f'"guest": "{tag}"' not in line]          # 손님이 적은 따옴표는 \"로 바뀌어 있어 헷갈리지 않는다
+                kept = [line for line in lines if f'"guest": "{tag}"' not in line]          # 손님이 적은 따옴표는 \"로 바뀌어 있어 잘못 일치할 위험 없음
                 if len(kept) != len(lines):
                     path.write_text("".join(kept), encoding="utf-8")
 
     def record(self, endpoint: str, visit: Any, answer: dict[str, Any] | None, now: datetime | None = None) -> bool:
-        """단계를 파일에 한 줄 덧붙인다. 꺼져 있거나 위기·폭력 자리면 아무것도 쓰지 않는다."""
+        """단계를 파일에 한 줄 추가. 꺼져 있거나 위기·폭력 자리면 기록 생략."""
         if not self.enabled:
             return False
         if getattr(visit, "troubled", False):

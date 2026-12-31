@@ -1,10 +1,10 @@
-"""주인장의 추천을 채점한다. 요리 84가지 전부에 미리 매겨 둔 점수(data/graded.json)와 견주므로, 고칠 때마다 다시 채점하지 않아도 된다.
+"""주인장의 추천 채점. 요리 84가지 전부에 미리 매겨 둔 점수(data/graded.json)와 비교하므로, 고칠 때마다 다시 채점할 필요 없음.
 
   python cafe/grade.py --no-ai          AI 없이 (1분 안쪽)
-  python cafe/grade.py --limit 20       AI까지. 문장마다 AI를 두 번쯤 부른다(무료 한도는 하루 500번)
+  python cafe/grade.py --limit 20       AI까지. 문장마다 AI 두 번쯤 호출(무료 한도는 하루 500번)
 
-점수는 채점자 둘(A, B)이 따로 매겼다. 2는 알맞다, 1은 무난하다, 0은 엉뚱하다. 둘 다 2를 준 것만 "알맞음"으로 센다.
-서버와 다른 임시 폴더를 쓰므로 서버를 켠 채 돌려도 된다.
+점수는 채점자 둘(A, B)이 따로 채점: 2는 알맞음, 1은 무난함, 0은 엉뚱함. 둘 다 2를 준 것만 "알맞음"으로 집계.
+서버와 다른 임시 폴더를 쓰므로 서버를 켠 채 실행 가능.
 """
 
 from __future__ import annotations
@@ -44,11 +44,11 @@ def report(done: list[tuple[dict, dict]]) -> str:
 
 
 def classify(rows: list[dict], order_fn, sleep_seconds: float = 0, verbose: bool = False) -> tuple[list[tuple[dict, dict]], int, dict[str, int]]:
-    """문장별 응답을 채점 대상(menu), AI 끊김(cut), 메뉴 외 응답(ask/decline/care 등)으로 나눠 센다."""
+    """문장별 응답을 채점 대상(menu), AI 끊김(cut), 메뉴 외 응답(ask/decline/care 등)으로 나눠 집계."""
     done, cut, other = [], 0, {}
     for row in rows:
         answer = order_fn(row["text"])
-        if answer.get("cut"):          # AI가 답하지 못한 문장은 섞지 않고 따로 센다
+        if answer.get("cut"):          # AI가 답하지 못한 문장은 별도 집계
             cut += 1
         elif answer["kind"] == "menu":
             names = {dish["id"]: dish["name"] for dish in answer["dishes"]}
@@ -61,7 +61,7 @@ def classify(rows: list[dict], order_fn, sleep_seconds: float = 0, verbose: bool
             if verbose:
                 print(f"{row['text']} → [{kind}]", flush=True)
         if sleep_seconds:
-            time.sleep(sleep_seconds)          # 무료 한도는 1분에 부르는 횟수도 센다
+            time.sleep(sleep_seconds)          # 무료 한도에 1분당 호출 횟수 제한도 포함
     return done, cut, other
 
 
@@ -89,7 +89,7 @@ def main() -> None:
         raise SystemExit("AI가 정해지지 않았습니다. .env를 먼저 적거나 --no-ai로 돌려 주세요.")
     llm = None if args.no_ai else LLM(settings.base_url, settings.model, settings.api_key, settings.effort, settings.timeout, settings.spare)
     embedder = Embedder(settings.store / "menu_vectors.npz")
-    embedder._load()          # 맥에서는 벡터DB를 연 뒤에 모델을 올리면 죽는다
+    embedder._load()          # macOS: 벡터DB보다 모델 먼저 로드 (순서 바뀌면 crash)
     rows = json.loads((config.DATA / "graded.json").read_text(encoding="utf-8"))
     with tempfile.TemporaryDirectory() as folder:
         store = Store(Path(folder))

@@ -1,7 +1,7 @@
 #!/bin/zsh
-# 음식 모형을 다시 굽고 게임에 넣는다. 조각을 나눠 한꺼번에 구워 1분이 안 걸린다.
+# 음식 모형을 다시 구워 게임에 반영. 조각을 나눠 한꺼번에 굽는 방식 (1분 이내).
 #   design/blender/food/build.sh
-# 결과: design/blender/food.blend (원본), cafe/static/models/food.glb (게임이 읽는 것). 담는 법은 cafe/looks.py에 있다
+# 결과: design/blender/food.blend (원본), cafe/static/models/food.glb (게임이 읽는 것). 담는 법은 cafe/looks.py 참고
 set -e -o pipefail
 here=${0:A:h}; baked=$(mktemp -d); blender=${BLENDER:-/Applications/Blender.app/Contents/MacOS/Blender}
 bake() { SHARE=$3 $blender -b --factory-startup --python-exit-code 1 --python $here/$1.py -- $baked/$2.blend | grep BUILT }

@@ -1,10 +1,10 @@
-"""손님 기억. 손님이 한 말을 벡터DB에 쌓고, 뜻이 비슷한 지난날을 찾는다.
+"""손님 기억. 손님이 한 말을 벡터DB에 저장하고, 뜻이 비슷한 지난날 검색.
 
-하루를 한 덩어리로 넣지 않고 오늘 이름, 손님 말, 식후 한 줄을 따로 벡터로 넣는다. 그래야 "신발 다 젖었다"가
-"양말까지 다 젖었다"에 바로 닿는다. 나눠 넣으니 떠올려도 되는 날을 두 배로 찾았다(실험.md 2번).
+하루를 한 덩어리로 넣지 않고 오늘 이름, 손님 말, 식후 한 줄을 따로 벡터로 저장 ("신발 다 젖었다"로
+"양말까지 다 젖었다"를 바로 찾기 위함). 나눠 저장한 결과, 찾아낸 떠올려도 되는 날이 두 배로 증가(실험.md 2번).
 
-기억은 이 컴퓨터의 파일에만 있다. 손님이 영수증을 지우면 벡터까지 같이 지운다.
-위기 말은 여기까지 오지 않는다(safety.py가 먼저 막는다).
+기억은 이 컴퓨터의 파일에만 저장. 손님이 영수증을 지우면 벡터까지 함께 삭제.
+위기 말은 저장 대상에서 제외(safety.py에서 먼저 차단).
 """
 
 from __future__ import annotations
@@ -21,9 +21,9 @@ from words import ago
 
 NAME = "memory"
 FIELDS = [("guest", "text", 64), ("kind", "text", 8), ("day", "int", 0), ("visit", "int", 0), ("text", "text", 1200), ("data", "text", 6000)]
-NEAR = 0.55      # 이보다 멀면 후보로도 올리지 않는다. 정말 이어지는 날인지는 주인장 AI가 정한다
-SURE = 0.70      # AI가 없을 때는 이만큼 가까워야 떠올린다(실험.md 2번)
-FRESH = 0.04                  # 최근 기억을 살짝 앞세운다
+NEAR = 0.55      # 이보다 멀면 후보에서 제외. 정말 이어지는 날인지는 주인장 AI가 판단
+SURE = 0.70      # AI가 없을 때 떠올리는 데 필요한 최소 가까움(실험.md 2번)
+FRESH = 0.04                  # 최근 기억에 주는 작은 가산점
 
 # 같은 날짜 예정의 핵심 단어를 비교할 때 제외할 일반 시간·장소·수식·보조 단어
 PLAN_STOP = frozenset({
@@ -79,7 +79,7 @@ def _plan_tokens(name: str) -> set[str]:
 
 
 def _same_plan(a: dict, b: dict) -> bool:
-    """같은 날짜의 두 예정이 같은 일을 가리키는지 판별한다('면접' vs '회사 면접')."""
+    """같은 날짜의 두 예정이 같은 일을 가리키는지 판별('면접' vs '회사 면접')."""
     if not a.get("on") or a.get("on") != b.get("on"):
         return False
     if a.get("text") and a.get("text") == b.get("text"):
@@ -112,7 +112,7 @@ class Memory:
         return self._last_id
 
     def _add(self, guest: str, kind: str, day: date, texts: list[str], data: dict) -> int:
-        """문장마다 한 줄씩 넣고, 같은 날의 줄은 visit 번호로 묶는다. 첫 줄의 id가 그 번호다."""
+        """문장마다 한 줄씩 저장, 같은 날의 줄은 visit 번호로 묶음. 첫 줄의 id가 그 번호."""
         ids = [self._new_id() for _ in texts]
         shared = {"guest": guest, "kind": kind, "day": day_number(day), "visit": ids[0], "data": json.dumps(data, ensure_ascii=False)}
         self.store.insert(NAME, [{"id": number, "vector": vector.tolist(), "text": text[:380], **shared}
@@ -120,14 +120,14 @@ class Memory:
         return ids[0]
 
     def add_visit(self, guest: str, moment: datetime, said: str, event: str, feeling: str, dish: dict | None, line: str, diary: str, plan: str = "", only: bool = False, mood: str = "") -> int:
-        """한 번의 방문이 기억 하나가 된다. only는 전에 먹은 요리만 시킨 날이다. "비 맞은 날 먹은 거 또 줘"를 넣으면 그날도 비를 맞은 것으로 떠올린다."""
+        """방문 한 번을 기억 하나로 저장. only는 전에 먹은 요리만 시킨 날 ("비 맞은 날 먹은 거 또 줘"를 저장하면 그날도 비를 맞은 것으로 떠올리는 문제)."""
         texts = list(dict.fromkeys(part.strip() for part in (event, "" if only and (event or diary) else said, diary) if part.strip()))
         data = {"at": moment.isoformat(timespec="minutes"), "said": said, "event": event, "feeling": feeling,
                 "dish": dish, "line": line, "diary": diary, "plan": plan, "only": only, "mood": mood}
         return self._add(guest, "visit", moment.date(), texts, data)
 
     def add_note(self, guest: str, kind: str, day: date, text: str, data: dict) -> int | None:
-        """취향이나 못 먹는 것(taste), 앞으로 있을 일(plan). 한 영수증에서 같은 내용은 두 번 적지 않는다. 다른 날 또 말했으면 따로 적어야 한 날을 잊어도 남는다."""
+        """취향이나 못 먹는 것(taste), 앞으로 있을 일(plan) 저장. 한 영수증에서 같은 내용은 중복 제외. 다른 날 또 말했으면 따로 저장 (한 날을 잊어도 유지)."""
         existing = self._rows(guest, kind)
         if any(note["text"] == text and note["data"].get("from") == data.get("from") for note in existing):
             return None
@@ -143,14 +143,14 @@ class Memory:
         return sorted(({**row, "data": json.loads(row["data"])} for row in rows if row["id"] == row["visit"]), key=lambda row: (row["day"], row["id"]), reverse=True)
 
     def visits(self, guest: str, until: date | None = None) -> list[dict]:
-        """until 뒤의 날은 뺀다. [하루 뒤로]로 미리 적어 둔 날을 "아까는"이라고 꺼내지 않는다."""
+        """until 뒤의 날은 제외 ([하루 뒤로]로 미리 적어 둔 날을 "아까는"이라고 꺼내는 것 방지)."""
         return [{"id": str(row["id"]), "day": to_date(row["day"]).isoformat(), **row["data"]} for row in self._rows(guest, "visit") if until is None or row["day"] <= day_number(until)]
 
     def notes(self, guest: str, kind: str) -> list[dict]:
         return [{"id": str(row["id"]), "text": row["text"], "day": to_date(row["day"]).isoformat(), **row["data"]} for row in self._rows(guest, kind)]
 
     def tastes(self, guest: str) -> list[dict]:
-        """손님에게 기억해 둔 입맛·못 먹는 재료 목록. 최신순이며 같은 항목은 대표 한 건으로 정리한다."""
+        """손님에게 기억해 둔 입맛·못 먹는 재료 목록. 최신순이며 같은 항목은 대표 한 건으로 정리."""
         items: list[dict] = []
         seen: set[tuple] = set()
         for row in self._rows(guest, "taste"):
@@ -171,7 +171,7 @@ class Memory:
         return items
 
     def forget_taste(self, guest: str, item_id: int) -> bool:
-        """해당 손님의 taste 기록만 안전하게 지운다. 같은 항목이 여러 날에 걸쳐 중복 저장돼 있으면 함께 정리한다."""
+        """해당 손님의 taste 기록만 안전하게 삭제. 같은 항목이 여러 날에 걸쳐 중복 저장돼 있으면 함께 정리."""
         if isinstance(item_id, bool) or not isinstance(item_id, int):
             return False
         with self._lock:
@@ -186,7 +186,7 @@ class Memory:
                 removed_avoid.update(_clean_avoid(row["data"].get("avoid")))
                 self.store.delete(NAME, f'guest == {quote(guest)} and kind == "taste" and visit == {int(row["visit"])}')
             if removed_avoid:
-                # 같은 재료가 이전 영수증 원문(visit.said/diary)에서 다시 살아나지 않게, 현재까지 저장된 영수증에만 해제 표시를 남긴다.
+                # 같은 재료가 이전 영수증 원문(visit.said/diary)에서 다시 살아나지 않게, 현재까지 저장된 영수증에만 해제 표시 저장
                 visits = self._rows(guest, "visit")
                 from_visits = {
                     name
@@ -201,7 +201,7 @@ class Memory:
             return True
 
     def recall(self, guest: str, queries: list[str], today: date, limit: int = 3) -> list[dict]:
-        """여러 말로 찾아 합친다. 오늘 쌓인 것은 빼고, 비슷하지 않은 것은 돌려주지 않는다."""
+        """여러 말로 찾은 결과 합치기. 오늘 쌓인 것과 비슷하지 않은 것은 제외."""
         best: dict[int, dict] = {}
         for query in dict.fromkeys(q.strip() for q in queries if q and q.strip()):
             where = f'guest == {quote(guest)} and kind == "visit" and day < {day_number(today)}'
@@ -222,7 +222,7 @@ class Memory:
         return found[:limit]
 
     def due_plan(self, guest: str, today: date) -> dict | None:
-        """손님이 앞으로 있다고 했던 일 가운데, 오늘이거나 지난 사흘 안에 지나간 것. 두 날에 말했어도 한 번만 꺼낸다."""
+        """손님이 앞으로 있다고 했던 일 가운데, 오늘이거나 지난 사흘 안에 지나간 것. 두 날에 말했어도 한 번만 반환."""
         noted = self.notes(guest, "plan")
         asked = [n for n in noted if n.get("asked")]
         plans = [
@@ -234,8 +234,8 @@ class Memory:
         return min(plans, key=lambda n: n["on"], default=None)
 
     def mark_asked(self, guest: str, note: dict, today: date) -> None:
-        """두 날에 말한 일이면 둘 다 표시한다. 한쪽에만 표시하면 그 영수증을 지웠을 때 같은 일을 또 꺼낸다.
-        인사를 쓰는 사이 지워진 일이면 그만둔다. [처음으로]가 새로 만든 약속에 표시하면 다시 들어왔을 때 꺼내지 않는다."""
+        """두 날에 말한 일이면 둘 다 표시 (한쪽에만 표시하면 그 영수증을 지웠을 때 같은 일을 또 꺼내는 문제).
+        인사를 쓰는 사이 지워진 일이면 중단 ([처음으로]가 새로 만든 약속에 표시하면 다시 들어왔을 때 꺼내지 않는 문제)."""
         with self._lock:
             noted = self.notes(guest, "plan")
             if all(same["id"] != note["id"] for same in noted):
@@ -248,7 +248,7 @@ class Memory:
                     self._add(guest, "plan", date.fromisoformat(same["day"]), [same["text"]], {"what": same.get("what", ""), "on": same["on"], "from": same.get("from"), "asked": today.isoformat()})
 
     def cannot_eat(self, guest: str) -> set[str]:
-        """못 먹는 재료. AI가 적어 둔 것에, 간직한 손님 말을 코드가 다시 읽은 것을 더한다. AI가 빼먹어도 잊지 않는다."""
+        """못 먹는 재료. AI가 적어 둔 것에, 간직한 손님 말을 코드가 다시 읽은 것 추가 (AI가 빼먹은 재료 누락 방지)."""
         noted = {name for note in self.notes(guest, "taste") for name in note.get("avoid", [])}
         dismissed: dict[str, int] = {}
         for off in self._rows(guest, "off"):
@@ -256,7 +256,7 @@ class Memory:
             for name in _clean_avoid(off["data"].get("avoid")):
                 if until > dismissed.get(name, 0):
                     dismissed[name] = until
-        # 식후 한 줄은 손님 말에 이어서 읽는다. 손님 말은 따로도 읽어야, "우유를 못 마셔요"가 한 줄에 적은 감기 이야기 때문에 그날 일로 바뀌지 않는다
+        # 식후 한 줄은 손님 말에 이어서 읽기. 손님 말은 따로도 확인 필요 ("우유를 못 마셔요"가 한 줄에 적은 감기 이야기 때문에 그날 일로 바뀌는 것 방지)
         from_visits = {
             name
             for visit in self.visits(guest)
@@ -267,8 +267,8 @@ class Memory:
         return noted | from_visits
 
     def forget(self, guest: str, number: str) -> None:
-        """기억 하나를 지운다. 영수증을 지우면 그날 적어 둔 입맛과 앞으로 있을 일도 같이 지운다."""
-        with self._lock:                # 꺼냈다고 표시하는 도중에 지우면 그 표시만 남는다
+        """기억 하나 삭제. 영수증을 지우면 그날 적어 둔 입맛과 앞으로 있을 일도 함께 삭제."""
+        with self._lock:                # 꺼냈다는 표시 도중 삭제 방지 (그 표시만 남는 문제)
             gone = [note["id"] for kind in ("taste", "plan") for note in self.notes(guest, kind) if note.get("from") == str(number)]
             for each in [*gone, number]:
                 self.store.delete(NAME, f"guest == {quote(guest)} and visit == {int(each)}")
