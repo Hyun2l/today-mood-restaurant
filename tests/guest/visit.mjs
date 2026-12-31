@@ -1,5 +1,5 @@
-// 손님 한 명이 식당에 한 번 다녀간다. 보이지 않는 Chrome으로 들어가 한 줄을 적고, 먹고, 영수증을 간직한다.
-// 화면이 바뀔 때마다 그림과 글(log.txt)을 폴더에 남긴다. 쓰는 법은 옆의 README.md에 있다. Node 22 이상.
+// 손님 한 명의 식당 방문 시험. 보이지 않는 Chrome으로 접속, 한 줄 적기, 식사, 영수증 보관까지 진행.
+// 화면이 바뀔 때마다 그림과 글(log.txt)을 폴더에 저장. 사용법은 같은 폴더의 README.md 참고. Node 22 이상.
 //   node tests/guest/visit.mjs <남길 폴더> <손님 이름> "<오늘 한 줄>" ["<영수증에 적을 한 줄>"]
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -22,7 +22,7 @@ function findChrome() {
   const programs = [env.PROGRAMFILES, env['PROGRAMFILES(X86)'], env.LOCALAPPDATA].filter(Boolean);
   const places = [
     env.CHROME,
-    ...kept,        // 평소 쓰는 Chrome은 맥에서 30초쯤 뒤 스스로 꺼진 적이 있어, Playwright가 받아 둔 것을 먼저 쓴다
+    ...kept,        // Playwright가 받아 둔 Chrome 우선 사용 (평소 쓰는 Chrome은 맥에서 30초쯤 뒤 스스로 꺼진 적 있음)
     '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
     path.join(home, 'Applications/Google Chrome.app/Contents/MacOS/Google Chrome'),
     '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
@@ -41,7 +41,7 @@ const nap = ms => new Promise(done => setTimeout(done, ms));
 
 // ---------- 브라우저 열기 ----------
 fs.mkdirSync(folder, { recursive: true });
-const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'guest-'));        // 원래 쓰던 Chrome의 기록과 섞이지 않는다
+const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'guest-'));        // 원래 쓰던 Chrome의 기록과 분리
 const chrome = spawn(findChrome(), ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, `--window-size=${width},${height}`,
   '--no-first-run', '--enable-gpu', ...(process.platform === 'darwin' ? ['--use-angle=metal'] : []), 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
 const opened = await new Promise((done, fail) => {
@@ -62,7 +62,7 @@ socket.onmessage = event => {
   else if (message.method === 'Runtime.exceptionThrown') errors.push(message.params.exceptionDetails.exception?.description || message.params.exceptionDetails.text);
 };
 let gone = false;
-socket.onclose = () => { gone = true; for (const answer of Object.values(waiting)) answer(null); };        // Chrome이 도중에 꺼지면 답을 기다리다 조용히 끝나지 않고 멈췄다고 알린다
+socket.onclose = () => { gone = true; for (const answer of Object.values(waiting)) answer(null); };        // Chrome이 도중에 꺼지면 중단 사실 표시 (응답을 기다리다 조용히 끝나는 것 방지)
 const command = async (method, params = {}) => {
   const answer = gone ? null : await new Promise(done => { waiting[++number] = done; socket.send(JSON.stringify({ id: number, method, params })); });
   if (!answer) throw new Error('Chrome이 도중에 꺼졌다');
@@ -103,7 +103,7 @@ const click = selector => run(`document.querySelector(${JSON.stringify(selector)
 const fill = (selector, text) => run(`const e=document.querySelector(${JSON.stringify(selector)});if(e){e.value=${JSON.stringify(text)};e.dispatchEvent(new Event('input',{bubbles:true}))}`);
 const canWrite = async () => await seen('#mood') && await seen('#tell') && await run("return !document.querySelector('#mood').disabled");
 const cooking = () => seen('#skip');
-const menuOpen = () => run("return !!document.querySelector('#order.chosen #menu button')");        // 메뉴판이 없는 버전에서는 늘 거짓이다
+const menuOpen = () => run("return !!document.querySelector('#order.chosen #menu button')");        // 메뉴판이 없는 버전에서는 항상 false
 async function until(check, seconds, what) {
   for (const end = Date.now() + seconds * 1000; Date.now() < end; await nap(250)) if (await check()) return;
   throw new Error(`${seconds}초를 기다려도 '${what}'에 이르지 못했다`);
@@ -160,7 +160,7 @@ try {
   await command('Page.navigate', { url: `${site}?guest=${encodeURIComponent(guest)}` });
   await until(() => run('return !!window.__ok'), 60, '첫 화면');
   await nap(1500);
-  const watcher = watch().catch(error => error);          // 까닭은 아래 visit()이 알린다
+  const watcher = watch().catch(error => error);          // 오류 원인은 아래 visit()에서 표시
   try { await visit(); } finally { watching = false; await watcher; }
 } catch (error) {
   failed = true;

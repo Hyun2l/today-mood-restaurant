@@ -1,6 +1,6 @@
-# AI 에이전트가 읽거나 인덱싱하지 않도록 민감 파일과 로컬 데이터를 제외한다
+# AI 에이전트가 읽거나 인덱싱하지 않도록 민감 파일과 로컬 데이터 제외
 
-# API 키 파일 (.env.example은 제외하지 않는다)
+# API 키 파일 (.env.example은 읽기 허용)
 .env
 .env.local
 Gemini*.txt
