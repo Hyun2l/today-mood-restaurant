@@ -227,6 +227,7 @@ python cafe/server.py --watch --share
 | `cafe/llm.py`, `cafe/embed.py`, `cafe/store.py` | 언어 모델, 임베딩, Milvus Lite |
 | `cafe/server.py`, `cafe/share.py`, `cafe/watch.py` | 서버, 팀 링크, 저장하면 다시 켜기 |
 | `cafe/static/` | 화면과 조리 동작 |
+| `cafe/static/sound.js`, `cafe/static/sounds/` | 소리를 내는 코드와 녹음한 소리 |
 | `design/blender/` | 3D 모형의 블렌더 원본과 만드는 코드 |
 | `cafe/evaluate.py`, `tests/` | 추천 점수 계산, 자동 검사(`python -m pytest tests`) |
 | [`tests/guest/`](tests/guest/README.md) | AI를 손님으로 앉혀 식당을 써 보고 감상을 듣는 방법 |
@@ -240,6 +241,7 @@ python cafe/server.py --watch --share
 - 레시피: 식품의약품안전처 조리식품의 레시피 DB (이용허락범위 제한 없음)
 - 공개 자료의 손님 말 370문장: [songys/Chatbot_data](https://github.com/songys/Chatbot_data)(MIT) 289문장, [Tatoeba](https://tatoeba.org)(CC BY 2.0 FR) 81문장
 - 임베딩: [dragonkue/BGE-m3-ko](https://huggingface.co/dragonkue/BGE-m3-ko), 벡터DB: [Milvus Lite](https://github.com/milvus-io/milvus-lite), 화면: [three.js](https://threejs.org)(MIT), 글꼴: [갈무리](https://github.com/quiple/galmuri)(OFL)
+- 소리: [Freesound](https://freesound.org)의 CC0 녹음(FSD50K에 실린 것)을 자르고 다듬고 섞음. 하나하나 나온 곳은 [sounds/README.md](cafe/static/sounds/README.md)
 - 위의 그림 두 장은 실제 화면이고, 주인장의 말은 개인 컴퓨터에서 돌린 AI가 앞서 한 답을 다시 틀어 찍었습니다. AI를 기다리는 시간과 일부 장면은 잘랐습니다. 주방 뒤편 그림은 Gemini를 켜고 찍었습니다.
 
 </details>
