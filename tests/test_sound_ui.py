@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import tempfile
 import threading
+import urllib.error
 import urllib.request
 from http.server import ThreadingHTTPServer
 from pathlib import Path
@@ -23,17 +24,17 @@ STATIC = ROOT / "cafe" / "static"
 SOUND_JS = STATIC / "sound.js"
 COOKING_JS = STATIC / "cooking.js"
 INDEX_HTML = STATIC / "index.html"
+SOUNDS = STATIC / "sounds"
 
 
 def test_sound_js_exists_and_exposes_required_api():
     assert SOUND_JS.is_file(), "cafe/static/sound.js 파일이 있어야 합니다"
     src = SOUND_JS.read_text(encoding="utf-8")
 
-    # 순수 Web Audio API 기반, 외부 오디오 파일/네트워크 요청 없음
+    # 소리는 함께 담은 파일에서만 가져오고, 인터넷에서 받지 않음
     assert "AudioContext" in src
     assert "webkitAudioContext" in src
     assert "https://" not in src and "http://" not in src
-    assert ".mp3" not in src and ".wav" not in src and ".ogg" not in src
 
     # 음소거 영속화 및 무음 가드
     assert "localStorage" in src
@@ -62,6 +63,27 @@ def test_sound_js_exists_and_exposes_required_api():
         "toggleMute",
     ):
         assert re.search(rf"\b{method}\b", src), f"sound.js에 {method}가 없습니다"
+
+
+def test_every_recording_is_used_and_credited():
+    src = SOUND_JS.read_text(encoding="utf-8")
+    clips = re.search(r"const CLIPS = \{([\s\S]*?)\n\};", src)
+    loops = re.search(r"const LOOPS = \{([^}]*)\}", src)
+    assert clips and loops
+    used = set(re.findall(r"'([\w-]+)'", clips.group(1))) | set(re.findall(r"(\w+):", loops.group(1)))
+    kept = {file.stem for file in SOUNDS.glob("*.mp3")}
+    assert used == kept, f"없는 파일 {used - kept}, 안 쓰는 파일 {kept - used}"
+
+    credits = (SOUNDS / "README.md").read_text(encoding="utf-8").replace("`chop1`~`chop5`", " ".join(f"`chop{n}`" for n in range(1, 6)))
+    for name in kept:
+        assert f"`{name}`" in credits, f"{name}.mp3가 나온 곳이 sounds/README.md에 없습니다"
+
+
+def test_snowy_scene_has_no_rain():
+    """화면은 눈 오는 밤이므로 빗소리 금지."""
+    assert "눈 오는 밤" in INDEX_HTML.read_text(encoding="utf-8")
+    src = SOUND_JS.read_text(encoding="utf-8")
+    assert "night" in src and not re.search(r"\brain|빗소리|밤비", src, re.I)
 
 
 def test_index_html_wires_sound_module_mute_button_and_cookshots_guard():
@@ -204,6 +226,14 @@ const param = () => ({{
   exponentialRampToValueAtTime() {{}},
   cancelScheduledValues() {{}},
 }});
+let missing = false;
+globalThis.fetch = async (url) => {{
+  if (!/\\/sounds\\/[\\w-]+\\.mp3$/.test(String(url))) throw new Error('unexpected request ' + url);
+  return {{ ok: !missing, status: missing ? 404 : 200, arrayBuffer: async () => new ArrayBuffer(8) }};
+}};
+class MockOfflineAudioContext {{
+  async decodeAudioData() {{ return {{ duration: 30 }}; }}
+}}
 class MockAudioContext {{
   constructor() {{
     this.sampleRate = 44100;
@@ -229,17 +259,19 @@ class MockAudioContext {{
   }}
   createBufferSource() {{
     createdNodes++;
-    return {{ buffer: null, loop: false, connect() {{}}, disconnect() {{}}, start() {{}}, stop() {{ stoppedNodes++; }} }};
+    return {{ buffer: null, loop: false, playbackRate: param(), connect() {{}}, disconnect() {{}}, start() {{}}, stop() {{ stoppedNodes++; }} }};
   }}
 }}
 
 globalThis.window = {{
   AudioContext: MockAudioContext,
+  OfflineAudioContext: MockOfflineAudioContext,
   addEventListener() {{}},
   removeEventListener() {{}},
 }};
 
 const {{ sound }} = await import({json.dumps(SOUND_JS.as_uri())});
+await new Promise((r) => setTimeout(r, 30));        // 소리 파일 준비
 
 // 효과음 재생 시 노드 생성
 const before = createdNodes;
@@ -254,7 +286,7 @@ sound.receipt();
 sound.keep();
 sound.note();
 sound.ding();
-if (createdNodes <= before) throw new Error('expected audio nodes to be created');
+if (createdNodes < before + 11) throw new Error('every sound should create its own source');
 
 // withSilent 가드 중에는 어떤 효과음/루프도 울리지 않음 + 예외 시에도 silent 원복
 const beforeSilent = createdNodes;
@@ -297,10 +329,55 @@ sound.cook('steam');
 if (sound.activeCookKind() !== 'steam') throw new Error('expected cook loop after unmute');
 sound.stopCook();
 if (sound.activeCookKind() !== null) throw new Error('stopCook must clear active loop');
-setTimeout(() => process.exit(0), 220);
+await new Promise((r) => setTimeout(r, 300));
+if (stoppedNodes < 1) throw new Error('a stopped loop must stop its source');
+process.exit(0);
 """
     res_mock = subprocess.run(["node", "--input-type=module", "-e", mock_script], capture_output=True, text=True)
     assert res_mock.returncode == 0, res_mock.stderr
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node가 설치되어 있지 않음")
+def test_missing_recording_never_breaks_the_diner():
+    """소리 파일을 받지 못해도 오류 없이 조용히 진행하고, 다음에 다시 요청."""
+    script = f"""
+let asked = 0;
+globalThis.fetch = async () => {{ asked++; return {{ ok: false, status: 404 }}; }};
+const node = () => ({{ gain: {{ value: 1, setValueAtTime() {{}}, linearRampToValueAtTime() {{}}, exponentialRampToValueAtTime() {{}}, cancelScheduledValues() {{}} }}, connect() {{}}, disconnect() {{}} }});
+class Audio {{ currentTime = 0; state = 'running'; destination = {{}}; createGain() {{ return node(); }} createBufferSource() {{ throw new Error('nothing to play'); }} }}
+globalThis.window = {{ AudioContext: Audio, OfflineAudioContext: class {{}}, addEventListener() {{}}, removeEventListener() {{}} }};
+process.on('unhandledRejection', (error) => {{ console.error(error); process.exit(1); }});
+const {{ sound }} = await import({json.dumps(SOUND_JS.as_uri())});
+await new Promise((r) => setTimeout(r, 30));
+const first = asked;
+sound.door(); sound.ambienceStart(); sound.cook('fry'); sound.receipt();
+await new Promise((r) => setTimeout(r, 30));
+if (first < 20 || asked !== first + 4) throw new Error('should ask again: ' + first + ' ' + asked);
+sound.stopCook(); sound.ambienceStop();
+await new Promise((r) => setTimeout(r, 700));
+process.exit(0);
+"""
+    res = subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True)
+    assert res.returncode == 0, res.stderr
+
+
+def test_server_serves_recordings_as_audio(tmp_path):
+    settings = config.Settings("", "", "", "", tmp_path / "store")
+    place = Restaurant(settings, embedder=FakeEmbedder(), llm=None)
+    server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(place))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        base = f"http://127.0.0.1:{server.server_port}/sounds/"
+        for file in SOUNDS.glob("*.mp3"):
+            with urllib.request.urlopen(base + file.name, timeout=5) as response:
+                assert response.headers.get("Content-Type") == "audio/mpeg"
+                assert response.read() == file.read_bytes()
+        with pytest.raises(urllib.error.HTTPError):
+            urllib.request.urlopen(base + "README.md", timeout=5)
+    finally:
+        server.shutdown()
+        server.server_close()
+        place.store.close()
 
 
 def test_server_serves_sound_js_with_javascript_content_type(tmp_path):

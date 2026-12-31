@@ -1,4 +1,4 @@
-"""손님 화면 3대 체감 업그레이드(기억된 입맛 UI, 주방 뒤편 시각화, 심야 빗소리 앰비언스) 검증."""
+"""손님 화면 3대 체감 업그레이드(기억된 입맛 UI, 주방 뒤편 시각화, 눈 오는 밤 소리) 검증."""
 
 from __future__ import annotations
 
@@ -17,15 +17,11 @@ SOUND_JS = STATIC / "sound.js"
 INDEX_HTML = STATIC / "index.html"
 
 
-def test_sound_js_exports_ambience_api_without_external_assets():
+def test_sound_js_exports_ambience_api():
     src = SOUND_JS.read_text(encoding="utf-8")
 
-    # 외부 오디오 파일이나 네트워크 요청 없음
-    assert "https://" not in src and "http://" not in src
-    assert ".mp3" not in src and ".wav" not in src and ".ogg" not in src
-
-    # 빗소리 앰비언스 API 및 Web Audio 필터 합성 확인
-    for token in ("ambienceStart", "ambienceStop", "isAmbienceActive", "buildRainBuffer", "bandpass", "lowpass"):
+    # 눈 오는 밤 소리의 시작, 정지와 이음매 없는 되풀이
+    for token in ("ambienceStart", "ambienceStop", "isAmbienceActive", "loopStart", "loopEnd"):
         assert re.search(rf"\b{token}\b", src), f"sound.js에 {token}이(가) 없습니다"
 
     # 탭 숨김·페이지 이탈 연동 확인
@@ -69,7 +65,7 @@ const fire = (map, ev) => {{
 
 let createdNodes = 0;
 let stoppedNodes = 0;
-const filters = [];
+const sources = [];
 const gainInitialValues = [];
 
 const makeParam = (record) => ({{
@@ -87,6 +83,10 @@ const makeParam = (record) => ({{
   cancelScheduledValues() {{}},
 }});
 
+globalThis.fetch = async () => ({{ ok: true, arrayBuffer: async () => new ArrayBuffer(8) }});
+class MockOfflineAudioContext {{
+  async decodeAudioData() {{ return {{ duration: 24.4 }}; }}
+}}
 class MockAudioContext {{
   constructor() {{
     this.sampleRate = 44100;
@@ -95,33 +95,22 @@ class MockAudioContext {{
     this.destination = {{}};
   }}
   resume() {{ return Promise.resolve(); }}
-  createBuffer(ch, len) {{
-    const data = new Float32Array(len);
-    return {{ duration: len / this.sampleRate, getChannelData: () => data }};
-  }}
   createGain() {{
     createdNodes++;
     const g = {{ gain: makeParam(gainInitialValues), connect() {{}}, disconnect() {{}} }};
     return g;
   }}
-  createBiquadFilter() {{
-    createdNodes++;
-    const f = {{ type: 'lowpass', frequency: makeParam(), Q: makeParam(), connect() {{}}, disconnect() {{}} }};
-    filters.push(f);
-    return f;
-  }}
-  createOscillator() {{
-    createdNodes++;
-    return {{ type: 'sine', frequency: makeParam(), connect() {{}}, disconnect() {{}}, start() {{}}, stop() {{ stoppedNodes++; }} }};
-  }}
   createBufferSource() {{
     createdNodes++;
-    return {{ buffer: null, loop: false, connect() {{}}, disconnect() {{}}, start() {{}}, stop() {{ stoppedNodes++; }} }};
+    const src = {{ buffer: null, loop: false, playbackRate: makeParam(), connect() {{}}, disconnect() {{}}, start(at, from) {{ this.from = from; }}, stop() {{ stoppedNodes++; }} }};
+    sources.push(src);
+    return src;
   }}
 }}
 
 globalThis.window = {{
   AudioContext: MockAudioContext,
+  OfflineAudioContext: MockOfflineAudioContext,
   addEventListener(ev, fn) {{ addTo(winListeners, ev, fn); }},
   removeEventListener(ev, fn) {{ winListeners.get(ev)?.delete(fn); }},
 }};
@@ -131,6 +120,7 @@ globalThis.document = {{
 }};
 
 const {{ sound }} = await import({json.dumps(SOUND_JS.as_uri())});
+await new Promise((r) => setTimeout(r, 30));        // 소리 파일 준비
 
 // 1) withSilent 가드: 캡처 중에는 절대 시작되지 않고 노드도 만들지 않음
 const beforeSilent = createdNodes;
@@ -145,17 +135,16 @@ sound.setMuted(true);
 sound.setMuted(false);
 if (sound.isAmbienceActive()) throw new Error('silent ambienceStart must not auto-start on unmute');
 
-// 2) 정상 시작 및 멱등성 + 부드러운 저·중역 필터(고주파 치찰음 없음) 검증
+// 2) 정상 시작 및 멱등성 + 이음매 없는 되풀이 검증
 const beforeStart = createdNodes;
 sound.ambienceStart();
 if (!sound.isAmbienceActive()) throw new Error('ambience should be active after ambienceStart');
 if (createdNodes <= beforeStart) throw new Error('ambienceStart should create Web Audio nodes');
 
-// 빗소리 필터들이 부드러운 중·저역(<= 1500Hz, 마스터 4600Hz 제외)에 있는지 확인
-const rainFilters = filters.filter((f) => f.frequency.value <= 1500);
-const hasBandpass = rainFilters.some((f) => f.type === 'bandpass');
-const hasLowpass = rainFilters.some((f) => f.type === 'lowpass');
-if (!hasBandpass || !hasLowpass) throw new Error('rain ambience must use warm bandpass + lowpass filters');
+// 되풀이 구간이 파일 안쪽에 있고, 그 안에서 시작하는지 확인
+const night = sources.at(-1);
+if (!night.loop || !(night.loopStart > 0) || !(night.loopEnd < night.buffer.duration)) throw new Error('the loop must sit inside the recording');
+if (!(night.from >= night.loopStart && night.from <= night.loopEnd)) throw new Error('the loop must start inside itself');
 
 const afterFirstStart = createdNodes;
 sound.ambienceStart();
@@ -200,7 +189,7 @@ sound.setMuted(false);
 if (!sound.isAmbienceActive()) throw new Error('unmuting after muted enter must start ambience');
 sound.ambienceStop();
 
-await new Promise((r) => setTimeout(r, 420));
+await new Promise((r) => setTimeout(r, 700));
 if (stoppedNodes <= 0) throw new Error('stopped ambience nodes must invoke stop() after fade-out');
 """
     res = subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True)

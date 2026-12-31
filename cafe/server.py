@@ -40,7 +40,8 @@ from trace_log import TraceLogger
 
 STATIC = Path(__file__).resolve().parent / "static"
 FILES = {"vendor": {".js": "text/javascript; charset=utf-8", ".woff2": "font/woff2"},      # 인터넷이 없어도 화면이 뜨도록 함께 포함한 파일
-         "models": {".glb": "model/gltf-binary"}}                                         # 블렌더로 만든 모델(design/blender)
+         "models": {".glb": "model/gltf-binary"},                                         # 블렌더로 만든 모델(design/blender)
+         "sounds": {".mp3": "audio/mpeg"}}                                                # 녹음한 소리(sounds/README.md)
 HOST, PORT = "127.0.0.1", 8765
 SEAT_SECONDS = 60 * 60          # 한 시간 동안 조용한 자리 정리
 
@@ -266,12 +267,12 @@ def make_handler(place: Restaurant, key: str = ""):
                     self.send(200, (STATIC / "cooking.js").read_bytes(), FILES["vendor"][".js"])
                 elif url.path == "/sound.js" and (STATIC / "sound.js").is_file():    # 효과음
                     self.send(200, (STATIC / "sound.js").read_bytes(), "application/javascript; charset=utf-8")
-                elif (found := re.fullmatch(r"/(vendor|models)/[\w-][\w.-]*(\.\w+)", url.path)) and found[2] in FILES[found[1]] and (STATIC / url.path[1:]).is_file():
+                elif (found := re.fullmatch(r"/(vendor|models|sounds)/[\w-][\w.-]*(\.\w+)", url.path)) and found[2] in FILES[found[1]] and (STATIC / url.path[1:]).is_file():
                     file, kind = STATIC / url.path[1:], FILES[found[1]][found[2]]
                     made = formatdate(file.stat().st_mtime, usegmt=True)
                     if found[1] == "vendor":
                         self.send(200, file.read_bytes(), kind, "max-age=86400")
-                    elif self.headers.get("If-Modified-Since") == made:      # 모델은 수정 즉시 보이도록 매번 확인, 그대로면 재전송 생략
+                    elif self.headers.get("If-Modified-Since") == made:      # 모델과 소리는 수정 즉시 바뀌도록 매번 확인, 그대로면 재전송 생략
                         self.send(304, b"", kind, "no-cache", made)
                     else:
                         self.send(200, file.read_bytes(), kind, "no-cache", made)
