@@ -36,7 +36,7 @@ def test_cooking_captions_never_name_the_dish():
 def test_dish_is_named_only_after_it_is_handed_over():
     """차례: 주방으로 → 조리 → 건네기 → 카드 → 먹기 전."""
     act = block("function act(t){", "inK=")
-    for step in ("phase==='walk'&&e>7)nx('k1')", "phase==='serve'&&e>5)nx('pick')", "if(e>CARD+.5)nx('wait')"):
+    for step in ("phase==='walk'&&e>7)nx('k1')", "phase==='serve'&&e>5&&clock>=dlg.until)nx('pick')", "if(e>CARD+.5)nx('wait')"):
         assert step in act, step
     assert "after=p=>path()[path().indexOf(p)+1]||'serve'" in HTML
     assert HTML.count("layer('out')") == 1 and "layer('out')" in block("else if(p==='pick'){", "\n")
@@ -52,3 +52,8 @@ def test_what_the_menu_board_used_to_warn_about_is_still_told():
 def test_past_receipt_drops_when_the_keeper_speaks():
     assert "recall(" not in block("async function tell()", "async function make(")
     assert "recall(evening.remembered||evening.past)" in HTML
+
+
+def test_send_button_does_not_flash_back_before_the_keeper_answers():
+    """생각이 끝나면 [말한다]가 되살아난다. 주인장이 답하러 갈 때 적는 칸을 바로 치우지 않으면 한순간 보인다."""
+    assert "layer('')" in block("else if(p==='ok'){", "else if(p==='walk')")
