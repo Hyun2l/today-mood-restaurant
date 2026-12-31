@@ -1,6 +1,7 @@
 #!/bin/bash
 # GitHub Codespaces를 처음 만들 때 한 번 돈다. 식당에 필요한 것을 모두 받아 둔다.
 set -euo pipefail
+exec 9>/tmp/diner-setup.lock && flock 9          # 이미 받는 중이면 끝날 때까지 기다린다
 
 # GPU가 없으므로 CPU용 torch를 받는다. 그냥 받으면 GPU용 파일 몇 GB가 딸려 온다
 pip install --no-cache-dir "$(grep '^torch==' requirements.txt)" --index-url https://download.pytorch.org/whl/cpu

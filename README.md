@@ -170,8 +170,8 @@ gitGraph
 **웹에서 열기 (GitHub Codespaces).** 내 컴퓨터에 아무것도 설치하지 않습니다.
 
 1. 처음 한 번, [GitHub의 Codespaces 설정](https://github.com/settings/codespaces)에서 `GEMINI_API_KEY`라는 이름으로 자기 키를 넣고 이 저장소를 고릅니다.
-2. [![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/Hyun2l/today-mood-restaurant?quickstart=1) 를 누르고, 필요한 것을 다 받을 때까지 기다립니다.
-3. 아래 터미널에 `python cafe/server.py --share`를 치면 팀에게 보낼 링크가 나옵니다.
+2. [![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/Hyun2l/today-mood-restaurant?quickstart=1) 를 누르고, 필요한 것을 다 받을 때까지 기다립니다. 처음에는 몇 분 걸립니다.
+3. 아래 터미널에 `python cafe/server.py --share`를 치면 팀에게 보낼 링크가 나옵니다. `No module named`라고 나오면 `bash .devcontainer/setup.sh`를 치고, 끝난 뒤 다시 켭니다.
 
 무료 시간은 연 사람의 GitHub 계정에서 줄어들고, 결제 수단이 없으면 다 쓴 뒤에 멈출 뿐 돈이 나가지 않습니다. 한동안 쓰지 않으면 꺼지고, 이어서 켜 두어도 12시간이면 꺼집니다. 다 쓰면 [목록](https://github.com/codespaces)에서 Stop을 누릅니다.
 
