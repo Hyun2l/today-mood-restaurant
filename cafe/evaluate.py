@@ -159,7 +159,7 @@ def main(argv: list[str] | None = None) -> None:
     known = {line for dish in kitchen.menu.values() for line in dish.days + dish.when}      # 요리표에 똑같이 적힌 문장은 따로 센다
     saved = json.loads(RESULT.read_text(encoding="utf-8")) if args.more and RESULT.is_file() else {"items": []}
     if args.more and saved.get("model", settings.model) != settings.model:
-        raise SystemExit(f"저장된 결과는 {saved['model']}로 잰 것이라 {settings.model}과 섞을 수 없습니다. --more 없이 처음부터 돌려 주세요.")
+        raise SystemExit(f"저장된 결과는 {saved['model']}로 계산한 것이라 {settings.model}과 섞을 수 없습니다. --more 없이 처음부터 돌려 주세요.")
     rows = saved["items"]
 
     def is_done(row: dict) -> bool:
