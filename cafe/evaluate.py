@@ -51,7 +51,7 @@ def rate(places: list[int], within: int) -> float | None:
 
 
 def pick_failed(answer: dict) -> bool:
-    """AI가 요리를 끝까지 고르지 못하고 끊겼거나 점수 폴백/비메뉴 응답으로 넘어갔는가."""
+    """AI가 요리를 끝까지 고르지 못하고 끊긴 경우, 점수 폴백/비메뉴 응답으로 넘어간 경우 True."""
     if answer.get("kind") != "menu":
         return True
     if answer.get("cut"):
