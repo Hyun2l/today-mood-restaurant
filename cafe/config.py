@@ -48,7 +48,7 @@ class Settings:
     def timeout(self) -> float:
         """AI 한 번을 기다리는 한도(초). 이 컴퓨터에서 도는 모델은 느리므로 더 기다린다.
 
-        바깥 AI는 메뉴까지 두 번 불러 4~7초 걸렸다(현호 님이 잼). 15초가 넘으면 멈춘 것으로 보고 AI 없이 이어 간다.
+        바깥 AI는 메뉴까지 두 번 불러 4~7초 걸렸다(현호 님이 확인). 15초가 넘으면 멈춘 것으로 보고 AI 없이 이어 간다.
         """
         return 180 if "127.0.0.1" in self.base_url or "localhost" in self.base_url else 15
 

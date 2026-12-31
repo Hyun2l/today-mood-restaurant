@@ -18,7 +18,7 @@
 4. **먹으며 주인장의 한마디를 듣습니다.** 오늘 기분에 맞춘 짧은 말입니다. 이어지는 지난날이 있으면 알아봐 주고, 그날의 영수증도 떠오릅니다.
 5. **영수증을 간직합니다.** 여기서 간직한 하루만 다음에 왔을 때 기억합니다.
 
-영수증 뒷면에서는 레시피를 볼 수 있습니다. 간직한 뒤에는 벽의 게시판에 다른 손님에게 보일 쪽지도 한 장 남길 수 있습니다.
+영수증 뒷면에서는 레시피를 볼 수 있습니다. 모아 둔 영수증에서는 주인장이 기억하는 못 먹는 재료를 확인하고 지울 수 있습니다. 간직한 뒤에는 벽의 게시판에 다른 손님에게 보일 쪽지도 한 장 남길 수 있습니다.
 
 ## 어떻게 돌아가나
 
@@ -74,7 +74,8 @@ AI는 틀릴 수 있으므로, 틀리면 안 되는 일은 정해진 규칙이 �
 **한계:**
 
 - 요리에 어울리는 날의 문장은 많은 부분을 AI로 썼고, 팀이 다 읽고 고치지는 못했습니다.
-- AI 채점자 둘이 엄격하게 매겼을 때, 내놓은 요리 셋 가운데 하나라도 알맞은 경우가 37문장 중 25개, 첫째로 권한 요리가 알맞은 경우가 11개였습니다. 실제 손님에게는 아직 물어보지 못했습니다. 잰 방법은 [실험.md](실험.md)에 있습니다.
+- AI 채점자 둘이 모두 알맞다고 한 것만 세었을 때, 주인장이 첫째로 고른 요리가 알맞은 경우는 37문장 중 11개였습니다. 고르기 전의 셋 가운데 하나라도 알맞은 경우는 25개였습니다. 메뉴를 묻지 않는 지금 흐름으로 바꾸기 전의 숫자이고, 실제 손님에게는 아직 물어보지 못했습니다. 채점한 방법은 [실험.md](실험.md)에 있습니다.
+- 무료 AI를 쓰므로 여러 명이 한꺼번에 들어오면 AI의 답이 끊길 수 있습니다. 끊기면 미리 적어 둔 규칙으로 요리를 고르는데, 이때는 덜 알맞습니다.
 - 힘든 말과 못 먹는 음식을 모두 알아듣지는 못합니다. 상담이나 알레르기 관리를 대신할 수 없습니다.
 - 로그인이 없어서 같은 브라우저를 같은 손님으로 봅니다.
 
@@ -94,6 +95,32 @@ python cafe/server.py
 주인장 AI를 켜려면 `.env.example`을 `.env`로 복사하고 자기 `GEMINI_API_KEY`를 적습니다. 키가 없어도 영수증까지 갈 수 있지만, 지난날은 거의 떠올리지 못합니다.
 
 http://127.0.0.1:8765/?guest=demo 로 들어가면 2주 동안 여덟 번 다녀간 단골이 되어 기억하는 모습을 바로 볼 수 있습니다. 이 단골의 기록은 꾸며 낸 것입니다.
+
+## 함께 만든 방법
+
+셋이 각자 branch에서 만들고, PR로 올려 확인한 뒤 main에 합쳤습니다. 이렇게 합친 PR이 20개가 넘습니다. 아래는 실제로 두 사람의 branch를 하나로 합친 예입니다.
+
+```mermaid
+gitGraph
+  commit id: "main"
+  branch design/no-menu
+  commit id: "연재: 메뉴를 묻지 않기"
+  checkout main
+  branch agent/polish-on-pr21
+  commit id: "상욱: 입맛 지우기"
+  checkout main
+  branch integrate/no-menu-and-tastes
+  merge design/no-menu id: "PR 23"
+  merge agent/polish-on-pr21 id: "PR 22, 현호: 겹친 곳 고치기"
+  checkout main
+  merge integrate/no-menu-and-tastes id: "PR 25"
+```
+
+| | 주로 맡은 일 | 대표 PR |
+| --- | --- | --- |
+| 김현호 | 요리 찾기, 힘든 말 안내, 공개 자료의 손님 말, 추천 채점, 합치기 | [#8](https://github.com/Hyun2l/today-mood-restaurant/pull/8), [#18](https://github.com/Hyun2l/today-mood-restaurant/pull/18), [#25](https://github.com/Hyun2l/today-mood-restaurant/pull/25) |
+| 박상욱 | 속뜻 풀기, 지난날을 기억하는 벡터DB, 스스로 도구를 쓰는 주인장, 효과음 | [#2](https://github.com/Hyun2l/today-mood-restaurant/pull/2), [#4](https://github.com/Hyun2l/today-mood-restaurant/pull/4), [#22](https://github.com/Hyun2l/today-mood-restaurant/pull/22) |
+| 장연재 | 기획서, 화면 디자인, 3D 식당과 음식, 조리 장면, 게시판 | [#9](https://github.com/Hyun2l/today-mood-restaurant/pull/9), [#14](https://github.com/Hyun2l/today-mood-restaurant/pull/14), [#23](https://github.com/Hyun2l/today-mood-restaurant/pull/23) |
 
 ---
 
@@ -138,7 +165,17 @@ http://127.0.0.1:8765/?guest=demo 로 들어가면 2주 동안 여덟 번 다녀
 <details>
 <summary><b>팀이 함께 쓰기</b></summary>
 
-한 사람이 자기 컴퓨터에서 식당을 열면, 링크를 받은 사람은 설치 없이 들어와 같은 게시판을 보고 기록을 남깁니다.
+한 사람이 식당을 열면, 링크를 받은 사람은 설치 없이 들어와 같은 게시판을 보고 기록을 남깁니다. 여는 곳은 둘 중 하나입니다.
+
+**웹에서 열기 (GitHub Codespaces).** 내 컴퓨터에 아무것도 설치하지 않습니다.
+
+1. 처음 한 번, [GitHub의 Codespaces 설정](https://github.com/settings/codespaces)에서 `GEMINI_API_KEY`라는 이름으로 자기 키를 넣고 이 저장소를 고릅니다.
+2. [![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/Hyun2l/today-mood-restaurant?quickstart=1) 를 누르고, 필요한 것을 다 받을 때까지 기다립니다. 처음에는 몇 분 걸립니다.
+3. 아래 터미널에 `python cafe/server.py --share`를 치면 팀에게 보낼 링크가 나옵니다. `No module named`라고 나오면 `bash .devcontainer/setup.sh`를 치고, 끝난 뒤 다시 켭니다.
+
+무료 시간은 연 사람의 GitHub 계정에서 줄어들고, 결제 수단이 없으면 다 쓴 뒤에 멈출 뿐 돈이 나가지 않습니다. 한동안 쓰지 않으면 꺼지고, 이어서 켜 두어도 12시간이면 꺼집니다. 다 쓰면 [목록](https://github.com/codespaces)에서 Stop을 누릅니다.
+
+**내 컴퓨터에서 열기.**
 
 맥에서는 `식당 열기.command`를 두 번 누르고, "팀에게도 열까요?"에 `y`를 적습니다. 링크를 만드는 `cloudflared`가 없으면 Homebrew로 받습니다. 다른 컴퓨터에서는 `cloudflared`를 받고 아래를 실행합니다.
 
@@ -147,8 +184,8 @@ python cafe/server.py --watch --share
 ```
 
 - 화면에 나온 링크를 팀에게 보냅니다. 링크에 열쇠가 들어 있으니 팀 밖에 올리지 않습니다.
-- 새로 켤 때마다 링크가 바뀝니다. 창을 닫거나 컴퓨터가 꺼지면 링크도 닫힙니다.
-- 기록은 연 사람의 컴퓨터에 따로 쌓이므로 한 번에 한 사람만 엽니다. 새 링크에서도 이어 쓰려면 링크 뒤에 `&guest=정한이름`을 붙입니다.
+- 새로 켤 때마다 링크가 바뀝니다. 식당이나 컴퓨터가 꺼지면 링크도 닫힙니다.
+- 기록은 연 곳에 따로 쌓이므로 한 번에 한 사람만 엽니다. 새 링크에서도 이어 쓰려면 링크 뒤에 `&guest=정한이름`을 붙입니다.
 - 손님이 적은 말은 주인장 AI(Gemini 등)로 나갑니다. 이름이나 민감한 일은 적지 않습니다.
 
 </details>
@@ -203,6 +240,6 @@ python cafe/server.py --watch --share
 - 레시피: 식품의약품안전처 조리식품의 레시피 DB (이용허락범위 제한 없음)
 - 공개 자료의 손님 말 370문장: [songys/Chatbot_data](https://github.com/songys/Chatbot_data)(MIT) 289문장, [Tatoeba](https://tatoeba.org)(CC BY 2.0 FR) 81문장
 - 임베딩: [dragonkue/BGE-m3-ko](https://huggingface.co/dragonkue/BGE-m3-ko), 벡터DB: [Milvus Lite](https://github.com/milvus-io/milvus-lite), 화면: [three.js](https://threejs.org)(MIT), 글꼴: [갈무리](https://github.com/quiple/galmuri)(OFL)
-- 위의 움직이는 그림은 Gemini를 켜고 찍은 실제 화면입니다. AI를 기다리는 시간과 일부 장면은 잘랐습니다.
+- 위의 그림 두 장은 실제 화면이고, 주인장의 말은 개인 컴퓨터에서 돌린 AI가 앞서 한 답을 다시 틀어 찍었습니다. AI를 기다리는 시간과 일부 장면은 잘랐습니다. 주방 뒤편 그림은 Gemini를 켜고 찍었습니다.
 
 </details>
