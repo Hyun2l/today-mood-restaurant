@@ -1,7 +1,7 @@
-"""주방을 만드는 코드. 자리와 색은 처음 화면과 같고, 모양만 둥글게 다듬었다. 요리와 조리 동작은 화면 코드에 있다.
+"""주방 제작 코드. 자리와 색은 처음 화면과 동일, 모양만 둥글게 수정. 요리와 조리 동작은 화면 코드에 위치.
 
 /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python design/blender/kitchen.py -- design/blender/kitchen.blend
-그다음 export.py로 .glb를 내보낸다. 좌표는 화면(three.js)과 같다: x 오른쪽, y 위, z 앞. 모두 멈춰 있어서 한 부분(kitchen)이다.
+그다음 export.py로 .glb 내보내기 필요. 좌표는 화면(three.js)과 동일: x 오른쪽, y 위, z 앞. 움직이는 것이 없어 한 부분(kitchen)으로 구성.
 """
 import sys
 from math import cos, pi, sin
@@ -20,14 +20,14 @@ WALL, TILES = "#d9c9a0", ["#9cbcb4", "#7fa3a0"]
 CABINET, DOOR, STEEL, IRON = "#59636b", "#6b757d", "#aab4ba", "#2f363c"
 WOOD, COPPER, DUSK, GREEN = "#c99a5e", "#b87a43", "#43261f", "#3f6f68"
 FRONT = KZ + .72                      # 조리대 문이 있는 앞면
-SINK = (-.30, KZ + .43)               # 홀에서 창 너머로 보이는 왼쪽 끝이 x=-1.15. 그릇이 보이게 싱크대를 이만큼 띄웠다
+SINK = (-.30, KZ + .43)               # 홀에서 창 너머로 보이는 왼쪽 끝이 x=-1.15 (그릇이 보이도록 싱크대 간격 확보)
 TOP = 1.0175                          # 조리대 윗면
 
 
 # ---------- 도구 ----------
 def loft(color, levels, corner=5, lid=True, hole=None):
-    """모서리가 둥근 네모를 층층이 쌓아 잇는다. levels는 (높이, 가운데 x, 가운데 z, 너비, 깊이, 모서리 반지름).
-    lid=False면 위를 열어 두고, hole을 주면 위를 막되 그 네모만큼 구멍을 낸다."""
+    """모서리가 둥근 네모를 층층이 쌓아 이은 모양. levels는 (높이, 가운데 x, 가운데 z, 너비, 깊이, 모서리 반지름).
+    lid=False는 위가 열린 모양, hole 지정 시 위를 막고 그 네모만큼 구멍 추가."""
     bm = bmesh.new()
 
     def around(y, cx, cz, w, d, r):
@@ -75,7 +75,7 @@ def worktop():
     box(K, wide - .10, .14, .52, IRON, mid, .08, KZ + .36, soft=.02)                 # 발이 들어가는 자리
     z = KZ + .40
     loft(CABINET, [(.13, mid, z, wide - .04, .56, .03), (.14, mid, z, wide - .01, .59, .035), (.16, mid, z, wide, .60, .035), (.95, mid, z, wide, .60, .035)], lid=False)
-    z, w, d = KZ + .42, wide + .06, .71                       # 상판. 개수대 자리는 뚫어 둔다
+    z, w, d = KZ + .42, wide + .06, .71                       # 상판 (개수대 자리는 구멍)
     edge = [(.9425, -.050), (.947, -.022), (.962, -.004), (.980, 0), (.998, -.004), (1.013, -.022), (1.0175, -.050), (1.0175, -.070)]
     loft(STEEL, [(y, mid, z, w + s, d + s, .05) for y, s in edge], hole=(1.0175, SINK[0], SINK[1], .60, .40, .07))
     box(K, .03, .60, .42, DOOR, right + .005, .54, KZ + .40, soft=.014)              # 옆면
@@ -112,7 +112,7 @@ def sink():
 
 
 def dish(color, rim, x, y, z, r, turn=(0, 0, 0)):
-    """납작한 접시. 가장자리에 색 띠가 하나 있다."""
+    """가장자리에 색 띠가 하나 있는 납작한 접시."""
     turned(K, color, [(0, .004), (r * .62, .004), (r * .74, .010), (r * .97, .028), (r, .027), (r * .98, .019), (r * .74, -.002), (r * .60, -.010), (0, -.010)], x, y, z, turn=turn, seg=28)
     turned(K, rim, [(r * .83, .0195), (r * .84, .0215), (r * .91, .0275), (r * .92, .0255)], x, y, z, turn=turn, seg=28)
 
@@ -123,7 +123,7 @@ def bowl(color, x, y, z, r=.088, h=.072):
 
 
 def dishes():
-    """싱크대 왼쪽에 씻어서 정리한 그릇. 접시는 나무 꽂이에 세우고, 대접과 큰 접시는 포개 둔다."""
+    """싱크대 왼쪽에 씻어서 정리한 그릇. 접시는 나무 꽂이에 세워서, 대접과 큰 접시는 포개서 배치."""
     left, right, z, gap = -1.155, -.835, KZ + .37, .098
     box(K, right - left, .026, .27, TRIM, (left + right) / 2, TOP + .016, z, soft=.011)
     for s in (-1, 1):
@@ -142,7 +142,7 @@ def dishes():
 
 
 def knives():
-    """싱크대와 도마 사이의 칼꽂이. 손잡이가 앞쪽 위로 기울어 나온다."""
+    """싱크대와 도마 사이의 칼꽂이. 손잡이는 앞쪽 위로 기울어진 방향."""
     x, y, z, lean = .140, TOP + .108, KZ + .29, 17
     s, c = sin(lean * pi / 180), cos(lean * pi / 180)
     at = lambda up_, out: (y + up_ * c - out * s, z + up_ * s + out * c)       # 기울어진 나무 토막을 기준으로 한 위치
@@ -250,7 +250,7 @@ def prep_table():
     x, z = 1.45, WZ - .42
     box(K, 2.80, .12, .50, DARK, x, .065, z, soft=.02)
     box(K, 2.90, .86, .60, PANEL[1], x, .53, z, soft=.035, steps=3)
-    box(K, 2.97, .075, .69, WOOD, x, .9675, z, soft=.034, steps=3)                   # 윗면 높이 1.005: 도마가 여기 놓인다
+    box(K, 2.97, .075, .69, WOOD, x, .9675, z, soft=.034, steps=3)                   # 윗면 높이 1.005 (도마를 놓는 자리)
     box(K, .03, .60, .40, PANEL[0], x + 1.452, .52, z, soft=.014)
     for i in range(4):
         cx = x - 1.45 + .03 + .71 * (i + .5)

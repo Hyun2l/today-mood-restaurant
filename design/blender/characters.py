@@ -1,9 +1,9 @@
-"""손님 여덟 명과 곰 주인장, 숟가락과 포크와 젓가락을 만드는 코드. 결과는 .blend 하나로 저장된다.
+"""손님 여덟 명과 곰 주인장, 숟가락과 포크와 젓가락 제작 코드. 결과는 .blend 하나로 저장.
 
 서 있는 손님:  Blender -b --factory-startup --python design/blender/characters.py -- person_4 OUT.blend
 앉은 손님:    SEAT=1 Blender -b --factory-startup --python design/blender/characters.py -- person_4 SEATED.blend
 게임용으로:   Blender -b --factory-startup --python design/blender/lighten.py -- SEATED.blend design/blender/guest_4.blend
-              그다음 export.py로 .glb를 내보낸다. (Blender = /Applications/Blender.app/Contents/MacOS/Blender)
+              그다음 export.py로 .glb 내보내기 필요. (Blender = /Applications/Blender.app/Contents/MacOS/Blender)
 """
 import bpy, bmesh, sys, math
 from mathutils import Vector, Matrix

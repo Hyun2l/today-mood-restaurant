@@ -1,6 +1,6 @@
-"""음식을 만들 때 함께 쓰는 도구. ingredients.py(재료), dishes.py와 plated.py(완성 요리), cooked.py(익힌 조각)가 불러 쓴다.
+"""음식 제작용 공용 도구. ingredients.py(재료), dishes.py와 plated.py(완성 요리), cooked.py(익힌 조각)에서 사용.
 
-색 뒤에 표시를 붙이면 칠하는 법이 달라진다: ~ 옆 색과 번지게, ^ 모서리를 밝게, ! 그늘을 넣지 않게(썰어야 드러나는 단면).
+색 뒤에 붙이는 칠하기 방식 표시: ~ 옆 색과 번지게, ^ 모서리를 밝게, ! 그늘을 넣지 않게(썰어야 드러나는 단면).
 """
 import os
 import random
@@ -31,13 +31,13 @@ def grain(x, y, z, k=1.0):
 
 
 def mix(a, b, t):
-    """두 색을 t만큼 섞는다."""
+    """두 색을 t만큼 섞은 색."""
     t = max(0, min(1, t))
     return "#" + "".join(f"{round(int(a[i:i + 2], 16) * (1 - t) + int(b[i:i + 2], 16) * t):02x}" for i in (1, 3, 5))
 
 
 def shade(stops, t):
-    """(위치, 색) 목록에서 t 자리의 색. 색 수를 줄이려고 24단계로 끊는다."""
+    """(위치, 색) 목록에서 t 자리의 색. 색 수를 줄이기 위해 24단계로 제한."""
     t = round(max(0, min(1, t)) * 24) / 24
     for (a, c), (b, d) in zip(stops, stops[1:]):
         if t <= b:
@@ -46,7 +46,7 @@ def shade(stops, t):
 
 
 def faces(part, color, polys):
-    """앞뒤를 정해서 그리는 면. polys는 (점 목록)의 목록이고 바깥에서 볼 때 반시계로 적는다."""
+    """앞뒤를 정해서 그리는 면. polys는 (점 목록)의 목록, 점 순서는 바깥에서 볼 때 반시계 방향."""
     bm = bmesh.new()
     seen = {}
     for poly in polys:
@@ -75,7 +75,7 @@ def paint_faces(part, by):
 
 
 def box(part, w, h, d, color, x, y, z, soft=.015, turn=(0, 0, 0), steps=3):
-    """모서리를 둥글린 상자. 모서리는 조금 밝게 칠한다."""
+    """모서리를 둥글린 상자. 모서리는 조금 밝은 색."""
     bm = bmesh.new()
     bmesh.ops.create_cube(bm, size=1)
     for v in bm.verts:
@@ -87,8 +87,8 @@ def box(part, w, h, d, color, x, y, z, soft=.015, turn=(0, 0, 0), steps=3):
 
 
 def loaf(part, x0, x1, size, skin, inside, y=None, z=0, wob=None, spots=None, seg=28, flat=.9, rings=26):
-    """x를 따라 눕힌 재료. size(u)는 (앞뒤 반지름, 위아래 반지름), skin(u, a)는 겉색이고 서로 번진다.
-    inside는 단면의 (바깥, 안쪽, 색). 색이 함수면 (a, k, x)를 받고, 넷째 값만큼 잘게 나눠 번지게 칠한다."""
+    """x를 따라 눕힌 재료. size(u)는 (앞뒤 반지름, 위아래 반지름), skin(u, a)는 서로 번지는 겉색.
+    inside는 단면의 (바깥, 안쪽, 색). 색이 함수면 인자는 (a, k, x), 넷째 값만큼 잘게 나눠 번지게 칠하기."""
     round_ = [x0 + (x1 - x0) * (1 - cos(pi * i / rings)) / 2 for i in range(rings + 1)]
     xs = []
     for x in sorted(round_ + [c for c in AT if x0 < c < x1]):
@@ -136,7 +136,7 @@ def loaf(part, x0, x1, size, skin, inside, y=None, z=0, wob=None, spots=None, se
 
 
 def block(part, h, d, color, cap=None, r=.03, y0=0, z0=0, nz=12, ny=7, wave=lambda x, z: 0):
-    """모서리가 둥근 덩어리. color(x, t, s)와 cap(x, t, s)는 겉과 단면의 색이다: t는 아래 0~위 1, s는 뒤 -1~앞 1."""
+    """모서리가 둥근 덩어리. color(x, t, s)와 cap(x, t, s)는 겉과 단면의 색: t는 아래 0~위 1, s는 뒤 -1~앞 1."""
     cap = cap or color
     r = min(r, h * .48, d * .48)
     ys = [r - r * cos(pi / 2 * i / 4) for i in range(5)] + [r + (h - 2 * r) * i / ny for i in range(1, ny)] + [h - r + r * sin(pi / 2 * i / 4) for i in range(5)]
@@ -192,7 +192,7 @@ def disc(part, r, h, top, side=None, wide=(1, 1), turn=(0, 0, 0), at=(0, 0, 0), 
 
 
 def egg(rz, ry=None, p=2.2, tip=0, thin=0):
-    """양 끝이 둥근 굵기. p가 클수록 끝이 뭉툭하고, thin만큼 오른쪽이 가늘다."""
+    """양 끝이 둥근 굵기. p가 클수록 뭉툭한 끝, thin만큼 가늘어지는 오른쪽."""
     ry = ry or rz
     return lambda u: tuple(r * max(tip, max(0, 1 - abs(2 * u - 1) ** p)) ** .5 * (1 - thin * u) for r in (rz, ry))
 
@@ -205,7 +205,7 @@ def coin(part, layers, h=.026, wide=(1, 1), turn=(0, 0, 0), at=(0, 0, 0), seg=22
 
 
 def prism(part, color, pts, h, at=(0, 0, 0), turn=(0, 0, 0), soft=.005):
-    """위에서 본 모양 (x, z)에 두께를 준다."""
+    """위에서 본 모양 (x, z)에 두께 추가."""
     bm = bmesh.new()
     a, b = ([bm.verts.new((x, y, z)) for x, z in pts] for y in (-h / 2, h / 2))
     for i in range(len(pts)):
@@ -224,7 +224,7 @@ def moon(r, a0=0, a1=pi, n=14, r2=0, cx=0, cz=0, w=1):
 
 
 def leaf(part, color, vein, x, y, z, long, wide, turn=0, curl=.02, wave=0, stem=None, frill=.06):
-    """잎 한 장. x 쪽으로 뻗고, 가운데 잎맥과 곁가지가 있다."""
+    """잎 한 장. x 쪽으로 뻗은 모양, 가운데 잎맥과 곁가지 포함."""
     c, s = cos(turn), sin(turn)
 
     def f(u, v, up=0):
@@ -252,14 +252,14 @@ def pip(part, color, x, y, z, long, wide, turn=(0, 0, 0)):
 
 
 def blob(part, rx, ry, rz, color, at=(0, 0, 0), turn=(0, 0, 0), e=1.0, wob=None, flat=1.0, seg=26, n=15):
-    """색이 번지는 둥근 덩어리. color(t, a)의 t는 꼭대기 0~바닥 1, a는 한 바퀴 0~1. e가 작을수록 네모지고, flat 아래는 평평하게 깎는다."""
+    """색이 번지는 둥근 덩어리. color(t, a)의 t는 꼭대기 0~바닥 1, a는 한 바퀴 0~1. e가 작을수록 네모진 모양, flat 아래는 평평하게 깎기."""
     x, y, z = map(radians, turn)
     m = Matrix.Translation(at) @ Matrix.Rotation(y, 4, "Y") @ Matrix.Rotation(z, 4, "Z") @ Matrix.Rotation(x, 4, "X")
     sp = lambda q: (1 if q >= 0 else -1) * abs(q) ** e  # noqa: E731
 
     W = [[wob(j / n, i / seg) if wob else 1 for i in range(seg)] for j in range(n + 1)]
 
-    def near(j, i):                                          # 꼭대기와 바닥에서는 한 바퀴의 평균으로 모아야 주름이 안 잡힌다
+    def near(j, i):                                          # 꼭대기와 바닥은 한 바퀴의 평균으로 모으기 (주름 방지)
         mid = sum(W[j]) / seg
         return mid + (W[j][i] - mid) * min(1, 1.5 * sin(pi * j / n) ** 2)
 
@@ -276,7 +276,7 @@ def blob(part, rx, ry, rz, color, at=(0, 0, 0), turn=(0, 0, 0), e=1.0, wob=None,
 
 
 def donut(part, r, y, thick, color, seg=72, n=12, high=.85):
-    """색이 번지는 둥근 테. thick(a)는 굵기, color(t, a)의 t는 바깥 0에서 위로 한 바퀴 돌아 1이다."""
+    """색이 번지는 둥근 테. thick(a)는 굵기, color(t, a)의 t는 바깥 0에서 위로 한 바퀴 돌아 1."""
     def p(i, j):
         a, b = 2 * pi * i / seg, 2 * pi * j / n
         q = thick(a)
@@ -316,7 +316,7 @@ def shiny(a, b, hi, k=0, at=(.22, .7)):
 
 
 def cloth(part, f, color, nu, nv, thick=.008):
-    """색이 번지는 얇은 조각. f(u, v)는 자리, color(u, v)는 색이다."""
+    """색이 번지는 얇은 조각. f(u, v)는 자리, color(u, v)는 색."""
     by = {}
     P = [[f(i / nu, j / nv) for j in range(nv + 1)] for i in range(nu + 1)]
     low = [[(x, y - thick, z) for x, y, z in row] for row in P]
@@ -335,7 +335,7 @@ def cloth(part, f, color, nu, nv, thick=.008):
 
 # ---------- 굽기 ----------
 RAYS = [Vector((sqrt(1 - q * q) * cos(i * 2.39996), q, sqrt(1 - q * q) * sin(i * 2.39996))) for i, q in ((i, 1 - (2 * i + 1) / 26) for i in range(26))]
-GLOOM = (.40, .25, .21)                                      # 그늘은 회색이 아니라 따뜻한 갈색으로 진다
+GLOOM = (.40, .25, .21)                                      # 그늘 색 (회색이 아닌 따뜻한 갈색)
 
 
 def dark(tree, p, n, reach, floor):
@@ -355,7 +355,7 @@ def dark(tree, p, n, reach, floor):
 
 
 def bake(blend):
-    """부분마다 색을 꼭짓점에 칠한 덩어리 하나로 합친다. 색을 번지게 하고, 틈새는 어둡게, 모서리는 밝게 칠한다."""
+    """부분마다 색을 꼭짓점에 칠한 덩어리 하나로 합치기. 색은 번지게, 틈새는 어둡게, 모서리는 밝게 처리."""
     swap = Matrix(((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
     scene = bpy.context.scene.collection
     paint = bpy.data.materials.new("paint")
@@ -367,7 +367,7 @@ def bake(blend):
     look.layer_name = "Color"
     tree_.links.new(look.outputs["Color"], node.inputs["Base Color"])
     whole = {}
-    only = tuple(q for q in os.environ.get("ONLY", "").split(",") if q)     # 고쳐 볼 때 일부만 굽는다
+    only = tuple(q for q in os.environ.get("ONLY", "").split(",") if q)     # 수정 확인용으로 일부만 굽기
     for (part, color), bm in parts.items():
         if not only or part.startswith(only):
             whole.setdefault(part, []).append((color, bm))
@@ -395,19 +395,19 @@ def bake(blend):
             if not far:
                 break
             bmesh.ops.subdivide_edges(out, edges=far, cuts=1, use_grid_fill=True)
-        # 번지는 면끼리는 점을 붙여야 각지지 않고 매끈해 보인다. 단면과 겉은 붙이지 않는다
+        # 번지는 면끼리는 점 붙이기 (각진 모양 방지), 단면과 겉은 제외
         for hidden in (False, True):
             weld = [v for v in out.verts if v.link_loops and all(loop[layer][3] <= .5 and (loop[layer][3] < .4) == hidden for loop in v.link_loops)]
             bmesh.ops.remove_doubles(out, verts=weld, dist=.00002)
         bmesh.ops.triangulate(out, faces=out.faces[:])
-        # 살짝 울퉁불퉁하게. 자리로만 정해지는 값이라 색이 다른 면끼리도 틈이 벌어지지 않는다
+        # 살짝 울퉁불퉁하게 (자리로만 정해지는 값이라 색이 다른 면 사이에도 틈 없음)
         amount = ROUGH.get(part, ROUGH.get(part.rsplit("_", 1)[0], .005 if is_w else .0025))
         if amount:
             for v in out.verts:
                 w = noise.noise_vector(v.co * 11) * amount + noise.noise_vector(v.co * 37) * amount * .4
                 v.co += Vector((0, w.y, w.z)) if is_w else w
         out.normal_update()
-        # 번지는 색: 같은 자리에 모인 면들의 색을 고르게 섞는다
+        # 번지는 색: 같은 자리에 모인 면들의 색을 고르게 섞기
         pool = {}
         for f in out.faces:
             for loop in f.loops:

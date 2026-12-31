@@ -1,16 +1,16 @@
-"""요리마다 레시피의 조리 순서. 움직임은 static/cooking.js에 있고, 여기서는 무엇을 어떤 순서로 하는지만 적는다.
+"""요리별 레시피의 조리 순서. 움직임은 static/cooking.js에서 처리, 여기에는 무엇을 어떤 순서로 하는지만 작성.
 
-한 줄은 (도마에 올릴 것, 조리 장면들). 조리 장면은 재료 손질과 담기 사이에 많아야 둘이다. 도마에 올릴 것이 없으면 바로 조리부터 한다.
+한 줄은 (도마에 올릴 것, 조리 장면들). 조리 장면은 재료 손질과 담기 사이에 최대 둘. 도마에 올릴 것이 없으면 바로 조리부터 시작.
     boil 끓이기   stir 볶기   grill 굽기   fry 튀기기   mix 버무리기·반죽하기   shape 빚기   roll 말기   pin 반죽 밀기   blend 갈기   bake 오븐에 굽기   steam 찌기
 
-자막에 ' / '를 넣으면 장면 중간에 다음 말로 바뀐다. 재료는 이렇게 적는다.
+자막에 ' / '를 넣으면 장면 중간에 다음 말로 전환. 재료 표기법:
     "beef>stewbeef"          넣을 때 모습 > 익은 모습 (모형 이름은 design/blender/food)
-    "onion>"                 익으면서 녹아 없어진다
+    "onion>"                 익으면서 녹아 없어지는 것
     "noodle~#ea6236/.6*1.1"  ~빛깔/진하기  *크기
     "#c0301a"                국물이나 양념처럼 붓는 것
-    "drum>drum@4"            @몇 개 (안 적으면 크기에 맞춰 정한다)
+    "drum>drum@4"            @몇 개 (생략하면 크기에 맞춰 결정)
     "tray"                   앞 장면에서 튀겨 둔 것
-STEPS에 없는 요리는 plain()이 그릇과 불을 보고 끓이기·볶기·굽기 가운데 하나로 정한다. 그래서 요리를 더할 때 이 파일을 고치지 않아도 된다.
+STEPS에 없는 요리는 plain()이 그릇과 불에 따라 끓이기·볶기·굽기 가운데 하나로 결정 (요리를 추가할 때 이 파일 수정 불필요).
 """
 from __future__ import annotations
 
@@ -41,7 +41,7 @@ def fry(say, food, n=None, **more):
 
 
 def mix(say, *add, has=None, tool="spoon", batter=None, **more):
-    """tool: spoon 주걱, hand 손, whisk 거품기. batter=(섞기 전, 섞은 뒤) 빛깔이면 묽은 반죽이 된다."""
+    """tool: spoon 주걱, hand 손, whisk 거품기. batter=(섞기 전, 섞은 뒤) 빛깔을 주면 묽은 반죽."""
     return act("mix", say, "반죽하기" if batter and "name" not in more else more.pop("name", None), add=list(add), has=has, tool=tool, batter=batter, **more)
 
 
@@ -54,7 +54,7 @@ def blend(say, *add, color, **more):
 
 
 def bake(say, on=None, cake=None, **more):
-    """on: [[처음>구운 뒤, 번호, x, z, 크기, 높이], …]. cake=(굽기 전, 구운 뒤) 빛깔이면 둥근 틀에 반죽을 담아 굽는다."""
+    """on: [[처음>구운 뒤, 번호, x, z, 크기, 높이], …]. cake=(굽기 전, 구운 뒤) 빛깔을 주면 둥근 틀에 반죽을 담아 굽기."""
     return act("bake", say, on=on, cake=cake, **more)
 
 
@@ -165,9 +165,9 @@ STEPS: dict[str, tuple[list[str], list[dict]]] = {
     "수박화채": (["watermelon", "watermelon"], [shape("수박을 동그랗게 떠낸다", "melonball", "#d2452b", name="동그랗게 뜨기"), blend("남은 수박을 곱게 간다", "watermelon", "#f0a898", color="#e07a68")]),
     "복숭아화채": (["peach", "peach"], []),
 }
-FLOURED = {"닭강정": "가루를 골고루 묻힌다", "두부조림": "녹말가루를 묻힌다", "황태탕수육": "튀김 반죽을 입힌다"}      # 썰고 나서 바로 가루를 묻힌다
-POURED = {"곤약냉면", "검은콩국수", "복숭아화채"}                # 차갑게 둔 국물을 부어 낸다
-PLATED = {                                                  # 담는 장면의 자막. 없으면 그릇에 맞는 말을 쓴다(dishes.py의 SERVED)
+FLOURED = {"닭강정": "가루를 골고루 묻힌다", "두부조림": "녹말가루를 묻힌다", "황태탕수육": "튀김 반죽을 입힌다"}      # 썰고 나서 바로 가루를 묻히는 요리
+POURED = {"곤약냉면", "검은콩국수", "복숭아화채"}                # 차갑게 둔 국물을 부어 내는 요리
+PLATED = {                                                  # 담는 장면의 자막 (없으면 그릇에 맞는 말 사용, dishes.py의 SERVED)
     "곤약냉면": "찬 육수를 붓고 면과 고명을 올린다", "검은콩국수": "콩국물을 붓고 면을 담는다", "복숭아화채": "차가운 국물을 붓고 복숭아를 담는다", "수박화채": "갈아 둔 수박을 붓고 동그란 수박을 올린다",
     "카레볶음밥": "그릇에 담고 달걀을 올린다", "해물볶음밥": "그릇에 소복하게 담는다", "계란찜": "위에 고명을 올린다", "단호박푸딩": "위에 고명을 올린다", "두부티라미수": "크림과 소보로를 담는다", "과일타르트": "과일을 하나씩 올린다", "초코타르트": "견과를 하나씩 올린다",
     "단호박피자": "접시에 옮겨 담는다", "단호박팬케이크": "접시에 층층이 쌓는다", "크랜베리 쿠키": "한 김 식혀 접시에 담는다",
@@ -175,7 +175,7 @@ PLATED = {                                                  # 담는 장면의 �
 
 
 def plain(kind: str, vessel: str, look: dict) -> list[dict]:
-    """STEPS에 없는 요리. 그릇과 불을 보고 하나를 고른다."""
+    """STEPS에 없는 요리의 조리 순서. 그릇과 불에 따라 하나 선택."""
     add = [f"{raw}>{done}" if done else raw + ">" for raw, done in zip(look["add"], look["pot"])]
     if vessel == "pan" and look["pan"]:
         return [grill("앞뒤로 노릇하게 굽는다")]
@@ -185,7 +185,7 @@ def plain(kind: str, vessel: str, look: dict) -> list[dict]:
 
 
 def steps(name: str, kind: str, vessel: str, look: dict) -> tuple[list[str], list[dict]]:
-    """(도마에 올릴 것, 화면에 보낼 장면들). 첫 장면은 재료 손질, 끝 장면은 담기다."""
+    """(도마에 올릴 것, 화면에 보낼 장면들). 첫 장면은 재료 손질, 끝 장면은 담기."""
     cut, cook = STEPS.get(name) or (look["cut"], plain(kind, vessel, look))
     acts = [dict(a) for a in cook]
     stove = [a for a in acts if a["do"] in ("boil", "stir")]
@@ -199,7 +199,7 @@ def steps(name: str, kind: str, vessel: str, look: dict) -> tuple[list[str], lis
         if a["do"] == "boil" and acts.index(a) and acts[acts.index(a) - 1].get("in") != a["in"] and "jug" in a and acts[acts.index(a) - 1]["do"] != "blend":
             raise ValueError(f"{name}: 볶던 그릇과 끓이는 그릇이 다르다")
     for a, b in zip(acts, acts[1:]):
-        if a["do"] == "shape" and b["do"] == "grill":        # 빚은 만큼만 굽는다
+        if a["do"] == "shape" and b["do"] == "grill":        # 빚는 개수를 굽는 개수에 맞춤
             a["n"] = len(b["on"])
     out = [act("plate", PLATED.get(name, ""), **{"from": "jar" if name in POURED or (acts and acts[-1]["do"] == "blend") else "set" if acts and acts[-1]["do"] == "steam" else None})]
     if cut:

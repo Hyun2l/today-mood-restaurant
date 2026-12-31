@@ -1,7 +1,7 @@
-"""흔히 아는 모습으로 담으려고 새로 만든 조각들: 익힌 고기, 국거리, 면, 소스. 어디에 얼마나 놓는지는 cafe/looks.py가 정한다.
+"""흔히 아는 모습으로 담기 위해 새로 만든 조각들: 익힌 고기, 국거리, 면, 소스. 놓는 위치와 양은 cafe/looks.py에서 지정.
 
-이름은 dish_조각_번호. 한 조각은 (0,0,0)에 눕혀 두고, 상이나 국물 바닥이 y=0이다. 흰색 조각은 화면에서 요리마다 빛깔을 입힌다.
-혼자 돌리지 않고 build.sh가 넷을 한꺼번에 돌린다.
+이름은 dish_조각_번호. 한 조각은 (0,0,0)에 눕힌 상태, 상이나 국물 바닥이 y=0. 흰색 조각은 화면에서 요리별 빛깔 적용.
+단독 실행 대신 build.sh에서 넷을 한꺼번에 실행.
 """
 import sys
 from math import cos, pi, sin, sqrt
@@ -19,7 +19,7 @@ DIM.update({f"dish_{n}": .55 for n in ("juk", "saealsim", "joraengi", "sundubu",
 
 
 def porridge():
-    # 죽: 퍼진 밥알이 가득한 윗면. 빛깔은 화면에서 입힌다
+    # 죽: 퍼진 밥알이 가득한 윗면 (빛깔은 화면에서 적용)
     disc("dish_juk_0", .312, .016, spots("#fff4d8", "#f3dfb4", 7, 2), wob=lambda a: 1 + .006 * sin(9 * a), bulge=.006, seg=40, n=9)
     for i, (x, z) in enumerate(sun(230, .3)):
         pip("dish_juk_0", ["#ffffff", "#fff6e0", "#fffaf0", "#f0dcb0"][i % 4], x, .013 + .003 * sin(i * 3), z, .0165, .0085, (0, i * 71, (i * 37) % 26 - 13))
@@ -44,7 +44,7 @@ def porridge():
 def meats():
     for k in (0, 1):
         blob(f"dish_stewbeef_{k}", .062, .042, .05, lambda t, a, k=k: mix(mix("#94532e", "#57301e", .5 + 1.5 * grain(cos(a * TAU) * 2, t * 14, sin(a * TAU) * 2 + k * 3)), "#c98a58", max(0, 1 - abs(t - .2) * 9) * max(0, 1 - abs(a - .7) * 6)), (0, .02, 0), e=.55, wob=lambda t, a, k=k: 1 + .07 * sin(a * TAU * 3 + k * 2 + t * 5), seg=24, n=14)
-        # 익은 소고기 한 점: 회갈색이고 가장자리가 말린다
+        # 익은 소고기 한 점: 회갈색, 말린 가장자리
         cloth(f"dish_beefslice_{k}", lambda u, v, k=k: ((u - .5) * .15, .016 + .02 * sin(u * 5 + k * 2) + .01 * sin(v * 6 + u * 3), (v - .5) * (.09 + .02 * sin(u * 7 + k))), lambda u, v, k=k: mix(mix("#a5795a", "#6f4634", .5 + 1.4 * grain(u * 3, v * 14, k * 3)), "#e2c49e", max(0, 1 - abs(v - .82) * 9)), 12, 8, .014)
         # 불고기: 얇고 구불구불하게 볶인 고기
         cloth(f"dish_bulgogi_{k}", lambda u, v, k=k: ((u - .5) * .165, .026 + .024 * sin(u * 9 + k * 2.4) + .013 * sin(v * 7 + u * 5), (v - .5) * (.085 + .025 * sin(u * 9 + k))), lambda u, v, k=k: mix(mix("#8f4f2a", "#4f2817", .5 + 1.5 * grain(u * 5, v * 9, k * 3 + 1)), "#d9a068", max(0, 1.7 * grain(u * 6, v * 8, k + 7) - .35)), 18, 8, .013)
@@ -52,7 +52,7 @@ def meats():
         cloth(f"dish_spicypork_{k}", lambda u, v, k=k: ((u - .5) * .165, .028 + .026 * sin(u * 8 + k * 2.1) + .014 * sin(v * 7 + u * 5), (v - .5) * (.09 + .024 * sin(u * 8 + k * 1.7))), lambda u, v, k=k: mix(mix("#c8472a", "#8a2a18", .45 + 1.4 * grain(u * 5, v * 9, k * 3 + 2)), "#f3b48a", max(0, 1 - abs(v - .86) * 8) + max(0, 1.6 * grain(u * 6, v * 8, k + 4) - .5)), 18, 8, .013)
         # 국에 든 돼지고기: 비계가 붙은 익은 조각
         cloth(f"dish_porkcook_{k}", lambda u, v, k=k: ((u - .5) * .15, .016 + .016 * sin(u * 5 + k * 2) + .006 * sin(v * 6), (v - .5) * .085), lambda u, v, k=k: "#fff0d8" if v > .74 else mix("#e0b08a", "#b9805e", .5 + 1.3 * grain(u * 4, v * 12, k)), 12, 8, .018)
-        # 갈비: 고기 덩어리 옆으로 뼈가 나온다
+        # 갈비: 고기 덩어리 옆으로 나온 뼈
         for name, a, b, hi in (("rib", "#a8744c", "#5c3a28", "#e6c4a0"), ("ribglaze", "#86501f", "#40230f", "#e8aa62")):
             p = f"dish_{name}_{k}"
             blob(p, .098, .056, .064, lambda t, w, a=a, b=b, hi=hi, k=k: mix(mix(a, b, .5 + 1.5 * grain(cos(w * TAU) * 6, t * 3, sin(w * TAU) * 2 + k * 3)), hi, max(0, 1 - abs(t - .2) * 7) * max(0, 1 - abs(w - .7) * 5)), (0, .034, 0), (0, 8 * k, 0), e=.6, wob=lambda t, w, k=k: 1 + .06 * sin(w * TAU * 3 + k * 2 + t * 4), seg=30, n=16)
@@ -65,7 +65,7 @@ def meats():
         tube(p, "#fff0d4", [(.04, .036, 0), (.075, .036, 0), (.108, .036, 0)], [.024, .0165, .016], 9)
         for s in (-1, 1):
             ball(p, "#fff6e2", .118, .036, .013 * s, .017, .015, .015, seg=10)
-        # 소스를 뒤집어쓴 닭 조각 (빛깔은 요리마다)
+        # 소스를 입힌 닭 조각 (요리별 빛깔)
         blob(f"dish_coated_{k}", .066, .044, .052, lambda t, w, k=k: mix(mix("#ffffff", "#d8c0a0", .1 + .8 * t + .7 * grain(cos(w * TAU) * 2, t * 4, sin(w * TAU) * 2 + k)), "#ffffff", max(0, 1 - abs(t - .2) * 6)), (0, .02, 0), e=.8, wob=lambda t, w, k=k: 1 + .09 * sin(w * TAU * 3 + k * 2 + t * 5), seg=24, n=13)
         # 닭강정: 붉은 양념이 윤나게 묻은 튀김
         p = f"dish_spicychicken_{k}"
@@ -75,7 +75,7 @@ def meats():
             r = sqrt(1 - y * y)
             c = [CREAM, "#fff6dc", "#e8b878"][i % 3]
             pip(p, c, .08 * r * cos(i * 2.4 + k), .061 * y, .068 * r * sin(i * 2.4 + k), .0115 if i % 3 < 2 else .013, .0055 if i % 3 < 2 else .009, (0, 50 * i, 0))
-    # 닭강정이 되기 전: 가루를 묻힌 것과 튀긴 것. 셋이 같은 덩어리라서 조리하는 동안 빛깔만 바뀐다
+    # 닭강정이 되기 전: 가루를 묻힌 것과 튀긴 것 (셋이 같은 덩어리라서 조리하는 동안 빛깔만 변경)
     for k in (0, 1):
         lump = lambda t, w, k=k: 1 + .09 * sin(w * TAU * 3 + t * 7 + k) + .06 * sin(w * TAU * 5 - t * 11)  # noqa: E731
         bump = lambda t, w, n, k=k: grain(cos(w * TAU) * n, t * n * 1.6, sin(w * TAU) * n + k * 4)  # noqa: E731
@@ -97,7 +97,7 @@ def meats():
         blob(p, .036, .016, .0205, lambda t, w: mix("#fff2d6", "#d9b98c", max(0, t * 1.5 - .4)), (x, .026 + .004 * sin(i), -.04), seg=18, n=9), blob(p, .021, .012, .0095, lambda t, w: mix("#c07a4e", "#e8c49a", w % .3), (x, .034 + .004 * sin(i), -.04), seg=12, n=7)
     for i, (x, z) in enumerate(sun(20, 1)):
         pip(p, [CREAM, "#fff6dc", LEAF][i % 3], x * .18, .031, z * .045 + .012, .0095, .005, (0, 60 * i, 0))
-    # 낙지 다리: 빨간 양념이 묻고 빨판이 보인다
+    # 낙지 다리: 빨간 양념과 빨판
     for k in (0, 1):
         pts = [(.13 * (u - .5) * 2 * (1 - .35 * u * k), .022 + .02 * sin(u * 5 + k), (.05 + .02 * k) * sin(u * 5.2 + k * 1.3)) for u in (i / 18 for i in range(19))]
         tube(f"dish_octoleg_{k}", "#9a4a52", pts, [.026 * (1 - .72 * i / 18) + .003 for i in range(19)], 9)
@@ -109,14 +109,14 @@ def meats():
 
 def soups():
     for k in (0, 1, 2):
-        # 미역: 검푸른 잎이 겹겹이 구겨져 있다
+        # 미역: 겹겹이 구겨진 검푸른 잎
         cloth(f"dish_seaweed_{k}", lambda u, v, k=k: ((u - .5) * .30, .022 + .024 * sin(u * 8 + k * 2 + v * 3) + .018 * sin(v * 9 + u * 4 + k), (v - .5) * (.17 + .04 * sin(u * 7 + k * 3)) + .02 * sin(u * 6 + k)), lambda u, v, k=k: mix("#173a30", "#3f7050", .35 + 1.5 * grain(u * 7, v * 5, k * 3) + .5 * sin(u * 8 + k * 2 + v * 3) * .5), 22, 10, .007)
         # 순두부: 몽글몽글한 덩어리
         blob(f"dish_sundubu_{k}", .078 - .012 * k, .046, .06 + .006 * k, lambda t, a: mix("#ffffff", "#f0dcc0", max(0, t * 1.5 - .55)), (0, .014, 0), (0, 40 * k, 0), e=.85, wob=lambda t, a, k=k: 1 + .1 * sin(a * TAU * 3 + k * 2 + t * 6) + .07 * sin(a * TAU * 5 - t * 9 + k), seg=28, n=16)
         # 수제비: 손으로 뜯은 얇은 반죽
         disc(f"dish_sujebi_{k}", .072, .016, lambda q, a, k=k: mix("#fffaf0", "#f0d8ac", .2 + 1.1 * grain(q * 3 * cos(a * TAU), q * 3 * sin(a * TAU), k * 4) + .3 * q), wide=(1.15, .82), wob=lambda a, k=k: 1 + .12 * sin(2 * a + k * 2) + .09 * sin(3 * a + k) + .05 * sin(7 * a), seg=34, n=7, bulge=.012, soft=.45, at=(0, .014, 0), turn=(6 * k - 6, 0, 5))
     for k in (0, 1):
-        # 조랭이떡: 가운데가 잘록하다
+        # 조랭이떡: 가운데가 잘록한 모양
         blob(f"dish_joraengi_{k}", .058, .042, .044, lambda t, a: mix("#ffffff", "#ecdcc0", max(0, t * 1.5 - .5)), (0, .014, 0), wob=lambda t, a: .46 + .56 * abs(cos(a * TAU)) ** .9, seg=34, n=15)
         # 풀어서 익힌 달걀
         blob(f"dish_eggdrop_{k}", .075, .024, .05, lambda t, a, k=k: mix("#ffe27a", "#fff8dc", .5 + 1.6 * grain(cos(a * TAU) * 3, t * 4, sin(a * TAU) * 3 + k * 5)), (0, .01, 0), wob=lambda t, a, k=k: 1 + .14 * sin(a * TAU * 3 + k * 2) + .1 * sin(a * TAU * 7 + t * 8), seg=30, n=12)
@@ -154,13 +154,13 @@ def soups():
             cloth(p, lambda u, v, s=s: (.066 * cos(a) + .052 * u * cos(a + 1.5 + .45 * s) + .02 * (v - .5) * u * sin(a), .014 + .012 * u, .066 * sin(a) + .052 * u * sin(a + 1.5 + .45 * s) - .02 * (v - .5) * u * cos(a)), lambda u, v: mix("#f0703e", "#c03a1c", u), 3, 2, .005)
         for s in (-1, 1):
             tube(p, "#e0602e", [(.06, .03, .03), (.082 + .01 * s, .042, .0), (.086 + .02 * s, .036, -.025)], [.0035, .0025, .0015], 4)
-    # 매운탕 생선: 머리, 몸통, 꼬리. 은회색 껍질에 배가 희고 자른 면에 살과 뼈가 보인다
+    # 매운탕 생선: 머리, 몸통, 꼬리. 은회색 껍질, 흰 배, 살과 뼈가 보이는 자른 면
     def scale_(t, a, x=0.0):
         up = sin(a * TAU)
         return mix(mix("#7f93a4", "#3a4654", max(0, .35 - t * 1.1) * 2 + .5 * grain(a * 12, t * 9, 3)), "#fff4e4", max(0, min(1, up * 1.6 + .1 + t * .5)))
 
     def flank(p, x0, x1, w0, w1, n=9):
-        """x를 따라가는 납작한 생선 몸. 등은 뒤(-z), 배는 앞(+z)이다."""
+        """x를 따라가는 납작한 생선 몸. 등은 뒤(-z), 배는 앞(+z)."""
         def f(u, v):
             a, x = pi * v, x0 + (x1 - x0) * u
             w = w0 + (w1 - w0) * u
@@ -231,7 +231,7 @@ def noodles():
         r = .07 + .125 * ((i * 5) % 17) / 16
         w, y = i * 1.9, .02 + .05 * (1 - r / .2) + .009 * (i % 4)
         tube("dish_kal_0", ["#fffaf0", "#f6e6c6", "#ffffff"][i % 3], [(r * (1 + .1 * sin(3 * a + w)) * cos(a + w), y + .014 * sin(2 * a + w), r * (1 + .1 * sin(3 * a + w)) * sin(a + w) * .92) for a in (TAU * .86 * q / 34 for q in range(35))], .0165, 6, flat=.42)
-    # 비빈 면: 접시에 소복한 타래 (빛깔은 요리마다)
+    # 비빈 면: 접시에 소복한 타래 (요리별 빛깔)
     for k, (r, y, n) in enumerate(((.2, .02, 8), (.155, .06, 7), (.105, .098, 6), (.055, .125, 4))):
         for i in range(n):
             r1, w = r - .04 + .08 * i / max(1, n - 1), i * 1.7 + k

@@ -1,7 +1,7 @@
-"""발표용 손님 '단골'. 2주 동안 여덟 번 다녀간 기록이며, 꾸며 낸 이야기다.
+"""발표용 손님 '단골'. 2주 동안 여덟 번 다녀간 가상의 기록.
 
-주소 끝에 ?guest=demo 를 붙여 들어가면 그날 날짜에 맞춰 기록이 저절로 만들어진다.
-주방 뒤편의 '처음으로'를 누르면 다시 이 상태로 돌아간다.
+주소 끝에 ?guest=demo 를 붙여 들어가면 그날 날짜에 맞춰 기록 자동 생성.
+주방 뒤편의 '처음으로'를 누르면 이 상태로 초기화.
 """
 
 from __future__ import annotations
@@ -39,12 +39,12 @@ def seed(memory: Memory, menu: dict, today: date | None = None, guest: str = GUE
     for days, what, after in PLANS:
         on = today + timedelta(days=after)
         memory.add_note(guest, "plan", today - timedelta(days=days), f"{what} ({on.isoformat()})", {"what": what, "on": on.isoformat(), "from": str(made[days])})
-    memory.add_note(guest, "made", today, "단골 기록을 만든 날", {})          # 영수증을 골라 지워도 언제 만든 기록인지 남는다
+    memory.add_note(guest, "made", today, "단골 기록을 만든 날", {})          # 영수증을 골라 지워도 기록을 만든 날짜 유지
     return len(VISITS)
 
 
 def refresh(memory: Memory, menu: dict, today: date | None = None) -> bool:
-    """기록이 없거나 다른 날에 만든 것이면 오늘 기준으로 새로 만든다. 몇 장을 지웠어도 오늘 만든 것이 남아 있으면 그대로 둔다."""
+    """기록이 없거나 다른 날에 만든 것이면 오늘 기준으로 새로 생성. 몇 장을 지웠어도 오늘 만든 것이 남아 있으면 그대로 유지."""
     today = today or date.today()
     if any(note["day"] == today.isoformat() for note in memory.notes(GUEST, "made")):
         return False

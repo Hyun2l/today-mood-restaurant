@@ -1,6 +1,6 @@
-"""내보낸 .glb에서 면의 방향과 색을 작은 숫자로 바꿔 담는다. 보이는 모양은 그대로이고 파일은 4분의 1쯤 작아진다. build.sh가 돌린다.
+"""내보낸 .glb에서 면의 방향과 색을 작은 숫자로 변환. 보이는 모양은 그대로 유지, 파일 크기는 4분의 1쯤 감소. build.sh에서 실행.
 
-glTF 확장 KHR_mesh_quantization을 쓴다. three.js는 따로 설정하지 않아도 읽는다.
+glTF 확장 KHR_mesh_quantization 사용. three.js는 별도 설정 없이 읽기 가능.
 """
 import json
 import struct
@@ -22,7 +22,7 @@ def read(a, width):
     return body[start:start + a["count"] * width]
 
 
-# 조각끼리 같은 자리를 함께 쓰기도 해서, 조각이 아니라 자리마다 한 번씩 옮긴다
+# 조각이 아니라 자리(accessor)마다 한 번씩 변환 (여러 조각이 같은 자리를 함께 쓰는 경우 있음)
 role = {i: name for mesh in doc["meshes"] for part in mesh["primitives"] for name, i in [*part["attributes"].items(), ("index", part["indices"])]}
 for i, a in enumerate(doc["accessors"]):
     name, stride = role[i], None

@@ -1,8 +1,8 @@
-"""재료 48가지의 모형. 재료마다 통째(이름_w), 썬 조각 둘(이름_0, 이름_1), 고기는 익히기 전 조각(이름_r)을 만든다.
+"""재료 48가지의 모형. 재료마다 통째(이름_w), 썬 조각 둘(이름_0, 이름_1), 고기는 익히기 전 조각(이름_r) 추가.
 
-혼자 돌리지 않고 build.sh가 넷을 한꺼번에 돌린다.
-통째 모양은 x -0.46~0.40에 눕히고 도마 바닥을 y=0으로 둔다. 열두 번 썰리는 자리마다 단면을 넣어 두어서, 오른쪽부터 지우면 썬 것처럼 보인다.
-조각은 (0,0,0)에 눕혀 둔다. 색은 꼭짓점에 칠해 재료 하나가 덩어리 하나가 되게 한다.
+단독 실행 대신 build.sh에서 넷을 한꺼번에 실행.
+통째 모양은 x -0.46~0.40에 눕힌 상태, 도마 바닥이 y=0. 열두 번 썰리는 자리마다 단면 포함 (오른쪽부터 지우면 썬 것처럼 보이는 효과).
+조각은 (0,0,0)에 눕힌 상태. 색은 꼭짓점에 칠해 재료 하나를 덩어리 하나로 유지.
 """
 import sys
 from math import cos, pi, radians, sin, sqrt
@@ -20,7 +20,7 @@ ROUGH.update(tofu=.0012, tofu_w=.0025, salmon_w=.002, whitefish_w=.002, cheese=.
 
 # ---------- 뿌리와 열매 ----------
 def roots():
-    # 당근: 끝이 가늘고 마디 줄이 파였다
+    # 당근: 가는 끝, 파인 마디 줄
     def ridge(u):
         return max(0, sin(u * 74 + 3 * sin(u * 23))) ** 6
     loaf("carrot_w", X0 + .05, X1, lambda u: tuple([.098 * min(1, (u * 14 + .25)) ** .5 * (1 - .42 * u ** 1.4) * (1 if u < .97 else .7)] * 2), lambda u, a: mix("#e88a34", "#b8561c", .3 * ridge(u) + .35 + .7 * grain(u * 9, a * 14, 1)),
@@ -31,7 +31,7 @@ def roots():
         tube("carrot_w", [GREEN, LEAF, LIME][i % 3], [(X0 + .06, .095, 0), (X0 + .0, .1 + .03 * sin(a), .02 * cos(a)), (X0 - .07, .11 + .07 * sin(a), .07 * cos(a))], [.011, .007, .01], 6)
     pair("carrot", lambda p, k: disc(p, .076, .03, lambda q, a: shade([(0, "#ffd873"), (.34, "#f9bc4c"), (.46, "#e07f2c"), (.6, "#f09a48"), (1, "#e88a34")], q + .06 * cos(a * 6.283 * 8)), lambda h, a: "#c9641f", (1, .93 + .07 * k), n=6, seg=24))
     pair("carrot_s", lambda p, k: [box(p, .13, .02, .02, ["#e07f2c", "#ee9544"][(i + k) % 2], .01 * i, .004 * i, -.024 + .024 * i, .005, (0, 9 * i - 9 + 12 * k, 0)) for i in range(3)])
-    # 무: 위는 푸르고 아래로 갈수록 희다
+    # 무: 푸른 위쪽, 아래로 갈수록 흰색
     loaf("radish_w", X0 + .04, X1, lambda u: tuple([.135 * min(1, u * 9 + .3) ** .5 * (1 - .1 * u)] * 2), lambda u, a: mix(shade([(0, "#8ab05a"), (.14, LIME), (.3, "#dfe8b0"), (.44, WHITE), (1, WHITE)], u + .05 * grain(a * 9, u * 5, 2)), "#d9cba6", .5 * max(0, sin(u * 90 + 4 * sin(a * 9))) ** 8),
          [(1, .94, "#e6d6b4"), (.94, .87, "#ffffff"), (.87, 0, lambda a, k, x: mix(WHITE, "#efe4c8", .8 * max(0, cos(a * 6.283 * 14)) * k), 4)], y=.125, rings=32)
     for i in range(6):
@@ -59,7 +59,7 @@ def roots():
             prism(p, r, moon(.075, .02, pi - .02, 9, w=.95), .053, (0, .008, -.032))
             prism(p, f, moon(.066, .04, pi - .04, 9, w=.95), .056, (0, .008, -.030))
         pair(name, chunk)
-    # 단호박 반 통: 골이 진 초록 껍질, 속은 주황, 가운데는 비었다
+    # 단호박 반 통: 골이 진 초록 껍질, 속은 주황, 가운데는 빈 모양
     def gourd(u, a):
         g = abs(cos(a * 6.283 * 5.5)) ** 5                    # 골에서 1
         return mix(mix(DARK, "#24482c", .5 + grain(u * 7, a * 20, 5)), "#a9bf74", max(0, min(1, g * .9 + 1.4 * grain(u * 13, a * 40, 6) - .42)))
@@ -244,7 +244,7 @@ def meats():
             z += w
     pair("pork", lambda p, k: belly(p, k, "#c97a52", "#f6dcb4", "#98603f"))
     pair("pork_r", lambda p, k: belly(p, k, "#d98a7a", "#fff0e0", "#dca878"))
-    # 닭고기: 가슴살. 익히면 결대로 찢긴다
+    # 닭고기: 가슴살 (익히면 결대로 찢긴 모양)
     loaf("chicken_w", X0 + .01, X1 - .01, lambda u: tuple(r * max(0, 1 - abs(2 * u - 1) ** 3) ** .5 * (1 - .35 * u) for r in (.175, .11)), lambda u, a: mix("#f3c9ae", "#fff3e6", .35 + .5 * sin(a * 6.283 * 6 + u * 5) + .8 * grain(u * 5, a * 12, 2)), [(1, .94, "#fff0e0"), (.94, 0, lambda a, k, x: mix("#f3c9ae", "#e2a48c", .45 + 1.2 * grain(k * 5, a * 16, x * 5)), 4)], wob=lambda u, a: 1 + .04 * sin(2 * a + 3 * u), y=.09)
 
     def shred(p, k, a="#f3dcc0", b="#dca878", c=WHITE):
@@ -369,7 +369,7 @@ def blocks():
         loaf("chapssal_w", X0, X1 - .01, lambda u: tuple([.066 * max(0, 1 - abs(2 * u - 1) ** 14) ** .5] * 2), lambda u, a: "#ffffff" if .16 < a < .3 else WHITE, [(1, .86, "#e6d6b4"), (.86, 0, WHITE)], y=.063, z=z, seg=18)
     pair("chapssal", lambda p, k: coin(p, [(.064, "#ecdcb4"), (.06, WHITE), (.04, "#ffffff")], .03, (1.3, .86)))
     pair("tteok", lambda p, k: [turned(p, WHITE, [(0, .078), (.02, .078), (.03, .07), (.031, 0), (.03, -.07), (.02, -.078), (0, -.078)], .0, .012, -.0, (0, 20 * k, 90), 12), turned(p, "#e6d6b4", [(0, .0795), (.016, .0795), (.016, .076), (0, .076)], 0, .012, 0, (0, 20 * k, 90), 10), turned(p, "#e6d6b4", [(0, -.076), (.016, -.076), (.016, -.0795), (0, -.0795)], 0, .012, 0, (0, 20 * k, 90), 10)])
-    # 어묵: 노릇한 껍질의 네모 판을 포갰다
+    # 어묵: 노릇한 껍질의 네모 판을 포갠 모양
     for n in range(4):
         block("eomuk_w", .031, .3, lambda x, t, s, n=n: mix("#f3dcb0" if .22 < t < .78 else "#c98f4c", "#93602c", 0 if .22 < t < .78 else .45 + 1.6 * grain(x * 6, s * 3, n * 3 + t)), lambda x, t, s: "#b5763f" if t < .14 or t > .86 or abs(s) > .97 else mix("#f6e3bc", "#e2c48c", .4 + grain(x * 20, t * 9, s * 20)), r=.011, y0=.002 + .034 * n, z0=.012 * (n % 2), nz=10, ny=3)
     pair("eomuk", lambda p, k: [sheet(p, "#c98f4c", lambda u, v: ((u - .5) * .15, .016 * sin(u * 7 + k * 2), (v - .5) * .095 * (1 if k else 1.1 - .55 * u)), 9, 3, .024), sheet(p, "#f3dcb0", lambda u, v: ((u - .5) * .154, .016 * sin(u * 7 + k * 2), (v - .5) * .1 * (1 if k else 1.1 - .55 * u)), 9, 3, .013)] + [ball(p, "#8a5a2c", -.03 + .04 * i, .013 + .016 * sin((.3 + .27 * i) * 7 + k * 2), .012 * (i % 2) - .005, .013, .004, .01, seg=8) for i in range(3)])
@@ -453,7 +453,7 @@ def leaves():
             ball(p, ["#f6b13a", "#ecbc6c"][i % 2], .068, .008, z + .012, .016, .011, .012, (0, 30, 0), 8)
     pair("sprout", sprout)
 
-    # 버섯: 뒷줄은 서 있고 앞줄은 누워서 주름과 기둥이 보인다
+    # 버섯: 뒷줄은 세운 모양, 앞줄은 주름과 기둥이 보이게 눕힌 모양
     for i, (a, b) in enumerate(row(4, .004)):
         c = (a + b) / 2
         for z in (-.09, .095):

@@ -23,7 +23,7 @@ def josa(word: str, pair: str) -> str:
 
 
 def ago(then: date, today: date) -> str:
-    """기억을 말할 때 쓸 날짜. 모델이 날짜를 지어내지 않게 코드가 정해 준다."""
+    """기억을 말할 때 쓸 날짜. 모델이 날짜를 지어내지 않도록 코드에서 결정."""
     days = (today - then).days
     if days <= 0:
         return "오늘"
@@ -33,7 +33,7 @@ def ago(then: date, today: date) -> str:
         return "그저께"
     if days < 7:
         return f"{days}일 전"
-    if days < 14:          # 월요일에 열이틀 전은 지난주가 아니다
+    if days < 14:          # 월요일 기준 열이틀 전은 지난주에서 제외
         return "지난주" if days <= today.weekday() + 7 else f"{days}일 전"
     if days < 28:
         return f"{days // 7}주 전"
@@ -49,7 +49,7 @@ def season(today: date) -> str:
 
 
 # ---------- 활용 ----------
-# 글자 하나를 첫소리, 가운뎃소리, 받침 번호로 나눈다. 가운뎃소리 0ㅏ 4ㅓ 6ㅕ 8ㅗ 9ㅘ 10ㅙ 11ㅚ 13ㅜ 14ㅝ 18ㅡ 20ㅣ, 받침 4ㄴ 8ㄹ 20ㅆ
+# 글자 하나를 첫소리, 가운뎃소리, 받침 번호로 분리. 가운뎃소리 0ㅏ 4ㅓ 6ㅕ 8ㅗ 9ㅘ 10ㅙ 11ㅚ 13ㅜ 14ㅝ 18ㅡ 20ㅣ, 받침 4ㄴ 8ㄹ 20ㅆ
 def split(letter: str) -> tuple[int, int, int]:
     code = ord(letter) - 0xAC00
     return code // 588, code % 588 // 28, code % 28
@@ -63,15 +63,15 @@ WORN = re.compile(r"(?<![가-힣])(놀|만들|힘들|떠들|흔들|까불|졸|�
 
 
 def spell(text: str) -> str:
-    """ㄹ이 떨어져야 하는 말을 바로잡는다. '놀으셨군요'는 '노셨군요', '놀은 날'은 '논 날'이다."""
+    """ㄹ이 떨어져야 하는 말 교정. '놀으셨군요' -> '노셨군요', '놀은 날' -> '논 날'."""
     return WORN.sub(lambda found: found[1][:-1] + join(*split(found[1][-1])[:2], 4 if found[2] else 0), text)
 
 
 def past_stem(word: str) -> str:
-    """'떨어졌, 받았, 했'에서 '떨어지, 받, 하'를 얻는다. 소리만으로 가릴 수 없는 말(들었, 걸었, 지었)은 빈 글자다."""
+    """'떨어졌, 받았, 했'에서 '떨어지, 받, 하' 추출. 소리만으로 구분할 수 없는 말(들었, 걸었, 지었)은 빈 글자 반환."""
     if not word or split(word[-1])[2] != 20 or word[-2:] in ("들었", "걸었", "물었", "지었", "부었", "나았", "이었") and len(word) == 2:
         return ""
-    if word[-1] in "있겠" or re.search(r"(?:실었|깨달았|도왔|고왔|[파노]랬|[그이저]랬|어땠|하얬|빨갰|까맸|퍼렜)$", word):          # 지나간 말이 아니거나, 규칙대로 바뀌지 않는다
+    if word[-1] in "있겠" or re.search(r"(?:실었|깨달았|도왔|고왔|[파노]랬|[그이저]랬|어땠|하얬|빨갰|까맸|퍼렜)$", word):          # 과거형이 아니거나 불규칙하게 바뀌는 말
         return ""
     head, last = word[:-1], word[-1]
     first, middle, _ = split(last)
@@ -89,7 +89,7 @@ def past_stem(word: str) -> str:
 
 
 def day_of(stem: str) -> str:
-    """'떨어지'를 '떨어진'으로. '~한 날'의 '~한'이다."""
+    """'떨어지'를 '떨어진'으로. '~한 날'의 '~한'에 해당."""
     first, middle, last = split(stem[-1])
     if last in (0, 8):
         return stem[:-1] + join(first, middle, 4)

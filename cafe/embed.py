@@ -1,4 +1,4 @@
-"""문장을 뜻이 담긴 숫자 1024개로 바꾼다. 요리와 기억이 같은 모델을 쓴다."""
+"""문장을 뜻이 담긴 숫자 1024개로 변환. 요리와 기억에 같은 모델 사용."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ DIM = 1024
 
 
 class Embedder:
-    """처음 부를 때 모델을 올린다. 한 번 바꾼 문장은 파일에 적어 두고 다시 계산하지 않는다."""
+    """처음 호출할 때 모델 로드. 한 번 변환한 문장은 파일에 저장해 재계산 방지."""
 
     def __init__(self, cache: Path | None = None) -> None:
         self._model = None
@@ -41,14 +41,14 @@ class Embedder:
                 device, dtype = "cpu", torch.float32
             options = {"device": device, "model_kwargs": {"dtype": dtype}}
             try:
-                self._model = SentenceTransformer(MODEL_NAME, local_files_only=True, **options)      # 받아 둔 것이 있으면 인터넷을 쓰지 않는다
+                self._model = SentenceTransformer(MODEL_NAME, local_files_only=True, **options)      # 받아 둔 모델이 있으면 인터넷 사용 안 함
             except (OSError, ValueError):
                 self._model = SentenceTransformer(MODEL_NAME, **options)
             self._model.max_seq_length = 256
         return self._model
 
     def many(self, texts: list[str], keep: bool = False) -> np.ndarray:
-        """keep이 참이면 파일에 적어 둔다. 요리표처럼 늘 같은 문장에만 쓰고, 손님 말에는 쓰지 않는다."""
+        """keep이 참이면 파일에 저장. 요리표처럼 늘 같은 문장에만 사용, 손님 말에는 사용 금지."""
         keys = [self._key(text) for text in texts]
         with self._lock:
             missing = [i for i, key in enumerate(keys) if key not in self._cache]

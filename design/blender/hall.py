@@ -1,9 +1,9 @@
-"""홀을 만드는 코드. 배치와 색은 처음 화면과 같고, 모양만 둥글게 다듬었다.
+"""홀 제작 코드. 배치와 색은 처음 화면과 동일, 모양만 둥글게 수정.
 
 /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python design/blender/hall.py -- design/blender/hall.blend
-그다음 export.py로 .glb를 내보낸다. 좌표는 화면(three.js)과 같다: x 오른쪽, y 위, z 앞.
+그다음 export.py로 .glb 내보내기 필요. 좌표는 화면(three.js)과 동일: x 오른쪽, y 위, z 앞.
 
-따로 떼어 둔 부분(화면이 움직이거나 여러 개 놓는다): noren_0, noren_1, stool, lamp
+따로 분리한 부분(화면에서 움직이거나 여러 개 배치): noren_0, noren_1, stool, lamp
 """
 import sys
 from math import cos, pi, radians, sin
@@ -25,7 +25,7 @@ WALL = "#52684f"
 def floor():
     tones = ["#6b3d27", "#744329", "#613622"]
     box("room", 6.75, .34, 8.65, "#3b2119", 0, -.28, -.78, soft=.07, steps=3)
-    for i in range(22):                                     # 널빤지는 줄마다 색이 바뀌는 자리가 어긋난다
+    for i in range(22):                                     # 널빤지 색이 바뀌는 위치를 줄마다 다르게 배치
         cuts = [-5.0, *sorted((-3.4 + (i * 37 % 23) / 23 * 2.2, .2 + (i * 53 % 19) / 19 * 2.3)), 3.4]
         for k, (a, b) in enumerate(zip(cuts, cuts[1:])):
             box("room", .292, .1, b - a + .02, tones[(i * 5 + k * 7) % 3], -3.15 + i * .3, -.05 - (i % 2) * .001 - k * .0004, (a + b) / 2, soft=.008, steps=1)
@@ -43,7 +43,7 @@ def wainscot(x0, x1, z, first=0):
 def left_wall():
     for h, d, y, z in ((3.6, 4.1, 1.8, -2.95), (3.6, 2.7, 1.8, 2.05), (1.25, 1.6, .62, -.1), (.75, 1.6, 3.22, -.1)):
         box("room", .12, h, d, WALL, -3.25, y, z, soft=0)
-    for a, b, n in ((-2.48, 1.88, 10), (3.12, 3.38, 1)):    # 벽 아래 나무판은 문 자리를 비워 둔다
+    for a, b, n in ((-2.48, 1.88, 10), (3.12, 3.38, 1)):    # 벽 아래 나무판 (문 자리 제외)
         w = (b - a) / n
         for i in range(n):
             box("room", .07, 1.0, w - .014, PANEL[i % 2], -3.165, .54, a + w * (i + .5), soft=.014, steps=1)
@@ -114,7 +114,7 @@ def partition():
 
 
 def noren():
-    """천막 두 장. 위쪽 봉을 중심으로 젖혀진다."""
+    """천막 두 장. 젖혀지는 중심은 위쪽 봉."""
     for i, x in enumerate((-1.2, -.54)):
         name = f"noren_{i}"
         pivots[name] = (x, 2.26, WZ + .1)
@@ -125,10 +125,10 @@ def noren():
             fold = .024 * v ** .7 * sin(u * 2 * pi * 1.5 + i * 1.4) + .010 * v * sin(u * 2 * pi * .7 + 2)
             return Vector((x + s * (1 + .02 * v), 2.27 - .93 * v, z0 + .012 + fold + lift))
 
-        hem = lambda v: .84 < v < .90                       # 아래쪽 흰 줄은 덧대지 않고 천의 색만 바꾼다
+        hem = lambda v: .84 < v < .90                       # 아래쪽 흰 줄은 덧대지 않고 천의 색만 변경
         sheet(name, "#2f4a7c", hang, 20, 32, .016, lambda u, v: not hem(v))
         sheet(name, "#dfe6f4", hang, 20, 32, .016, lambda u, v: hem(v))
-        for lift in (.011, -.025):                          # 동그란 무늬는 앞뒤에서 다 보인다
+        for lift in (.011, -.025):                          # 동그란 무늬를 앞뒤 양쪽에 배치
             sheet(name, "#dfe6f4", lambda u, v: hang(.5 + .185 * v * cos(u * 2 * pi), .435 + .125 * v * sin(u * 2 * pi), lift), 24, 3, .008)
         for u in (.12, .5, .88):
             q = hang(u, 0)
@@ -244,7 +244,7 @@ def leaf(part, color, x, y, z, a, length, width, rise, thick=.012):
 
 # ---------- 바닥에 놓인 것 ----------
 def stool():
-    """원점이 의자 가운데 바닥이다."""
+    """원점은 의자 가운데 바닥."""
     pivots["stool"] = (0, 0, 0)
     turned("stool", "#8c3b2e", [(0, .774), (.15, .771), (.220, .756), (.258, .724), (.264, .692), (.252, .660), (.224, .643), (0, .643)], seg=28)
     tube("stool", "#73302a", ring(0, .676, 0, .259, .259, 28), .011, 6, closed=True)
@@ -257,7 +257,7 @@ def stool():
 
 
 def lamp():
-    """갓만 있다. 원점은 갓의 가운데이고, 줄과 전구와 빛은 화면이 그린다."""
+    """갓만 포함. 원점은 갓의 가운데, 줄과 전구와 빛은 화면 코드에서 처리."""
     pivots["lamp"] = (0, 0, 0)
     turned("lamp", "#d08a3c", [(.045, .125), (.075, .118), (.090, .095), (.135, .070), (.205, .025), (.262, -.035), (.298, -.095), (.312, -.118), (.306, -.128),
                                (.292, -.118), (.250, -.042), (.195, .012), (.120, .055), (.045, .080)], seg=28)
@@ -270,7 +270,7 @@ def plant():
     turned("plant", "#a65a3a", [(.185, .335), (.205, .345), (.218, .335), (.218, .285), (.198, .272), (.182, .15), (.150, .02), (0, .02)], x, 0, z, seg=24)
     turned("plant", "#43261f", [(0, .315), (.19, .31)], x, 0, z, seg=24)
     tube("plant", "#6b4a30", [(x, .30, z), (x + .02, .55, z - .01), (x - .015, .85, z + .01), (x + .01, 1.14, z)], [.026, .022, .017, .010], 8)
-    golden = pi * (3 - 5 ** .5)                             # 도톰한 잎이 둥근 수풀을 이룬다
+    golden = pi * (3 - 5 ** .5)                             # 도톰한 잎으로 만든 둥근 수풀
     for k in range(22):
         h = 1 - (k + .5) / 22 * 1.62
         a, flat = k * golden, (1 - h * h) ** .5
@@ -293,7 +293,7 @@ def roof_snow():
     box("room", .36, .11, 8.66, TRIM, -3.25, 3.64, -.82, soft=.03)
 
     def bank(length, place, seed):
-        """지붕 끝에 쌓인 눈. 높이가 천천히 오르내리고 군데군데 처마 아래로 늘어진다."""
+        """지붕 끝에 쌓인 눈. 완만한 높이 변화, 군데군데 처마 아래로 늘어진 모양."""
         n, m = int(length / .075), 12
         bm = bmesh.new()
         rows = []

@@ -1,7 +1,7 @@
 """1단계: 속뜻 풀기.
 
-손님이 친 한 줄로 바로 답하지 않는다. 먼저 무슨 일이 있었고 지금 무엇이 필요한지 추론해서,
-기억을 찾을 말과 요리를 찾을 말로 바꾼다. 뒤 단계는 모두 이 결과를 보고 움직인다.
+손님이 친 한 줄에 바로 답하지 않고, 먼저 무슨 일이 있었고 지금 무엇이 필요한지 추론해서
+기억을 찾을 말과 요리를 찾을 말로 변환. 뒤 단계는 모두 이 결과를 기준으로 진행.
 """
 
 from __future__ import annotations
@@ -47,7 +47,7 @@ SYSTEM = """너는 눈 오는 밤 작은 식당에서 주인장 곁에 앉아 �
 {"said":"모레 동생이 입대한다","guess":"걱정되고 서운하지만 내색하지 않는 것 같다","need":"조용히 알아주기. 집밥 같은 따뜻함","memory_query":"동생이나 가족과 있었던 날","when_query":"동생이 입대해서 허전하고 걱정되는 날","day_query":"가족을 떠나보내기 앞서 허전한 날","taste_query":"구수하고 짭짤한 집밥 맛","event":"동생 입대를 앞둔 날","feeling":"걱정, 서운함","mood":"슬픈 날","kind":"day","plan_what":"동생 입대","plan_date":"2026-11-05","taste_note":""}"""
 
 TEXT = {"type": "string"}
-MOODS = ["기쁜 날", "지친 날", "슬픈 날", "떨리는 날", "보통 날"]          # 내주는 말의 묶음(keeper.py의 SERVES)과 같다
+MOODS = ["기쁜 날", "지친 날", "슬픈 날", "떨리는 날", "보통 날"]          # 내주는 말의 묶음(keeper.py의 SERVES)과 동일
 SCHEMA = {
     "type": "object",
     "properties": {
@@ -77,8 +77,8 @@ NAME_SCHEMA = {"type": "object", "properties": {"event": TEXT}, "required": ["ev
 
 
 def clean_event(event: str, said: str) -> str:
-    """요리 이름 앞에 붙는 말을 다듬는다. 손님이 붙인 조사가 빠졌으면 되돌린다. '교수님 혼난 날'은 교수님이 혼난 것이 된다."""
-    event = re.sub(r"^오늘\s(?=\S+\s\S)", "", " ".join(event.split()).strip(" .,'\""))          # 다음에 꺼낼 때 "어제는 오늘 졸업한 날"이 된다
+    """요리 이름 앞에 붙는 말 정리. 손님이 붙인 조사가 빠졌으면 복원 (빠지면 '교수님 혼난 날'은 교수님이 혼난 뜻으로 바뀌는 문제)."""
+    event = re.sub(r"^오늘\s(?=\S+\s\S)", "", " ".join(event.split()).strip(" .,'\""))          # 다음에 꺼낼 때 "어제는 오늘 졸업한 날"이 되는 것 방지
     for word in event.split()[:-1]:
         found = re.search(rf"(?<![가-힣]){re.escape(word)}(을|를|이|가|한테|에게|께|에서|이랑|랑|과|와)(?![가-힣])", said)
         if found and len(event) + len(found[1]) <= 16 and not astray(word, found, event, said):
@@ -87,7 +87,7 @@ def clean_event(event: str, said: str) -> str:
 
 
 def astray(word: str, found: re.Match, event: str, said: str) -> bool:
-    """손님이 붙인 조사를 옮기면 뜻이 달라지나. "우산 없이"는 "우산을 없이"가 아니고, "엄마가 써 준 편지"를 찾은 사람은 엄마가 아니다."""
+    """손님이 붙인 조사를 옮기면 뜻이 달라지는지 확인. "우산 없이"는 "우산을 없이"가 아니고, "엄마가 써 준 편지"를 찾은 사람은 엄마가 아님."""
     after = event.split()[event.split().index(word) + 1]
     if after.startswith(("없", "때문", "덕분", "대신")):
         return True
@@ -96,7 +96,7 @@ def astray(word: str, found: re.Match, event: str, said: str) -> bool:
 
 
 def own_name(said: str) -> str:
-    """손님 말의 끝을 그대로 '~한 날'로 바꾼다. "자취방 보일러가 고장 났다"는 "자취방 보일러가 고장 난 날"이다."""
+    """손님 말의 끝을 그대로 '~한 날'로 변환. "자취방 보일러가 고장 났다"는 "자취방 보일러가 고장 난 날"로 변환."""
     words = re.findall(r"[^\s.,!~?…]+", re.split(r"[.!?…]\s*(?=\S)", said.strip())[-1])
     words = words[1:] if len(words) > 1 and words[0] == "오늘" else words
     if not words or not words[-1].endswith("다") or not past_stem(words[-1][:-1]):
@@ -106,11 +106,11 @@ def own_name(said: str) -> str:
     whole, words = len(words), words[start:]
     while len(" ".join(words)) + 2 > 16 and len(words) > 1:
         words = words[1:]
-    return " ".join(words) + " 날" if len(words) > 1 or whole == 1 else ""       # "부른 날"처럼 토막만 남으면 쓰지 않는다
+    return " ".join(words) + " 날" if len(words) > 1 or whole == 1 else ""       # "부른 날"처럼 토막만 남으면 제외
 
 
 def name_day(llm, event: str, said: str) -> str:
-    """오늘의 이름. 손님 말에서 벗어났으면 손님 말을 그대로 줄이고, 그럴 수 없으면 이름만 한 번 더 짓게 한다. 그래도 벗어나면 비워 둔다."""
+    """오늘의 이름. 손님 말에서 벗어났으면 손님 말을 그대로 줄이고, 그럴 수 없으면 이름만 한 번 더 요청. 그래도 벗어나면 빈 값."""
     event = clean_event(event, said)
     wrong = name_problem(event, said)
     if not wrong:
@@ -126,10 +126,10 @@ def name_day(llm, event: str, said: str) -> str:
 
 
 def not_yet(event: str, plan: dict | None, said: str) -> str:
-    """아직 오지 않은 일을 오늘 일처럼 적은 이름을 고친다. "모레 토익 본다"는 "토익을 보는 날"이 아니라 "토익을 앞둔 날"이다."""
+    """아직 오지 않은 일을 오늘 일처럼 적은 이름 수정. "모레 토익 본다"는 "토익을 보는 날"이 아니라 "토익을 앞둔 날"로 변환."""
     if not plan or SOON.search(event) or not re.search(r"[가-힣] 날$", event) or not any(word[:2] in event for word in plan["what"].split()):
         return event
-    if not event.endswith("는 날") and split(event[-3])[2] != 8:         # "시험을 망친 날"은 이미 있은 일이다
+    if not event.endswith("는 날") and split(event[-3])[2] != 8:         # "시험을 망친 날"은 이미 있은 일이라서 제외
         return event
     names = (f"{josa(what, '을/를')} 앞둔 날" for what in (plan["what"], re.sub(r"\s시험$", "", plan["what"])))
     return next((name for name in names if not name_problem(name, said)), "")
@@ -147,7 +147,7 @@ def clean_plan(what: str, on: str, today: date) -> dict | None:
 
 
 def think(llm, text: str, now, asked: str = "") -> dict:
-    """asked는 주인장이 한 번 되물었던 말이다."""
+    """asked는 주인장이 한 번 되물었던 말."""
     user = f"오늘 {clock_words(now)}, 손님 말 \"{text}\""
     if asked:
         user += f"\n주인장이 앞서 \"{asked}\"라고 되물었고, 손님 말에는 그 대답까지 들어 있다. 이제는 되묻지 않으므로 unclear를 고르지 않는다."
@@ -158,7 +158,7 @@ def think(llm, text: str, now, asked: str = "") -> dict:
 
 
 def plain(text: str) -> dict:
-    """AI가 없을 때. 손님 말을 그대로 쓴다."""
+    """AI가 없을 때의 처리. 손님 말을 그대로 사용."""
     kind = "day"
     if re.fullmatch(r"(그냥|오늘|좀|음|흠|몰라|모르겠\w*\b|글쎄\w*\b|그저\s*그\w*\b|그래|그렇\w*\b|\s|[.~?!…])+", text):
         kind = "unclear"

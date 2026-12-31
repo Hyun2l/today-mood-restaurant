@@ -1,11 +1,11 @@
-"""식당 서버. 화면(static/index.html)과 주인장(keeper.py)을 잇는다.
+"""식당 서버. 화면(static/index.html)과 주인장(keeper.py) 연결.
 
     python cafe/server.py       http://127.0.0.1:8765
                                 http://127.0.0.1:8765/?guest=demo   2주 동안 드나든 단골로 들어가기(발표용)
                                 http://127.0.0.1:8765/notes          손님들이 남긴 쪽지를 읽고 벽에 붙이는 곳(가게용)
-    python cafe/server.py --share      팀이 함께 들어올 링크도 만든다 (share.py)
-    python cafe/server.py --watch      코드나 데이터를 저장하면 저절로 다시 켠다 (watch.py)
-    python cafe/server.py --trace-log  주방 뒤편의 단계별 기록을 store/traces에 남긴다 (기본 꺼짐)
+    python cafe/server.py --share      팀이 함께 들어올 링크도 생성 (share.py)
+    python cafe/server.py --watch      코드나 데이터를 저장하면 자동 재시작 (watch.py)
+    python cafe/server.py --trace-log  주방 뒤편의 단계별 기록을 store/traces에 저장 (기본 꺼짐)
 """
 
 from __future__ import annotations
@@ -39,10 +39,10 @@ from store import Store
 from trace_log import TraceLogger
 
 STATIC = Path(__file__).resolve().parent / "static"
-FILES = {"vendor": {".js": "text/javascript; charset=utf-8", ".woff2": "font/woff2"},      # 인터넷이 없어도 화면이 뜨도록 같이 넣어 둔 것
+FILES = {"vendor": {".js": "text/javascript; charset=utf-8", ".woff2": "font/woff2"},      # 인터넷이 없어도 화면이 뜨도록 함께 포함한 파일
          "models": {".glb": "model/gltf-binary"}}                                         # 블렌더로 만든 모델(design/blender)
 HOST, PORT = "127.0.0.1", 8765
-SEAT_SECONDS = 60 * 60          # 한 시간 동안 조용한 자리는 치운다
+SEAT_SECONDS = 60 * 60          # 한 시간 동안 조용한 자리 정리
 
 
 class Restaurant:
@@ -51,7 +51,7 @@ class Restaurant:
         self.menu = load_menu()
         embedder = embedder or Embedder(settings.store / "menu_vectors.npz")
         if isinstance(embedder, Embedder):
-            embedder._load()        # 맥에서는 벡터DB를 연 뒤에 모델을 올리면 죽는다. 모델이 먼저다
+            embedder._load()        # macOS: 벡터DB보다 모델 먼저 로드 (순서 바뀌면 crash)
         store = Store(settings.store)
         self.memory = Memory(store, embedder)
         self.notes = Notes(store, embedder)
@@ -68,7 +68,7 @@ class Restaurant:
         self._keep_lock = Lock()
 
     def set_demo(self) -> None:
-        """발표용 단골의 기록을 오늘 날짜로 맞춘다. 화면이 두 곳에서 한꺼번에 불러도 한 번만 만든다."""
+        """발표용 단골의 기록을 오늘 날짜로 갱신. 화면 두 곳에서 동시에 불러도 한 번만 생성."""
         with self._demo_lock:
             demo.refresh(self.memory, self.menu)
 
@@ -89,7 +89,7 @@ class Restaurant:
 
     @staticmethod
     def now(body: dict) -> datetime:
-        """시연할 때는 화면의 '하루 뒤로'가 later에 날짜를 더해 보낸다."""
+        """시연용 날짜 이동. 화면의 '하루 뒤로'가 later에 더해 보낸 날짜 반영."""
         return datetime.now() + timedelta(days=max(0, min(60, int(body.get("later", 0)))))
 
     # 화면이 부르는 일
@@ -125,7 +125,7 @@ class Restaurant:
         return answer
 
     def keep(self, guest: str, body: dict) -> dict:
-        with self._keep_lock:           # 두 번 눌려 한꺼번에 와도 하루는 한 번만 적는다
+        with self._keep_lock:           # 두 번 눌려 동시에 와도 하루는 한 번만 저장
             visit = self.find_seat(guest, str(body.get("visit", "")))
             if not visit.dish and body.get("dish") in visit.offered:
                 self.keeper.choose(visit, body["dish"])
@@ -135,16 +135,16 @@ class Restaurant:
         return {"trace": list(self.find_seat(guest, str(body.get("visit", ""))).steps)}
 
     def forget(self, guest: str, body: dict) -> dict:
-        with self._keep_lock:           # 적는 도중에 지우면 앞으로 있을 일만 남아, 지운 날을 다시 꺼낸다
+        with self._keep_lock:           # 저장 도중 삭제 방지 (앞으로 있을 일만 남아 지운 날을 다시 꺼내는 문제)
             return self._forget(guest, body)
 
     def _forget(self, guest: str, body: dict) -> dict:
-        with self._lock:                # 지운 날의 자리에서는 쪽지도 받지 않는다. 받으면 그날과 함께 지울 수 없는 쪽지가 남는다
+        with self._lock:                # 지운 날의 자리에서는 쪽지 접수도 제외 (그날과 함께 지울 수 없는 쪽지가 남는 문제 방지)
             for visit in self._seats.values():
                 if visit.guest == guest and (body.get("all") is True or str(body.get("id")) in visit.kept):
                     visit.kept = []
         if body.get("all") is True:
-            with self._demo_lock:       # 단골의 기록을 만드는 도중에 지우면 일부만 남는다
+            with self._demo_lock:       # 단골 기록 생성 도중 삭제 방지 (일부만 남는 문제)
                 self.memory.forget_all(guest)
                 self.notes.forget(guest)
         else:
@@ -179,14 +179,14 @@ class Restaurant:
         return self.keeper.seen(self.find_seat(guest, str(body.get("visit", ""))))
 
     def board(self, guest: str, body: dict) -> dict:
-        """벽의 게시판. 다른 손님의 쪽지를 최근에 붙인 것부터 보낸다. 누가 언제 남겼는지는 보내지 않는다. left는 오늘 이미 한 장 남겼는가다."""
+        """벽의 게시판. 다른 손님의 쪽지를 최근에 붙인 순서로 반환. 누가 언제 남겼는지는 제외. left는 오늘 이미 한 장 남겼는지 여부."""
         return {"notes": [{"text": note["text"], "dish": note["dish"]} for note in self.notes.all("up", but=guest)], "left": bool(self.notes.left(guest, self.now(body).date()))}
 
     def leave(self, guest: str, body: dict) -> dict:
         return self.keeper.leave_note(self.find_seat(guest, str(body.get("visit", ""))), str(body.get("text", "")), self.now(body))
 
     def notes_desk(self, guest: str, body: dict) -> dict:
-        """가게 사람이 쪽지를 읽고 붙이거나 버린다. 이 컴퓨터에서, 또는 --share 링크를 받은 팀만 연다."""
+        """가게 사람이 쪽지를 읽고 붙이거나 버리는 화면. 이 컴퓨터 또는 --share 링크를 받은 팀만 접근 가능."""
         left = []
         if body.get("up"):
             self.notes.approve(str(body["up"]))
@@ -198,7 +198,7 @@ class Restaurant:
 
 
 class Door(ThreadingHTTPServer):
-    """화면 하나가 파일을 열 개 넘게 한꺼번에 받는다. 기본값 5로는 셋이 같이 들어오면 연결이 끊겨 화면이 열리지 않는다."""
+    """동시 연결 대기 수 확대. 화면 하나가 파일을 열 개 넘게 동시에 요청하므로, 기본값 5로는 셋이 같이 들어오면 연결이 끊겨 화면 열기 실패."""
 
     request_queue_size = 128
 
@@ -235,8 +235,8 @@ def make_handler(place: Restaurant, key: str = ""):
             return raw
 
         def let_in(self) -> bool:
-            """팀에게 열어 두었을 때는 열쇠가 든 링크로 들어온 브라우저만 받는다."""
-            if not key and not self.headers.get("Cf-Ray"):          # 열쇠 없이 켠 식당은 바깥 주소로 온 손님을 받지 않는다
+            """팀에게 열어 두었을 때는 열쇠가 든 링크로 들어온 브라우저만 허용."""
+            if not key and not self.headers.get("Cf-Ray"):          # 열쇠 없이 켠 식당은 바깥 주소로 온 손님 차단
                 return True
             if key and share.has_cookie(self.headers.get("Cookie") or "", key):
                 return True
@@ -271,7 +271,7 @@ def make_handler(place: Restaurant, key: str = ""):
                     made = formatdate(file.stat().st_mtime, usegmt=True)
                     if found[1] == "vendor":
                         self.send(200, file.read_bytes(), kind, "max-age=86400")
-                    elif self.headers.get("If-Modified-Since") == made:      # 모델은 고치면 바로 보여야 하니 늘 묻고, 그대로면 다시 보내지 않는다
+                    elif self.headers.get("If-Modified-Since") == made:      # 모델은 수정 즉시 보이도록 매번 확인, 그대로면 재전송 생략
                         self.send(304, b"", kind, "no-cache", made)
                     else:
                         self.send(200, file.read_bytes(), kind, "no-cache", made)
@@ -296,7 +296,7 @@ def make_handler(place: Restaurant, key: str = ""):
                 return
             try:
                 if "application/json" not in (self.headers.get("Content-Type") or ""):
-                    raise ValueError("JSON으로 보내야 한다")      # 다른 사이트가 몰래 부르지 못하게 한다
+                    raise ValueError("JSON으로 보내야 한다")      # 다른 사이트의 몰래 호출 방지
                 size = int(self.headers.get("Content-Length") or 0)
                 if not 0 < size <= 20_000:
                     raise ValueError("보낸 내용이 비었거나 너무 길다")
@@ -308,7 +308,7 @@ def make_handler(place: Restaurant, key: str = ""):
                 self.reply({"error": str(error)}, 410)
             except (ValueError, KeyError, TypeError, OverflowError) as error:
                 self.reply({"error": str(error)}, 400)
-            except Exception as error:  # 화면이 멈추지 않게 까닭만 알리고 서버는 계속 돈다
+            except Exception as error:  # 화면이 멈추지 않게 까닭만 알리고 서버는 계속 실행
                 print(f"{datetime.now():%H:%M:%S} 오류 {type(error).__name__}: {error}", flush=True)
                 self.reply({"error": "주방에 문제가 생겼다"}, 500)
 
@@ -316,7 +316,7 @@ def make_handler(place: Restaurant, key: str = ""):
 
 
 def keep_open(port: int, shared: bool, trace_log: bool = False) -> None:
-    """저장할 때마다 식당을 다시 켠다. 바깥 링크는 처음 한 번만 만든다."""
+    """저장할 때마다 식당 재시작. 바깥 링크는 처음 한 번만 생성."""
     key, tunnel = share.new_key() if shared else "", None
 
     def opened() -> bool:
@@ -325,7 +325,7 @@ def keep_open(port: int, shared: bool, trace_log: bool = False) -> None:
             return True
         if not share.locked(port):
             return False
-        if tunnel is None or tunnel.poll() is not None:          # 인터넷이 끊겨 주소가 닫혔으면 새로 만든다. 링크가 바뀐다
+        if tunnel is None or tunnel.poll() is not None:          # 인터넷이 끊겨 주소가 닫혔으면 새로 생성 (링크 변경)
             tunnel = share.open_door(port, key)
         elif tunnel.words:
             print(f"다시 열었습니다. 링크는 그대로입니다.\n{tunnel.words}", flush=True)
@@ -347,7 +347,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--share", action="store_true", help="팀이 함께 들어올 링크를 만든다")
     parser.add_argument("--watch", action="store_true", help="코드나 데이터를 저장하면 저절로 다시 켠다")
     parser.add_argument("--trace-log", action="store_true", help="주방 뒤편의 단계별 기록을 store/traces에 남긴다")
-    parser.add_argument("--inside", action="store_true", help=argparse.SUPPRESS)        # watch가 켠 식당. 이 말을 모르는 옛 브랜치는 켜지지 않아, 열쇠 없이 바깥에 열리지 않는다
+    parser.add_argument("--inside", action="store_true", help=argparse.SUPPRESS)        # watch가 켠 식당 표시. 이 옵션을 모르는 옛 브랜치는 실행 실패 (열쇠 없이 바깥에 열리는 것 방지)
     return parser
 
 
@@ -357,7 +357,7 @@ def main() -> None:
         keep_open(options.port, options.share, options.trace_log)
         return
     if options.inside:
-        signal.signal(signal.SIGTERM, signal.default_int_handler)       # watch가 끄라고 하면 벡터DB를 닫고 끝낸다
+        signal.signal(signal.SIGTERM, signal.default_int_handler)       # watch의 종료 요청 시 벡터DB를 닫고 종료
     settings = config.load()
     print("재료를 꺼내는 중입니다. 처음 한 번은 모델을 받느라 몇 분 걸립니다.", flush=True)
     place = Restaurant(settings, trace_log=True if options.trace_log else None)

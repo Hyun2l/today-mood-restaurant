@@ -110,7 +110,7 @@ def test_index_html_watch_recognizes_agent_recall_step_names():
     patterns = [re.compile(found) for found in re.findall(r"/([^/]+)/\.test\(q\.name\)", body)]
     step_re = next((found for found in patterns if found.search("지난날 떠올리기")), None)
     assert step_re, "watch()가 정규식으로 기억 검색 단계명을 검사해야 합니다"
-    dish_re = next((found for found in patterns if found.search("요리 찾기")), None)          # 처음 온 손님은 지난날이 없어서 요리를 찾은 때에 말을 바꾼다
+    dish_re = next((found for found in patterns if found.search("요리 찾기")), None)          # 처음 온 손님은 지난날이 없어서 요리를 찾은 때에 문구 변경
     assert dish_re and dish_re.search("주인장이 요리 찾기") and not dish_re.search("한 줄 읽기") and not dish_re.search("지난날 떠올리기")
     for name in ("지난날 떠올리기", "주인장이 기억 찾기", "주인장이 기억을 더 찾기"):
         assert step_re.search(name), f"watch()가 '{name}' 단계명을 인식하지 못합니다"
@@ -120,7 +120,7 @@ def test_index_html_watch_recognizes_agent_recall_step_names():
 
 def test_index_html_board_header_clears_mute_button_across_breakpoints():
     html = INDEX_HTML.read_text(encoding="utf-8")
-    # 761~1120px(중간 창·태블릿 가로)과 <=760px(모바일) 모두 #board header 우측 여백이 #mute(right:16px, width:40px)와 겹치지 않아야 한다
+    # 761~1120px(중간 창·태블릿 가로)과 <=760px(모바일) 모두 #board header 우측 여백과 #mute(right:16px, width:40px)의 겹침 방지 필요
     mid = re.search(r"@media\(max-width:(\d+)px\)\{#board header\{padding-right:(\d+)px\}\}", html)
     assert mid, "중간 해상도(761~1100px+)용 #board header padding-right 보정이 필요합니다"
     mid_bp, mid_pad = int(mid.group(1)), int(mid.group(2))

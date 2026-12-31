@@ -80,14 +80,14 @@ def make_keeper(tmp_path):
     ("의사가 토마토는 이틀 동안 금지래요", {"토마토"}),
 ])
 def test_roundabout_refusal_is_today_only(text, expected_today):
-    """돌려 말한 거부·임시 금지는 그날만 빼고 영구 알레르기로 과잉 저장하지 않는다."""
+    """돌려 말한 거부·임시 금지는 그날만 제외, 영구 알레르기로 과잉 저장 없음."""
     today, always, _passed = cannot_eat(text)
     assert today == expected_today
     assert always == set()
 
 
 def test_roundabout_refusal_is_not_over_saved_by_ai_note():
-    """AI 입맛 요약이 단순화해 적어도 임시 금지 문장은 영구 알레르기로 굳히지 않는다."""
+    """AI 입맛 요약이 단순화해 적어도 임시 금지 문장은 영구 알레르기로 저장 안 됨."""
     today, always = allergens_noted("토마토를 못 먹는다", "토마토는 이틀 동안 금지래요")
     assert today == {"토마토"} and always == set()
     today2, always2 = allergens_noted("소고기 거부", "소고기는 쳐다보기도 싫네요")
@@ -104,7 +104,7 @@ def test_roundabout_refusal_is_not_over_saved_by_ai_note():
     "빵 말고 면 먹고 싶어요",
 ])
 def test_roundabout_has_no_false_positives(text):
-    """금지 해제, 먹고 싶은 말, 모기·감기·우연한 '싫은 날'에는 오탐이 없어야 한다."""
+    """금지 해제, 먹고 싶은 말, 모기·감기·우연한 '싫은 날'에는 오탐 없음."""
     assert cannot_eat(text)[:2] == (set(), set())
 
 
@@ -125,12 +125,12 @@ def test_roundabout_has_no_false_positives(text):
     "민수랑 지연이가 우유를 못 마셔서",
 ])
 def test_third_person_korean_names_are_not_saved_as_guest_allergy(text):
-    """한글 이름(2~3음절) + 조사(가/이/는/은)의 3인칭 알레르기·거부는 손님 본인으로 저장하지 않는다."""
+    """한글 이름(2~3음절) + 조사(가/이/는/은)의 3인칭 알레르기·거부는 손님 본인으로 저장 안 됨."""
     assert cannot_eat(text)[:2] == (set(), set())
 
 
 def test_third_person_name_ask_does_not_save_permanently():
-    """동행 이름의 빼 달라는 요청은 그날만 빼고 손님 영구 알레르기로 저장하지 않는다."""
+    """동행 이름의 빼 달라는 요청은 그날만 제외, 손님 영구 알레르기로 저장 안 됨."""
     today, always, _ = cannot_eat("민수가 새우 빼 달래요. 알레르기 있어요")
     assert today == {"새우"} and always == set()
 
@@ -145,7 +145,7 @@ def test_third_person_name_ask_does_not_save_permanently():
     ("의사가 새우 먹지 말래요", ({"새우"}, {"새우"})),
     ("울다가 새우 먹고 입술이 부었어요", ({"새우"}, {"새우"})),
     ("감기라 우유 못 마셔요. 먹으면 두드러기 나요", ({"우유"}, {"우유"})),
-    # 1인칭 부사·보조사·일반 명사·관형어(-는)가 3인칭 인명으로 오인되지 않아야 한다
+    # 1인칭 부사·보조사·일반 명사·관형어(-는)의 3인칭 인명 오인 방지
     ("참고로는 새우 알레르기 있어요", ({"새우"}, {"새우"})),
     ("실제로는 새우 알레르기 있어요", ({"새우"}, {"새우"})),
     ("정확히는 새우 알레르기예요", ({"새우"}, {"새우"})),
@@ -162,7 +162,7 @@ def test_third_person_name_ask_does_not_save_permanently():
     ("말하는 새우 알레르기 있어요", ({"새우"}, {"새우"})),
 ])
 def test_existing_normal_and_guest_cases_preserved(text, expected):
-    """'엄마가 준 새우', '사장님 새우 알레르기 있어요', 1인칭 부사·일반명사·본인 이야기는 100% 유지한다."""
+    """'엄마가 준 새우', '사장님 새우 알레르기 있어요', 1인칭 부사·일반명사·본인 이야기는 100% 유지."""
     assert cannot_eat(text)[:2] == expected
 
 
@@ -181,7 +181,7 @@ def test_existing_normal_and_guest_cases_preserved(text, expected):
     ("회식 다녀왔어요. 사장님 새우 알레르기 있으시대요", (set(), set())),
 ])
 def test_hoesik_sentence_boundary_for_sajangnim(text, expected):
-    """앞 문장에만 지나간 회식이 있고 새 문장에서 '사장님 ...'으로 말하면 주인장 호칭으로 듣는다."""
+    """앞 문장에만 지나간 회식이 있고 새 문장에서 '사장님 ...'으로 말하면 주인장 호칭으로 인식."""
     assert ingredients_refused(text)[:2] == expected
 
 
@@ -201,7 +201,7 @@ def test_hoesik_sentence_boundary_for_sajangnim(text, expected):
     "아버지 어머님 할아버지 할머니 " * 25,
 ])
 def test_new_regexes_are_fast_under_adversarial_input(text):
-    """모든 신규 정규식은 200~450자 반복 적대적 입력에서 10ms 이하로 동작한다."""
+    """모든 신규 정규식은 200~450자 반복 적대적 입력에서 10ms 이하로 동작."""
     assert len(text) >= 200
     for fn in (
         lambda t: dishes.ROUNDABOUT.search(t),
@@ -245,7 +245,7 @@ def test_new_regexes_are_fast_under_adversarial_input(text):
     ("…2주 전에 어머님이 수술받으셨지요.", {"ago": "2주 전", "event": "아버지가 수술받은 날"}, "엄마랑 통화했다"),
 ])
 def test_kinship_swap_is_blocked_in_problem_and_heard_problem(line, memory, said):
-    """손님 말·과거 기억과 다른 가족·사람 호칭으로 바꿔 말하면 problem()과 heard_problem() 모두 막는다."""
+    """손님 말·과거 기억과 다른 가족·사람 호칭으로 바꿔 말하면 problem()과 heard_problem() 모두 차단."""
     assert "호칭" in problem(line, memory, said)
     assert heard_problem(line, memory, said) != ""
 
@@ -262,12 +262,12 @@ def test_kinship_swap_is_blocked_in_problem_and_heard_problem(line, memory, said
     ("…어머님과 좋은 시간 보내셨군요.", None, ""),
 ])
 def test_valid_kinship_lines_are_not_false_blocked(line, memory, said):
-    """같은 인물의 높임말(엄마->어머님, 아빠->아버님, 형->형님 등)과 정상 문장은 막지 않는다."""
+    """같은 인물의 높임말(엄마->어머님, 아빠->아버님, 형->형님 등)과 정상 문장은 통과."""
     assert problem(line, memory, said) == ""
 
 
 def test_non_kinship_words_do_not_match_kin_roles():
-    """'인형', '형편', 'O형', '이모티콘', '딸꾹질', '장인정신', '장모종' 등은 가족 호칭으로 오인하지 않는다."""
+    """'인형', '형편', 'O형', '이모티콘', '딸꾹질', '장인정신', '장모종' 등의 가족 호칭 오인 없음."""
     assert kin_roles("인형이 예뻤다 혈액형 이야기 형편이 어렵다 딸기 케이크") == set()
     assert kin_roles("O형 A형 B형 AB형 이모티콘 이모저모 고모부 이모부 딸꾹질 딸랑 딸려 장모종 장인정신") == set()
     assert problem("…장인정신이 대단하시군요.", None, "장모님이 칭찬하셨다") == ""
@@ -282,7 +282,7 @@ def test_non_kinship_words_do_not_match_kin_roles():
 
 # ---------- 6. keeper.py: one_shot=True vs one_shot=False 비교 ----------
 def test_keeper_one_shot_uses_single_code_search_and_menu_only_schema(make_keeper):
-    """one_shot=True는 1차 코드 검색 1회 뒤 menu 도구만 스키마에 넘겨 AI 1회 호출로 고른다."""
+    """one_shot=True는 1차 코드 검색 1회 뒤 menu 도구만 스키마에 넘겨 AI 1회 호출로 선택."""
     seen_tools_os, find_calls_os = [], []
     keeper_os, kitchen_os, _mem_os, _menu_os = make_keeper(
         listen=[thought()],
@@ -316,7 +316,7 @@ def test_keeper_one_shot_uses_single_code_search_and_menu_only_schema(make_keepe
     assert len(find_calls_os) == 1
     assert evaluate.pick_failed(ans_os) is False
 
-    # 기본 one_shot=False는 도구 루프를 돌아 첫 호출에 find_dish만 열리고 2회 호출한다
+    # 기본 one_shot=False는 도구 루프를 돌아 첫 호출에 find_dish만 열리고 총 2회 호출
     seen_tools_loop = []
     keeper_loop, _kitchen_loop, _mem_loop, _menu_loop = make_keeper(
         listen=[thought()],
@@ -345,7 +345,7 @@ def test_keeper_one_shot_uses_single_code_search_and_menu_only_schema(make_keepe
 
 
 def test_keeper_one_shot_regular_and_fallback(make_keeper):
-    """단골 손님도 one_shot=True에서는 코드 검색 1회 + menu 1회 호출로 돌고, 실패 시 중복 검색 없이 점수로 넘긴다."""
+    """단골 손님도 one_shot=True에서는 코드 검색 1회 + menu 1회 호출로 동작, 실패 시 중복 검색 없이 점수로 선택."""
     seen_tools, find_count, recall_count = [], 0, 0
     keeper, kitchen, memory, menu = make_keeper(
         listen=[thought()],
@@ -401,7 +401,7 @@ def test_keeper_one_shot_regular_and_fallback(make_keeper):
 
 # ---------- 7. evaluate.py: CLI 파싱 · ai_failed 카운터 · --compare 리포트 ----------
 def test_evaluate_cli_parser_options():
-    """--pick, --one-shot, --compare, --more, --again, --limit 옵션이 올바르게 파싱된다."""
+    """--pick, --one-shot, --compare, --more, --again, --limit 옵션의 올바른 파싱 확인."""
     parser = evaluate.build_parser()
     a_default = parser.parse_args([])
     assert not a_default.pick and not a_default.one_shot and not a_default.compare
@@ -414,7 +414,7 @@ def test_evaluate_cli_parser_options():
 
 
 def test_evaluate_pick_and_ai_failed_detection(make_keeper):
-    """evaluate_pick()은 AI 성공/실패(LLMError, 없는 요리 번호, 비메뉴 응답)를 ai_failed로 정확히 구분한다."""
+    """evaluate_pick()이 AI 성공/실패(LLMError, 없는 요리 번호, 비메뉴 응답)를 ai_failed로 정확히 구분하는지 확인."""
     # 1) 성공
     keeper_ok, _, _, _ = make_keeper(
         listen=[thought()],
@@ -451,7 +451,7 @@ def test_evaluate_pick_and_ai_failed_detection(make_keeper):
 
 
 def test_evaluate_report_excludes_ai_failed_and_compares_modes(capsys):
-    """report()는 ai_failed 문장을 점수에서 섞지 않고 별도 집계하며, --compare 비교표를 출력한다."""
+    """report()는 ai_failed 문장을 점수에서 제외해 별도 집계, --compare 비교표 출력."""
     rows = [
         {
             "from": "팀",
@@ -485,7 +485,7 @@ def test_evaluate_report_excludes_ai_failed_and_compares_modes(capsys):
             "raw": ["닭곰탕", "감자전", "닭죽"],
             "thought_out": ["닭곰탕", "감자전", "닭죽"],
             "both": ["닭곰탕", "감자전", "닭죽"],
-            # 에이전트 루프는 폴백 실패했지만 우연히 첫째가 정답 -> 점수에 섞이면 안 된다!
+            # 에이전트 루프는 폴백 실패했지만 우연히 첫째가 정답 -> 점수에서 제외 필요
             "picked": ["닭곰탕", "감자전", "닭죽"],
             "picked_failed": True,
             "picked_seconds": 5.0,
@@ -524,14 +524,14 @@ def test_evaluate_report_excludes_ai_failed_and_compares_modes(capsys):
     assert "에이전트 루프(--pick)" in out
     assert "단발 AI(--one-shot)" in out
     assert "차이(에이전트 - 단발)" in out
-    # 폴백 실패한 1건은 주인장 점수(1/1)에서 제외되고 ai_failed 1/2로 표시되어야 한다
+    # 폴백 실패한 1건은 주인장 점수(1/1)에서 제외, ai_failed 1/2로 표시 필요
     assert "ai_failed 1/2" in out
     assert "ai_failed 0/2" in out
     assert "AI 실패(ai_failed): 전체 2/3, 속뜻 풀기 실패 1, 주인장(--pick) 1/2, 단발(--one-shot) 0/2" in out
 
 
 def test_keep_records_taste_note_without_ai_or_taste_note_and_from_diary(make_keeper):
-    """AI 없이(llm=None) 또는 taste_note='', 식후 diary 알레르기도 taste 행을 남겨 cannot_eat와 tastes가 일치한다."""
+    """AI 없이(llm=None) 또는 taste_note='', 식후 diary 알레르기도 taste 행을 남겨 cannot_eat와 tastes 일치."""
     # 1) llm=None 경로
     keeper_no_ai, _k, memory_no_ai, _m = make_keeper()
     v1 = Visit("noai")
@@ -558,6 +558,6 @@ def test_keep_records_taste_note_without_ai_or_taste_note_and_from_diary(make_ke
 
 
 def test_evaluate_still_loads_embedding_model_before_store():
-    """evaluate.py는 맥 libomp 충돌 방지를 위해 Store보다 embedder._load()를 먼저 호출해야 한다."""
+    """evaluate.py는 맥 libomp 충돌 방지를 위해 Store보다 embedder._load() 먼저 호출 필요."""
     script = (config.DATA.parent / "evaluate.py").read_text(encoding="utf-8")
     assert script.index("embedder._load()") < script.index("Store(settings")

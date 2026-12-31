@@ -1,6 +1,6 @@
-"""접시와 도마의 주인공들. 흔히 아는 모습대로 구운 자국, 단면, 켜를 보여 준다. 이름은 dish_조각_번호이고 접시 바닥이 y=0이다.
+"""접시와 도마에 올리는 주요리들. 흔히 아는 모습대로 구운 자국, 단면, 켜 표현. 이름은 dish_조각_번호, 접시 바닥이 y=0.
 
-혼자 돌리지 않고 build.sh가 넷을 한꺼번에 돌린다.
+단독 실행 대신 build.sh에서 넷을 한꺼번에 실행.
 """
 import sys
 from math import atan2, cos, pi, sin, sqrt
@@ -28,7 +28,7 @@ def steaks():
     inside = lambda q, a: shade([(0, "#d8505a"), (.45, "#dc6a62"), (.7, "#c47a5c"), (.86, "#8a5034"), (1, "#4a261a")], q + .07 * grain(q * 5 * cos(a * TAU), q * 9 * sin(a * TAU), 2))  # noqa: E731
     for k in (0, 1):
         disc(f"dish_filletcut_{k}", .108, .034, inside, lambda h, a: mix("#6a3822", "#3a1e16", .5 + grain(a * 14, h, k)), wide=(1, .74), at=(0, .017, 0), wob=lambda a, k=k: 1 + .04 * sin(3 * a + k), seg=36, n=11, soft=.12)
-    # 햄버거스테이크: 납작한 고기에 윤기 나는 소스를 끼얹었다
+    # 햄버거스테이크: 윤기 나는 소스를 끼얹은 납작한 고기
     blob("dish_hamburg_0", .15, .062, .118, lambda t, a: mix("#7f4a2c", "#4a281a", .5 + 1.5 * grain(cos(a * TAU) * 3, t * 5, sin(a * TAU) * 3)), (0, .03, 0), flat=.5, seg=34, n=16)
     blob("dish_hamburg_0", .136, .05, .106, lambda t, a: shiny("#8a3f1c", "#4f1f10", "#ffbe80", 2, (.2, .68))(t, a), (0, .052, 0), flat=.2, wob=lambda t, a: 1 + (.07 * sin(a * TAU * 5 + 1) + .05 * sin(a * TAU * 9)) * min(1, t * 2.2), seg=44, n=16)
     # 연어: 큼직한 한 덩이
@@ -42,7 +42,7 @@ def steaks():
         s = max(0, 1 - abs((u * 7 + abs(v - .5) * 3.4) % 1 - .5) * 7)
         return mix(mix(mix("#ff9558", "#f0703a", .5 + grain(u * 5, v * 5, 1)), "#ffe2c4", s * .85), "#8a3f1e", .9 * grill(u, v, 3, .13) + max(0, 1.5 * grain(u * 8, v * 8, 5) - .5))
     cloth(p, fish, flesh, 40, 20, .05)
-    # 치즈돈가스: 바삭한 튀김을 자르니 흰 치즈가 흘러나온다
+    # 치즈돈가스: 자른 바삭한 튀김에서 흘러나온 흰 치즈
     for k in (0, 1):
         p = f"dish_katsu_{k}"
         crumb = lambda t, a, k=k: mix(mix("#f0b050", "#b8641e", .45 + 1.6 * grain(cos(a * TAU) * 5, t * 9, sin(a * TAU) * 5 + k * 3)), "#ffe0a0", max(0, 2 * grain(a * 20, t * 14, k) - .7))  # noqa: E731
@@ -68,7 +68,7 @@ def steaks():
         y = .075 * (1 - (r / .1) ** 1.6)
         b = i * 1.3
         tube("dish_cabbage_0", ["#eef6c8", "#d4eaa0", "#f8fbe4", "#b4d880"][i % 4], [(r * cos(a) + .045 * (u - .5) * 2 * cos(b), y + .012 + .012 * sin(u * 3.1) + .004 * (i % 3), r * sin(a) + .045 * (u - .5) * 2 * sin(b)) for u in (0, .5, 1)], .0048, 4)
-    # 계란말이 한 조각: 밝은 노랑이 돌돌 말렸고 초록, 주황이 박혔다
+    # 계란말이 한 조각: 돌돌 말린 밝은 노랑에 박힌 초록, 주황
     for k in (0, 1):
         p = f"dish_eggroll_{k}"
 
@@ -91,7 +91,7 @@ def steaks():
             return (u - .5) * .5, .034 * (1 - (abs(v - .5) * 2) ** 2.5 * .75) * (1 - .4 * u) + .014, (v - .5) * 2 * w + .012 * sin(u * 4)
 
         def skin(u, v, k=k):
-            if k == 0:                                       # 껍질: 노릇하게 타고 등 쪽에 푸른 무늬가 남았다
+            if k == 0:                                       # 껍질: 노릇하게 탄 색, 등 쪽에 남은 푸른 무늬
                 base = shade([(0, "#4a5a60"), (.2, "#6f6248"), (.45, "#b8783a"), (.75, "#e0a85c"), (1, "#c98a48")], v + .05 * sin(u * 30))
                 cut = min(abs((u - .24) - (v - .5) * .14), abs((u - .44) - (v - .5) * .14), abs((u - .63) - (v - .5) * .12))
                 if cut < .016 and .1 < v < .9:
@@ -107,12 +107,12 @@ def steaks():
 
 
 def pans():
-    # 감자전: 납작하고 노릇하며 가장자리가 바삭하다
+    # 감자전: 납작하고 노릇한 모양, 바삭한 가장자리
     def potato(k):
         return lambda q, a: mix(mix(mix("#ffe6a0", "#f3c060", .4 + 1.4 * grain(q * 6 * cos(a * TAU), q * 6 * sin(a * TAU), k * 3)), "#c97a26", max(0, 1.7 * grain(q * 10 * cos(a * TAU), q * 10 * sin(a * TAU), k + 6) - .35)), "#a85a1c", max(0, q * 5.2 - 4.2 + .5 * grain(a * 30, 1, k)))
     for k, r in ((0, .25), (1, .2)):
         disc(f"dish_gamjajeon_{k}", r, .026, potato(k), lambda h, a: mix("#c07a2a", "#7a4018", .5 + grain(a * 40, h, 1)), at=(0, .013, 0), wob=lambda a, k=k: 1 + .02 * sin(5 * a + k) + .018 * sin(11 * a) + .012 * sin(23 * a), seg=64, n=15, soft=.4)
-    # 고사리파전: 긴 쪽파와 갈색 고사리가 나란히 박혔다
+    # 고사리파전: 나란히 박힌 긴 쪽파와 갈색 고사리
     p = "dish_gosarijeon_0"
     disc(p, .315, .034, lambda q, a: mix(mix(mix("#ffdc84", "#eaa844", .4 + 1.4 * grain(q * 6 * cos(a * TAU), q * 6 * sin(a * TAU), 3)), "#b8661e", max(0, 1.8 * grain(q * 10 * cos(a * TAU), q * 10 * sin(a * TAU), 8) - .4)), "#8a4a1a", max(0, q * 6 - 5.0)), lambda h, a: mix("#c07a2c", "#7a4018", .5 + grain(a * 40, h, 1)), at=(0, .017, 0), wob=lambda a: 1 + .02 * sin(7 * a) + .016 * sin(13 * a + 1) + .014 * sin(23 * a), seg=64, n=15, soft=.4)
     for i in range(25):
@@ -122,7 +122,7 @@ def pans():
         fern = i % 5 in (1, 3)
         c = ["#6b4226", "#8a5a34"][i % 2] if fern else ["#4f8f38", "#8ab84e", "#3f7a34", "#dfe8b0"][i % 4]
         tube(p, c, [(x + w * q, .037 + .004 * sin(q * 5 + i), z + lean * w * q + .012 * sin(q * 4 + i)) for q in (-1, -.6, -.2, .2, .6, 1)], [r * (.8 if fern else 1.1) for r in (.007, .01, .011, .011, .01, .007)], 6, flat=.65)
-    # 떡꼬치: 긴 떡 다섯 개를 나란히 꿰었다. 양념은 윗면에, 양 끝은 하얗다
+    # 떡꼬치: 나란히 꿴 긴 떡 다섯 개, 양념은 윗면에만, 양 끝은 흰색
     p = "dish_tteokstick_0"
     for z in (-.045, .045):
         tube(p, "#dcb478", [(-.215, .04, z), (.30, .04, z)], .0085, 7)
@@ -131,7 +131,7 @@ def pans():
         blob(p, .0325, .034, .128, lambda t, a, i=i: mix(mix(mix("#e04c26", "#a82814", .3 + 1.1 * grain(a * 5, t * 4, i) + .5 * t), "#fff2dc", max(0, abs(sin(a * TAU)) * 9 - 8.35) * (1 if t > .22 else 0)), "#ffc8a4", max(0, 1 - abs(t - .2) * 10) * (.45 + .55 * sin(a * TAU * 2 + i))), (x, .04, .006 * (i % 2)), e=.42, seg=30, n=14)
         for q in range(4):
             pip(p, [CREAM, "#fff6dc", LEAF, CREAM][q], x - .012 + .008 * q, .0745, -.08 + .05 * q + .012 * (i % 2), .0095, .005, (0, 50 * q + 30 * i, 0))
-    # 피자: 치즈가 녹아 덮이고 여덟 조각으로 나뉘었다
+    # 피자: 녹은 치즈로 덮인 여덟 조각
     p = "dish_pizzabase_0"
 
     def top(q, a):
@@ -152,7 +152,7 @@ def pans():
 
 
 def boards():
-    # 김밥: 눕혀서 단면이 위를 본다. 흰밥에 속이 큼직하다
+    # 김밥: 단면이 위로 오게 눕힌 모양, 흰밥에 큼직한 속
     for k in (0, 1):
         p, s = f"dish_gimbab_{k}", 1 - 2 * k
         disc(p, .122, .062, lambda q, a: "#1d3a2a" if q > .9 else "#fffdf6", lambda h, a: mix("#1d3a2a", "#3f6b4c", .3 + 1.2 * grain(a * 20, h * 3, k)), at=(0, .031, 0), soft=.05, seg=36, n=8)
@@ -168,7 +168,7 @@ def boards():
         for i in range(8):
             a = i * 2.4
             ball(p, ["#d8a878!", "#f0cca0!"][i % 2], .02 * sqrt(i / 8) * cos(a) + .006 * s, .064, .02 * sqrt(i / 8) * sin(a) + .008, .011, .007, .009, (0, 40 * i, 0), 7)
-    # 구운 주먹밥: 모서리가 둥근 납작한 세모, 겉이 노릇하다
+    # 구운 주먹밥: 모서리가 둥근 납작한 세모, 노릇한 겉면
     for k in (0, 1):
         p = f"dish_yaki_{k}"
 
@@ -181,7 +181,7 @@ def boards():
             pip(p, mix("#ffeec4", "#8a4a1c", max(0, (x * x + z * z) * .9 - .28) + .7 * max(0, 1 - abs(x * 2.2 % 1 - .5) * 6)), u, .089 + .01 * (1 - x * x - z * z), v, .0155, .009, (0, i * 53, 0))
         for i, (x, z) in enumerate(sun(8, .5)):
             pip(p, ["#2b1a1c", CREAM][i % 2], x * .11, .102, z * .11, .009, .005, (0, 40 * i, 0))
-    # 클럽샌드위치 반쪽: 빵을 눕혀 쌓고 세모로 잘랐다. 켜가 앞(z)을 본다
+    # 클럽샌드위치 반쪽: 눕혀 쌓아 세모로 자른 빵, 켜는 앞(z) 방향
     p, y = "dish_club_0", 0
     base = [(-.21, .1), (.21, .1), (0, -.11)]
     for what, h in (("빵", .036), ("상추", .02), ("토마토", .024), ("치즈", .012), ("빵", .03), ("달걀", .03), ("햄", .024), ("상추", .02), ("빵", .036)):

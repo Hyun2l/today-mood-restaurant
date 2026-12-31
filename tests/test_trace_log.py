@@ -108,7 +108,7 @@ def test_config_load_trace_log_default_and_env(tmp_path, monkeypatch):
 
 
 def test_default_off_writes_nothing_to_disk(make, monkeypatch):
-    """기본 실행(OFF)에서는 order/remark/wall을 거쳐도 traces 폴더나 파일이 전혀 생기지 않는다."""
+    """기본 실행(OFF)에서는 order/remark/wall을 거쳐도 traces 폴더나 파일 생성 없음."""
     monkeypatch.delenv(config.TRACE_LOG_ENV, raising=False)
     place, store_dir = make()
     visit_id = place.enter("alice", {})["visit"]
@@ -147,7 +147,7 @@ def test_trace_log_enabled_records_order_remark_wall(make, monkeypatch):
     today_file = store_dir / "traces" / f"{datetime.now().astimezone():%Y-%m-%d}.jsonl"
     assert today_file.is_file()
     raw_text = today_file.read_text(encoding="utf-8")
-    assert "alice" not in raw_text          # 일반 손님 이름은 익명 해시로만 남는다
+    assert "alice" not in raw_text          # 일반 손님 이름은 익명 해시로만 기록
 
     records = [json.loads(line) for line in raw_text.splitlines()]
     assert [r["endpoint"] for r in records] == ["order", "remark", "wall"]
@@ -161,7 +161,7 @@ def test_trace_log_enabled_records_order_remark_wall(make, monkeypatch):
         assert isinstance(record["steps"], list) and len(record["steps"]) >= 1
         assert all({"name", "by", "ms"} <= set(step) for step in record["steps"])
 
-    # 각 요청의 단계가 섞이거나 중복되지 않아야 한다
+    # 각 요청의 단계 섞임·중복 방지 확인
     order_names = [s["name"] for s in records[0]["steps"]]
     remark_names = [s["name"] for s in records[1]["steps"]]
     wall_names = [s["name"] for s in records[2]["steps"]]
@@ -189,12 +189,12 @@ def test_cached_remark_and_wall_do_not_duplicate_entries(make):
     visit_id = place.enter("g1", {})["visit"]
     menu = place.order("g1", {"visit": visit_id, "text": "야근하고 지쳤다"})
 
-    # 같은 요리로 remark를 두 번 불러도 한 번만 기록한다
+    # 같은 요리로 remark를 두 번 불러도 한 번만 기록
     first_remark = place.remark("g1", {"visit": visit_id, "dish": menu["pick"]})
     second_remark = place.remark("g1", {"visit": visit_id, "dish": menu["pick"]})
     assert first_remark == second_remark
 
-    # wall을 두 번 불러도 한 번만 기록한다
+    # wall을 두 번 불러도 한 번만 기록
     first_wall = place.wall("g1", {"visit": visit_id})
     second_wall = place.wall("g1", {"visit": visit_id})
     assert first_wall == second_wall
@@ -202,7 +202,7 @@ def test_cached_remark_and_wall_do_not_duplicate_entries(make):
     records = read_traces(store_dir)
     assert [r["endpoint"] for r in records] == ["order", "remark", "wall"]
 
-    # 같은 자리에서 다시 주문하고 한마디를 받으면 새 기록이 이어서 쌓인다
+    # 같은 자리에서 다시 주문하고 한마디를 받으면 새 기록을 이어서 추가
     menu2 = place.order("g1", {"visit": visit_id, "text": "시험이 끝나서 홀가분하다"})
     place.remark("g1", {"visit": visit_id, "dish": menu2["pick"]})
     records = read_traces(store_dir)
@@ -221,7 +221,7 @@ def test_wall_before_order_does_not_leak_greet_steps(make):
 
 
 def test_forgetting_a_receipt_also_clears_the_log(make):
-    """기록에는 손님 말이 그대로 있다. 영수증을 지우면 그 손님의 줄도 지우고 다른 손님의 줄은 둔다."""
+    """기록에는 손님 말이 그대로 포함. 영수증을 지우면 그 손님의 줄도 삭제, 다른 손님의 줄은 유지."""
     place, folder = make(trace_log=True)
     for guest in ("a", "b"):
         seat = place.enter(guest, {})["visit"]
@@ -261,7 +261,7 @@ def test_crisis_and_hurt_words_are_never_written(make, text):
     answer = place.order("g1", {"visit": visit_id, "text": text})
     assert answer["kind"] == "care"
 
-    # 위기 말이 나온 자리에서 wall을 불러도 기록하지 않는다
+    # 위기 말이 나온 자리에서는 wall을 불러도 기록 없음
     place.wall("g1", {"visit": visit_id})
 
     assert not (store_dir / "traces").exists()
@@ -396,9 +396,9 @@ def test_http_end_to_end_concurrent_trace_logging(make):
 
 
 def test_unwriteable_trace_path_does_not_fail_requests(make):
-    """traces 경로에 쓸 수 없는 상황이어도 서버 요청은 예외 없이 성공해야 한다."""
+    """traces 경로에 쓸 수 없는 상황이어도 서버 요청은 예외 없이 성공 필요."""
     place, store_dir = make(trace_log=True)
-    # traces 디렉터리 자리에 일반 파일을 미리 만들어 mkdir 실패를 유도한다
+    # traces 디렉터리 자리에 일반 파일을 미리 만들어 mkdir 실패 유도
     (store_dir / "traces").write_text("blocking-file", encoding="utf-8")
 
     visit_id = place.enter("g1", {})["visit"]
