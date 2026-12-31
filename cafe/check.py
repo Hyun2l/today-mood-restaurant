@@ -62,6 +62,50 @@ LATER = re.compile(r"(?:내일|모레|글피|다음\s?(?:주|달)|이번\s?주�
 TAIL = "고다서며면던이가은는을를도에로시신셨"          # 한 글자 말에 붙은 토씨나 끝. "맞고", "목이"는 첫 글자만으로 견줄 수 없어 넘어간다
 COMMON = set("때문 많이 너무 정말 진짜 다시 아직 계속 먼저 처음 하루 종일 오래 같이 혼자 조금 사람 이야 얘기 생각 긴장 걱정".split())          # 오늘 말과 겹쳐도 무슨 일인지 알려 주지 않는 낱말
 ALIAS = {"회사": "출근", "아르바이트": "알바", "핸드폰": "폰", "휴대폰": "폰", "남자친구": "남친", "여자친구": "여친", "어머니": "엄마", "어머님": "엄마", "아버지": "아빠", "아버님": "아빠"}
+# 가족·사람 호칭 뒤바뀜 검사. 같은 자리의 높임말(엄마->어머님, 할머니->할머님, 형->형님)은 허용하고, 다른 사람(아버지<->어머니 등)으로 바꾼 말만 막는다
+KIN_END_C = r"(?=(?:들)?(?:[이은을도과께의네만뿐]|이랑|하고|한테|에게|께서|까지|마저|부터|조차|이(?:시|라|야|에|고|셨|었|군요|지요))?(?:[^가-힣]|$))"
+KIN_END_V = r"(?=(?:들)?(?:[가는를도와랑께의네만뿐]|하고|한테|에게|께서|까지|마저|부터|조차|시|라|야|에|고|셨|었|군요|지요)?(?:[^가-힣]|$))"
+KIN_HON = rf"(?:(?:님|분){KIN_END_C}|{KIN_END_V})"
+KINSHIP = {
+    "father": re.compile(rf"(?<![할시외장가-힣])(?:친)?(?:아버지{KIN_END_V}|아버님{KIN_END_C}|아빠{KIN_END_V})"),
+    "mother": re.compile(rf"(?<![할시외장가-힣])(?:친)?(?:어머니{KIN_END_V}|어머님{KIN_END_C}|엄마{KIN_END_V})"),
+    "grandfather": re.compile(rf"(?<![가-힣])(?:외|친)?(?:할아버지{KIN_END_V}|할아버님{KIN_END_C}|할아범{KIN_END_C})"),
+    "grandmother": re.compile(rf"(?<![가-힣])(?:외|친)?(?:할머니{KIN_END_V}|할머님{KIN_END_C}|할멈{KIN_END_C})"),
+    "father_in_law": re.compile(rf"(?<![가-힣])(?:시아버지{KIN_END_V}|시아버님{KIN_END_C}|장인(?:어른|님|분)?{KIN_END_C})"),
+    "mother_in_law": re.compile(rf"(?<![가-힣])(?:시어머니{KIN_END_V}|시어머님{KIN_END_C}|장모{KIN_HON})"),
+    "hyung": re.compile(rf"(?<![가-힣A-Za-z0-9])(?:친|큰|작은|사촌)?형(?:님|분)?{KIN_END_C}"),
+    "oppa": re.compile(rf"(?<![가-힣])(?:친|큰|작은|사촌)?오빠{KIN_HON}"),
+    "nuna": re.compile(rf"(?<![가-힣])(?:친|큰|작은|사촌)?(?:누나{KIN_HON}|누님(?:분)?{KIN_END_C})"),
+    "eonni": re.compile(rf"(?<![가-힣])(?:친|큰|작은|사촌)?언니{KIN_HON}"),
+    "husband": re.compile(rf"(?<![가-힣])(?:남편|신랑|서방)(?:님|분)?{KIN_END_C}"),
+    "wife": re.compile(rf"(?<![가-힣])(?:(?:아내|와이프|마누라){KIN_HON}|신부(?!님)(?:분{KIN_END_C}|{KIN_END_V})|부인(?:분)?{KIN_END_C})"),
+    "son": re.compile(rf"(?<![가-힣])(?:큰|작은|외|막내)?(?:아들(?:님|분)?|아드님){KIN_END_C}"),
+    "daughter": re.compile(rf"(?<![가-힣])(?:큰|작은|외|막내)?(?:(?:딸(?:님|분)?|따님){KIN_END_C}|딸아이{KIN_END_V})"),
+    "boyfriend": re.compile(rf"(?<![가-힣])(?:남자친구{KIN_END_V}|남친{KIN_END_C})"),
+    "girlfriend": re.compile(rf"(?<![가-힣])(?:여자친구{KIN_END_V}|여친{KIN_END_C})"),
+    "uncle": re.compile(rf"(?<![가-힣])(?:외|큰|작은)?삼촌(?:님|분)?{KIN_END_C}"),
+    "aunt": re.compile(rf"(?<![가-힣])(?:이모|고모|외숙모|숙모){KIN_HON}"),
+}
+KINSHIP_OPPOSITES: dict[str, set[str]] = {}
+for _a, _b in (
+    ("father", "mother"),
+    ("grandfather", "grandmother"),
+    ("father_in_law", "mother_in_law"),
+    ("hyung", "nuna"),
+    ("hyung", "eonni"),
+    ("hyung", "oppa"),
+    ("oppa", "nuna"),
+    ("oppa", "eonni"),
+    ("nuna", "eonni"),
+    ("husband", "wife"),
+    ("son", "daughter"),
+    ("boyfriend", "girlfriend"),
+    ("uncle", "aunt"),
+    ("father", "grandfather"),
+    ("mother", "grandmother"),
+):
+    KINSHIP_OPPOSITES.setdefault(_a, set()).add(_b)
+    KINSHIP_OPPOSITES.setdefault(_b, set()).add(_a)
 
 
 # 손님이 한 말에 없어도 되는 낱말. 높임말과 때, 이어 주는 말뿐이다
@@ -240,6 +284,37 @@ def mixed(line: str, memory: dict, said: str) -> bool:
     return False
 
 
+def kin_roles(text: str) -> set[str]:
+    """문장에 등장하는 가족·사람 호칭의 역할 묶음."""
+    return {role for role, pattern in KINSHIP.items() if pattern.search(text)}
+
+
+def _swapped(said_roles: set[str], known_roles: set[str]) -> bool:
+    return any(role not in known_roles and bool(KINSHIP_OPPOSITES.get(role, set()) & known_roles) for role in said_roles)
+
+
+def kinship_swapped(line: str, memory: dict | None = None, said: str = "") -> bool:
+    """손님 말이나 과거 기억의 가족·사람 호칭을 다른 사람(아버지<->어머니, 할아버지<->할머니 등)으로 바꿔 말했는가."""
+    mem_text = " ".join(facts(memory)) if memory else ""
+    source_roles = kin_roles(f"{said} {mem_text}")
+    line_roles = kin_roles(line)
+    if line_roles and _swapped(line_roles, source_roles):
+        return True
+    if memory:
+        mem_roles = kin_roles(mem_text)
+        if mem_roles:
+            for part in re.split(r"[.!…]+", line):
+                if not past_in(part):
+                    continue
+                (then, _after), also = split_day(part), ALSO.search(part)
+                now = re.search(r"군요$|다니(?=[\s,])", part.strip())
+                cut = now and (re.search(TURN, then) if also else CLAUSE.search(then) or THAT.search(then))
+                then = then[:cut.end()] if cut else then
+                if _swapped(kin_roles(then), mem_roles):
+                    return True
+    return False
+
+
 def problem(line: str, memory: dict | None = None, said: str = "", near=None) -> str:
     """쓸 수 없는 까닭을 돌려준다. 빈 글자면 내보내도 된다. near(말, [일, 일, …])는 뜻이 얼마나 가까운지 돌려주는 함수다."""
     if len(line) < 5:
@@ -256,6 +331,8 @@ def problem(line: str, memory: dict | None = None, said: str = "", near=None) ->
         return "묻는 말이다"
     if re.search(r"오니다|[하사이리]옵니다|나이다|사옵", line) or not all(POLITE.search(part) for part in re.split(r"[.!…]+\s*", line) if len(part) > 4 or part == line.strip("….! ")):
         return "말투가 다르다. '~습니다, ~지요, ~세요'로 끝낸다"
+    if kinship_swapped(line, memory, said):
+        return "가족·사람 호칭이 뒤바뀌었다"
     back = BACK.search(line)
     if memory is None and back and back[0] not in said:          # "시어머니가 또 오셨다"는 손님이 한 이야기다
         return "떠올린 기억이 없는데 다시 온 손님처럼 말했다"

@@ -22,10 +22,13 @@ function writeMuted(flag) {
 let ctx = null;
 let master = null;
 let noiseBuf = null;
+let rainBuf = null;
 let muted = readMuted();
 let silent = false;
 let lastChopAt = 0;
 let activeLoop = null; // { kind, gain, nodes, timers, stop }
+let activeAmbience = null; // { gain, nodes, timers }
+let ambienceWanted = false;
 const muteListeners = new Set();
 
 function buildNoiseBuffer(c) {
@@ -40,6 +43,35 @@ function buildNoiseBuffer(c) {
     b1 = 0.985 * b1 + white * 0.032;
     b2 = 0.950 * b2 + white * 0.048;
     ch[i] = Math.max(-1, Math.min(1, (b0 + b1 + b2 + white * 0.14) * 1.1));
+  }
+  return buf;
+}
+
+function buildRainBuffer(c) {
+  const len = Math.floor(c.sampleRate * 4);
+  const fade = Math.min(2048, Math.floor(len * 0.05));
+  const raw = new Float32Array(len + fade);
+  // Paul Kellet warm pink-noise filter (no raw white hiss, seamlessly loopable)
+  let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0;
+  for (let i = 0; i < raw.length; i++) {
+    const w = Math.random() * 2 - 1;
+    b0 = 0.99886 * b0 + w * 0.0555179;
+    b1 = 0.99332 * b1 + w * 0.0750759;
+    b2 = 0.96900 * b2 + w * 0.1538520;
+    b3 = 0.86650 * b3 + w * 0.3104856;
+    b4 = 0.55000 * b4 + w * 0.5329522;
+    b5 = -0.7616 * b5 - w * 0.0168980;
+    raw[i] = Math.max(-1, Math.min(1, (b0 + b1 + b2 + b3 + b4 + b5) * 0.11));
+  }
+  const buf = c.createBuffer(1, len, c.sampleRate);
+  const ch = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) {
+    if (i < fade) {
+      const k = i / fade;
+      ch[i] = raw[i] * k + raw[len + i] * (1 - k);
+    } else {
+      ch[i] = raw[i];
+    }
   }
   return buf;
 }
@@ -336,6 +368,145 @@ function startCookLoop(rawKind) {
   });
 }
 
+function teardownAmbience(fadeSec = 0.32) {
+  if (!activeAmbience) return;
+  const amb = activeAmbience;
+  activeAmbience = null;
+  try {
+    amb.timers.forEach((id) => clearInterval(id));
+    amb.timers.length = 0;
+    if (ctx && amb.gain) {
+      const now = ctx.currentTime;
+      try {
+        amb.gain.gain.cancelScheduledValues(now);
+        amb.gain.gain.setValueAtTime(Math.max(0.0001, amb.gain.gain.value || 0.0001), now);
+        amb.gain.gain.exponentialRampToValueAtTime(0.0001, now + fadeSec);
+      } catch {}
+    }
+    const nodes = amb.nodes.slice();
+    const waitMs = Math.round(fadeSec * 1000) + 50;
+    const tid = setTimeout(() => {
+      for (const n of nodes) {
+        try { if (typeof n.stop === 'function') n.stop(); } catch {}
+        try { if (typeof n.disconnect === 'function') n.disconnect(); } catch {}
+      }
+      try { amb.gain && amb.gain.disconnect(); } catch {}
+    }, waitMs);
+    if (tid && typeof tid.unref === 'function') tid.unref();
+  } catch {}
+}
+
+function startAmbienceNodes() {
+  if (silent || muted || activeAmbience) return;
+  safePlay((c, t0) => {
+    if (!rainBuf) rainBuf = buildRainBuffer(c);
+    const ambGain = c.createGain();
+    ambGain.gain.setValueAtTime(0.0001, t0);
+    ambGain.gain.linearRampToValueAtTime(1.0, t0 + 1.4);
+    ambGain.connect(master);
+
+    const nodes = [];
+    const timers = [];
+
+    // 1) 멀리서 내리는 부드러운 밤비 (밴드패스 + 로우패스 이중 필터로 치찰음·고주파 0%)
+    const rainSrc = c.createBufferSource();
+    rainSrc.buffer = rainBuf;
+    rainSrc.loop = true;
+    const rainBp = c.createBiquadFilter();
+    rainBp.type = 'bandpass';
+    rainBp.frequency.setValueAtTime(520, t0);
+    rainBp.Q.value = 0.55;
+    const rainLp = c.createBiquadFilter();
+    rainLp.type = 'lowpass';
+    rainLp.frequency.setValueAtTime(1180, t0);
+    rainLp.Q.value = 0.5;
+    const rainGain = c.createGain();
+    rainGain.gain.setValueAtTime(0.036, t0);
+    rainSrc.connect(rainBp);
+    rainBp.connect(rainLp);
+    rainLp.connect(rainGain);
+    rainGain.connect(ambGain);
+    rainSrc.start(t0, Math.random() * Math.max(0.1, rainBuf.duration * 0.4));
+    nodes.push(rainSrc, rainBp, rainLp, rainGain);
+
+    // 아주 천천히 숨 쉬듯 일렁이는 빗줄기 LFO
+    const lfo = c.createOscillator();
+    const lfoGain = c.createGain();
+    lfo.type = 'sine';
+    lfo.frequency.setValueAtTime(0.09, t0);
+    lfoGain.gain.setValueAtTime(0.007, t0);
+    lfo.connect(lfoGain);
+    lfoGain.connect(rainGain.gain);
+    lfo.start(t0);
+    nodes.push(lfo, lfoGain);
+
+    // 2) 창밖에서 전해지는 아주 은은한 저음 실내 울림
+    const roomSrc = c.createBufferSource();
+    roomSrc.buffer = rainBuf;
+    roomSrc.loop = true;
+    const roomLp = c.createBiquadFilter();
+    roomLp.type = 'lowpass';
+    roomLp.frequency.setValueAtTime(210, t0);
+    roomLp.Q.value = 0.65;
+    const roomGain = c.createGain();
+    roomGain.gain.setValueAtTime(0.028, t0);
+    roomSrc.connect(roomLp);
+    roomLp.connect(roomGain);
+    roomGain.connect(ambGain);
+    roomSrc.start(t0, Math.max(0, rainBuf.duration * 0.5));
+    nodes.push(roomSrc, roomLp, roomGain);
+
+    // 3) 간헐적 처마·창가 미세 빗방울 (부드러운 중저역만, 고주파 없음)
+    const dropTimer = setInterval(() => {
+      if (silent || muted || !activeAmbience || activeAmbience.gain !== ambGain) return;
+      try {
+        if (!ctx || ctx.state !== 'running') return;
+        if (Math.random() > 0.42) return;
+        const now = ctx.currentTime;
+        if (Math.random() < 0.25) {
+          const f = 420 + Math.random() * 210;
+          tone(ctx, now, {
+            type: 'sine',
+            freq: f,
+            toFreq: f * 0.86,
+            dur: 0.048,
+            gain: 0.007 + Math.random() * 0.005,
+            attack: 0.006,
+            lp: 1050,
+            dest: ambGain,
+          });
+        } else {
+          noise(ctx, now, {
+            dur: 0.02 + Math.random() * 0.015,
+            attack: 0.004,
+            gain: 0.008 + Math.random() * 0.008,
+            filter: 'bandpass',
+            freq: 620 + Math.random() * 440,
+            q: 2.2,
+            dest: ambGain,
+          });
+        }
+      } catch {}
+    }, 480);
+    timers.push(dropTimer);
+
+    activeAmbience = { gain: ambGain, nodes, timers };
+  });
+}
+
+function ambienceStart() {
+  if (silent) return;
+  ambienceWanted = true;
+  if (muted) return;
+  if (typeof document !== 'undefined' && document.hidden) return;
+  startAmbienceNodes();
+}
+
+function ambienceStop() {
+  ambienceWanted = false;
+  teardownAmbience(0.32);
+}
+
 function setMuted(flag) {
   const next = !!flag;
   if (muted === next) return muted;
@@ -343,6 +514,7 @@ function setMuted(flag) {
   writeMuted(muted);
   if (muted) {
     stopCook();
+    teardownAmbience(0.18);
   }
   if (ctx && master) {
     try {
@@ -352,6 +524,9 @@ function setMuted(flag) {
       master.gain.linearRampToValueAtTime(muted ? 0.0001 : 0.78, now + 0.06);
     } catch {}
   }
+  if (!muted && ambienceWanted && !silent && !(typeof document !== 'undefined' && document.hidden)) {
+    startAmbienceNodes();
+  }
   muteListeners.forEach((fn) => {
     try { fn(muted); } catch {}
   });
@@ -360,7 +535,10 @@ function setMuted(flag) {
 
 function unlock() {
   if (muted || silent) return;
-  ensureCtx();
+  const c = ensureCtx();
+  if (c && ambienceWanted && !activeAmbience && !(typeof document !== 'undefined' && document.hidden)) {
+    startAmbienceNodes();
+  }
 }
 
 if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
@@ -375,10 +553,23 @@ if (typeof window !== 'undefined' && typeof window.addEventListener === 'functio
   for (const ev of ['pointerdown', 'keydown', 'touchstart', 'click']) {
     window.addEventListener(ev, onFirstGesture, { capture: true, passive: true });
   }
-  window.addEventListener('pagehide', () => stopCook());
+  window.addEventListener('pagehide', () => {
+    stopCook();
+    teardownAmbience(0.12);
+  });
+  window.addEventListener('pageshow', () => {
+    if (ambienceWanted && !muted && !silent && !(typeof document !== 'undefined' && document.hidden)) {
+      startAmbienceNodes();
+    }
+  });
   if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden) stopCook();
+      if (document.hidden) {
+        stopCook();
+        teardownAmbience(0.18);
+      } else if (ambienceWanted && !muted && !silent) {
+        startAmbienceNodes();
+      }
     });
   }
 }
@@ -420,6 +611,14 @@ export const sound = {
 
   activeCookKind() {
     return activeLoop ? activeLoop.kind : null;
+  },
+
+  // 심야식당 잔잔한 밤비 앰비언스 시작/정지
+  ambienceStart,
+  ambienceStop,
+
+  isAmbienceActive() {
+    return !!activeAmbience;
   },
 
   // 입장: 나무 문 열리는 느낌 + 맑고 따뜻한 작은 문종 소리
