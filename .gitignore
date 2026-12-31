@@ -4,10 +4,10 @@ __pycache__/
 .DS_Store
 *.pyc
 cache/
-# 손님 기록과 벡터DB. 저마다 자기 컴퓨터에 만들어진다. 올리지 않는다
+# 손님 기록과 벡터DB. 각자 컴퓨터에 생성, 업로드 제외
 cafe/data/store/
 cafe/data/store_test/
-# API 키 파일. 올리지 않는다
+# API 키 파일. 업로드 제외
 .env
 Gemini*.txt
 .claude/

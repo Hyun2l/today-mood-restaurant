@@ -7,7 +7,7 @@ from datetime import date
 
 
 def has_final(word: str) -> bool:
-    """마지막 글자에 받침이 있는가."""
+    """마지막 글자의 받침 여부."""
     for ch in reversed(word):
         if "가" <= ch <= "힣":
             return (ord(ch) - 0xAC00) % 28 != 0
