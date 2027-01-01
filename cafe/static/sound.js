@@ -19,6 +19,12 @@ const CLIPS = {
 
 // 이어서 되풀이하는 소리와 한 바퀴의 길이(초)
 const LOOPS = { night: 24, boil: 9, stove: 11, grill: 10, fry: 5.6, steam: 11.5, mix: 5.6, dough: 4.6, blend: 4.2, oven: 9.5652 };
+// 녹음별 음량 보정. 튀는 타격음과 영수증 인쇄음을 눌러 도트 심야 식당 분위기에 맞춤
+const GAIN = {
+  night: 1,
+  boil: 0.76, stove: 0.74, grill: 0.74, fry: 0.72, steam: 0.76, mix: 0.82, dough: 0.9, blend: 0.72, oven: 0.85,
+  door: 0.78, send: 0.78, pick: 0.68, chop: 0.58, ding: 0.8, plate: 0.65, serve: 0.68, bite: 0.82, receipt: 0.55, keep: 0.66, note: 0.62,
+};
 const LEAD = 0.2;        // 되풀이 파일의 앞뒤에 덧댄 길이. 압축하며 생기는 빈틈이 이음매에 들리지 않게 함
 const LATE = 400;        // 이보다 늦게(밀리초) 준비된 효과음은 장면이 지났으므로 재생 생략
 
@@ -123,9 +129,12 @@ function play(kind, spread = 0) {
     whenReady(names[turn % names.length], (buffer) => {
       if (muted || nowMs() - asked > LATE) return;
       const src = c.createBufferSource();
+      const gain = c.createGain();
       src.buffer = buffer;
       src.playbackRate.value = 1 + (Math.random() * 2 - 1) * spread;      // 같은 소리도 칠 때마다 조금씩 다르게
-      src.connect(master);
+      gain.gain.value = GAIN[kind] ?? 1;
+      src.connect(gain);
+      gain.connect(master);
       src.start();
     });
   } catch {}
@@ -147,7 +156,7 @@ function startLoop(name, fadeIn) {
     src.loopEnd = LEAD + LOOPS[name];
     src.connect(gain);
     gain.gain.setValueAtTime(0.0001, c.currentTime);
-    gain.gain.linearRampToValueAtTime(1, c.currentTime + fadeIn);
+    gain.gain.linearRampToValueAtTime(GAIN[name] ?? 1, c.currentTime + fadeIn);
     src.start(0, LEAD + Math.random() * LOOPS[name]);
     loop.src = src;
   });

@@ -126,7 +126,7 @@ gitGraph
 
 ## 자세히
 
-더 깊은 설계는 [오늘의_기분_식당.md](오늘의_기분_식당.md), 화면과 규칙은 [기획서](docs/PRD.md), 실험 결과는 [실험.md](실험.md)에 있습니다.
+더 깊은 설계는 [오늘의_기분_식당.md](오늘의_기분_식당.md), 에이전트 정의서와 과업 Workflow는 [에이전트 정의서](docs/AGENT_SPEC.md), 화면과 규칙은 [기획서](docs/PRD.md), 실험 결과는 [실험.md](실험.md)에 있습니다.
 
 <details>
 <summary><b>AI 고르기와 하루 한도</b></summary>
@@ -153,7 +153,8 @@ gitGraph
 - 단골(`?guest=demo`)로 들어가면 기록이 그날 날짜에 맞춰 저절로 만들어집니다.
 - 왼쪽 위 **주방 뒤편**을 누르면 주인장이 방금 무엇을 듣고, 찾고, 정했는지 보입니다.
 - 주방 뒤편의 **하루 뒤로**는 다음 날로 넘기고, **처음으로**는 단골의 기록을 처음 상태로 돌립니다. 둘 다 단골에게만 보이고, 첫 화면에서도 누를 수 있습니다. AI를 켜 두고 "내일 발표라 떨린다"를 간직한 뒤 하루를 넘기면, 주인장이 먼저 그 일을 꺼냅니다.
-- 게시판에 붙일 쪽지는 http://127.0.0.1:8765/notes 에서 읽고 붙입니다. **붙인 쪽지가 없으면 게시판이 비어 있으니** 발표 전에 채워 둡니다.
+- 게시판에 붙일 쪽지는 http://127.0.0.1:8765/notes 에서 읽고 붙입니다. 처음 서버를 켜면 팀이 검수한 기본 쪽지(`cafe/data/board_seed.txt`)가 자동으로 붙습니다.
+- 익명 사용 지표(손님 글 제외, 입장·간직률·소요 시간·레시피 열람·AI 폴백 수)는 http://127.0.0.1:8765/api/metrics 에서 확인합니다.
 - 오른쪽 위 단추로 효과음을 끌 수 있습니다.
 - 주방 뒤편의 기록을 파일로 남기려면 `python cafe/server.py --trace-log`로 켭니다. 손님 말이 `cafe/data/store/traces/`에 그대로 적히므로 평소에는 꺼 둡니다. 영수증을 지우면 그 손님의 기록도 모두 지웁니다.
 - 발표 중에는 파일을 저장하지 않습니다. 서버가 다시 켜져서 먹던 끼니를 간직할 수 없습니다.
@@ -225,7 +226,7 @@ python cafe/server.py --watch --share
 | `cafe/check.py`, `cafe/safety.py`, `cafe/diet.py` | 지키기. 주인장 말 검사, 힘든 말, 가려 먹는 말 |
 | `cafe/dishes.py`, `cafe/looks.py`, `cafe/steps.py`, `cafe/recipe.py` | 요리표, 담는 모습, 조리 순서, 영수증 뒷면의 레시피 |
 | `cafe/llm.py`, `cafe/embed.py`, `cafe/store.py` | 언어 모델, 임베딩, Milvus Lite |
-| `cafe/server.py`, `cafe/share.py`, `cafe/watch.py` | 서버, 팀 링크, 저장하면 다시 켜기 |
+| `cafe/server.py`, `cafe/share.py`, `cafe/watch.py`, `cafe/metrics.py` | 서버, 팀 링크, 저장하면 다시 켜기, 익명 사용 지표 |
 | `cafe/static/` | 화면과 조리 동작 |
 | `cafe/static/sound.js`, `cafe/static/sounds/` | 소리를 내는 코드와 녹음한 소리 |
 | `design/blender/` | 3D 모형의 블렌더 원본과 만드는 코드 |

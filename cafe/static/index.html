@@ -3,6 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="오늘 하루를 한 줄로 적으면 곰 주인장이 어울리는 요리를 직접 만들어 내어 주고, 그날을 기억해 주는 작은 심야 식당.">
+<meta property="og:title" content="오늘의 기분 식당">
+<meta property="og:description" content="하루의 기분을 한 줄 적으면 나를 기억하는 주인장이 한 그릇을 지어 주고 영수증으로 남겨 줍니다.">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%231b1114'/%3E%3Crect x='2' y='2' width='3' height='3' fill='%238f5d3b'/%3E%3Crect x='11' y='2' width='3' height='3' fill='%238f5d3b'/%3E%3Crect x='3' y='4' width='10' height='9' fill='%238f5d3b'/%3E%3Crect x='5' y='8' width='6' height='4' fill='%23ecbc6c'/%3E%3Crect x='5' y='6' width='1' height='2' fill='%231b1114'/%3E%3Crect x='10' y='6' width='1' height='2' fill='%231b1114'/%3E%3Crect x='7' y='9' width='2' height='1' fill='%232c1c28'/%3E%3C/svg%3E">
 <title>오늘의 기분 식당</title>
 <style>
   @font-face{font-family:Galmuri11;src:url(vendor/Galmuri11.woff2) format("woff2");font-display:block}
@@ -47,7 +51,7 @@
   #order form{position:relative;width:min(820px,100%);padding:34px 30px 24px;display:grid;gap:18px}
   #order label{font-size:20px;display:grid;gap:10px}
   .line{width:100%;font-size:22px;padding:12px 14px;background:#fff8e2;border:0;box-shadow:inset 0 0 0 3px var(--wood);border-radius:0;user-select:text}
-  .line::placeholder{color:#8f6f52}
+  .line::placeholder{color:#78593f}
   #mood{display:block;resize:none;overflow-y:auto;max-height:11em;field-sizing:content} /* a long day wraps to the next line instead of sliding out of sight */
   .line:focus-visible{outline:none;box-shadow:inset 0 0 0 3px var(--red)}
   #hint{font-size:18px;line-height:1.45;min-height:1.45em}#hint.care{border:2px solid currentColor;padding:10px 12px}
@@ -188,6 +192,8 @@
   #back .trace-card.ai .step-time b{background:var(--gold)}#back .trace-card.tool .step-time b{background:#7fc4b4}#back .trace-card.fb .step-time b{background:#d96b52}
   #back .step-meta{display:flex;flex-wrap:wrap;gap:6px;font-size:12px;color:#d9c39a}#back .step-meta span{background:#2b1c22;padding:3px 7px;box-shadow:inset 0 0 0 1px #4b322a}#back .step-meta .meta-hits{color:#7fc4b4}
   #back .step-reason{color:#e8d3b3;font-size:13px}
+  #back .step-fits{margin:0;padding:6px 8px;list-style:none;display:grid;gap:4px;background:#261920;border-left:2px solid var(--gold);font-size:12px;color:#e8d3b3}
+  #back .step-fits li{display:block}
   #back dl{display:grid;grid-template-columns:auto 1fr;gap:3px 12px}#back dt{color:#c9a77a;white-space:nowrap}#back dd{margin:0}
   #back ol{margin:0;padding:0;list-style:none;display:grid;gap:5px}#back li{display:grid;grid-template-columns:1fr auto;gap:0 10px}#back li small{color:#a08a70;font-size:12px;grid-column:1/-1}
   #back .bar{grid-column:1/-1;height:4px;background:#3a2620}#back .bar b{display:block;height:4px;background:#7fc4b4}#back .good{color:#ffd978}#back .fb-out{color:#f0a189}#back .bad{color:#a08a70;text-decoration:line-through}
@@ -221,7 +227,7 @@
   #board .pen .scrap{width:min(400px,100%);background:#ffe9a3;padding:34px 24px 22px;text-align:center}
   #board .pen>p{max-width:24em;background:#ffe9a3;padding:22px 24px;font-size:18px;line-height:1.7;white-space:pre-line}#board .pen small{font-size:15px;line-height:1.6;color:#7a4a30}#board .pen label{font-size:20px}
   #board textarea{font:inherit;font-size:19px;line-height:1.5;width:100%;height:96px;resize:none;border:0;border-radius:0;padding:10px 12px;background:#fff6d2;box-shadow:inset 0 0 0 3px var(--wood);color:inherit;user-select:text}
-  #board textarea::placeholder{color:#8f6f52}
+  #board textarea::placeholder{color:#78593f}
   #board textarea:focus-visible{outline:none;box-shadow:inset 0 0 0 3px var(--red)}
   @media(max-width:1120px){#board header{padding-right:44px}}
   @media(max-width:760px){#board{padding:10px}#board .cork{height:100%;border-width:10px}#board header{padding-right:52px}#board h2{font-size:20px}#board .notes{padding:24px 14px 26px;gap:22px}#board .cols{gap:16px}#board .cols>div{gap:22px}#board .scrap{padding:22px 12px 12px}#board .scrap p{font-size:16px}#board .scrap.like p{font-size:20px}}
@@ -264,7 +270,7 @@ import {sound} from './sound.js';
 const $=s=>document.querySelector(s), V=(x,y,z)=>new THREE.Vector3(x,y,z);
 const ICON_ON='<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6h3l4-3v10L5 10H2V6zm9 0h1v4h-1V6zm2-2h1v8h-1V4z"/></svg>';
 const ICON_OFF='<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6h3l4-3v10L5 10H2V6zm9 1h1v1h1V7h1v1h-1v1h1v1h-1V9h-1v1h-1V9h1V8h-1V7z"/></svg>';
-function syncMute(){const m=sound.isMuted(),b=$('#mute');b.setAttribute('aria-pressed',String(m));b.title=m?'효과음 켜기':'효과음 끄기';b.innerHTML=m?ICON_OFF:ICON_ON}
+function syncMute(){const m=sound.isMuted(),b=$('#mute'),label=m?'효과음 켜기':'효과음 끄기';b.setAttribute('aria-pressed',String(m));b.setAttribute('aria-label',label);b.title=label;b.innerHTML=m?ICON_OFF:ICON_ON}
 $('#mute').onclick=()=>{const m=sound.toggleMute();syncMute();if(!m)sound.pick()};
 sound.onMuteChange(syncMute); syncMute();
 const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x)), ease=x=>{x=clamp(x);return x*x*(3-2*x)};
@@ -744,6 +750,7 @@ function trail(name,steps){if(name==='문을 열었을 때')log.clear();log.set(
         g.append(meta)}
       if(q.thought){const dl=el('dl');dl.append(el('dt','','손님이 친 말'),el('dd','good',`“${q.said}”`));for(const [k,w] of Object.entries(WORD))if(q.thought[k])dl.append(el('dt','',w),el('dd','',q.thought[k]));g.append(dl)}
       if(q.reason)g.append(el('p','step-reason',q.reason));
+      if(Array.isArray(q.fits)&&q.fits.length){const ul=el('ul','step-fits');for(const f of q.fits)ul.append(el('li','',f));g.append(ul)}
       if(Array.isArray(q.hits)){const ol=el('ol');if(!q.hits.length)ol.append(el('li','','비슷한 것이 없습니다'));for(const [a,b,c] of q.hits){const li=el('li'),bar=el('span','bar'),fill=el('b');fill.style.width=`${Math.max(3,Math.min(100,(c-.3)/.6*100))}%`;bar.append(fill);li.append(el('span','',a),el('span','',c.toFixed(2)),el('small','',b),bar);ol.append(li)}g.append(ol)}
       if(q.drafts){const ol=el('ol');for(const [a,b] of q.drafts)ol.append(el('li',b==='고름'?'good':b==='통과'?'':'bad',a),el('small','',b==='고름'?'↑ 이 말을 골랐습니다':b==='통과'?'':`버림: ${b}`));g.append(ol)}
       if(q.out)g.append(el('p',kind.cls==='fb'?'fb-out':'good',q.out));
@@ -805,7 +812,7 @@ $('#receipt form').onsubmit=async e=>{e.preventDefault();const b=$('#keep');if(b
   $('#leave').disabled=false;
   if(mine!==evening)return; // the guest already left and came back in
   b.disabled=false;
-  if(d&&d.id){mine.kept=d.id;mine.open=d.wall;mine.day=today().toDateString();stay=mine;save();sound.keep();return openBook()} // open: after words that call for 109, no note is picked out and none is taken
+  if(d&&d.id){mine.kept=d.id;mine.open=d.wall;mine.day=today().toDateString();stay=mine;save();trail('영수증을 간직할 때',d.trace);sound.keep();return openBook()} // open: after words that call for 109, no note is picked out and none is taken
   if(d&&d.kind==='care'){stay=null;save();$('#diary').value='';$('#diary').placeholder='';return slipNote(d.line)}
   if(gone){b.textContent='문밖으로 나가기';b.dataset.leave=1;$('#leave').hidden=true;return slipNote('자리가 이미 치워져 이 영수증은 간직하지 못합니다.')}
   slipNote('아직 간직하지 못했습니다. 적은 말은 그대로 있으니 잠시 뒤에 다시 눌러 주세요.')};
@@ -823,7 +830,7 @@ function scrap(n,like,i){const m=el('article',like?'scrap like':'scrap'),d=n.dis
   if(like)m.append(el('small','','비슷한 하루를 보낸 손님'));m.append(el('p','',n.text));if(d){const f=el('div');f.append(foodArt(d.id,''),el('span','',d.name));m.append(f)}return m}
 const shut=()=>{go('title');$('#pin-up').focus({preventScroll:true})};
 function frame(...inside){const c=el('div','cork'),h=el('header'),x=press('link','닫기',shut);h.append(el('h2','','손님들이 남긴 쪽지'),x);c.append(h,...inside);$('#board').replaceChildren(c);layer('board');x.focus({preventScroll:true})}
-async function board(){const got=await notes(), all=got&&got.notes; if(phase!=='board')return;
+async function board(){api('event',{event:'board_open'}).catch(()=>{});const got=await notes(), all=got&&got.notes; if(phase!=='board')return;
   const like=match(), rest=(all||[]).filter(n=>!like||n.text!==like.text), box=el('div','notes'), f=el('footer'), N=innerWidth>760?3:2, cols=el('div','cols'), C=[...Array(N)].map(()=>el('div')), H=C.map(()=>0);
   if(like&&!stay.seen){stay.seen=true;save();api('seen',{visit:stay.visit}).catch(()=>{})} box.tabIndex=0; cols.style.setProperty('--n',N); cols.append(...C); if(like){if(N>2){C[0].append(scrap(like,true,0));H[0]=330}else box.append(scrap(like,true,0))}
   rest.forEach((n,i)=>{const k=H.indexOf(Math.min(...H));C[k].append(scrap(n,false,i+(like?1:0)));H[k]+=110+30*Math.ceil(n.text.length/(N>2?14:9))}); // each note goes under the shortest column
@@ -842,7 +849,7 @@ function pen(){const w=el('div','pen'),m=el('div','scrap'),t=el('textarea'),l=el
   f.append(press('plain','그만두기',board),send);frame(w,f);if(innerWidth>700)t.focus()}
 const LEFT='남기신 쪽지는 가게에서 먼저 읽고 붙입니다.';
 $('#pin-up').onclick=()=>go('board'); for(const n of['pointerenter','pointerleave','focus','blur'])$('#pin-up').addEventListener(n,()=>corkFrame.color.set($('#pin-up').matches(':hover,:focus-visible')?'#a8743f':'#6b3d27'));
-addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(phase==='board')shut();else if($('#book').classList.contains('on')&&!$('#sure').open)$('#closebook').click()});
+addEventListener('keydown',e=>{if(e.key!=='Escape')return;if($('#back').classList.contains('on')){back(false);$('#backdoor').focus({preventScroll:true})}else if(phase==='board')shut();else if($('#book').classList.contains('on')&&!$('#sure').open)$('#closebook').click()});
 let picked=null; // the receipts chosen to be thrown away, while choosing
 function drawTastes(errMsg=''){const box=$('#tastes'); if(!box)return;
   box.classList.toggle('empty',!tastes.length&&!errMsg);
@@ -873,7 +880,7 @@ function pile(){$('#bookname').textContent=picked?'지울 영수증을 골라 �
     if(picked){n.firstChild.inert=true;const b=el('button','pick');b.type='button';b.setAttribute('aria-label',`${date} ${name}`);b.setAttribute('aria-pressed',picked.has(q.id));b.onclick=()=>{const on=!picked.has(q.id);on?picked.add(q.id):picked.delete(q.id);b.setAttribute('aria-pressed',on);tally()};n.append(b)}
     return n}));if(!receipts.length&&!tastes.length)go('title')}
 function tally(){const n=picked?picked.size:0;$('#rid').textContent=n?`${n}장 삭제`:'삭제';$('#rid').disabled=!receipts.length||(!!picked&&!n);$('#closebook').textContent=picked?'취소':'닫기'}
-async function openBook(){if(phase!=='title')go('title');picked=null;await count();pile();if(receipts.length||tastes.length){back(false);$('#backdoor').style.display='none';layer('book');$('#book').scrollTop=0;$('#closebook').focus({preventScroll:true})}}
+async function openBook(){if(phase!=='title')go('title');picked=null;await count();pile();if(receipts.length||tastes.length){api('event',{event:'book_open'}).catch(()=>{});back(false);$('#backdoor').style.display='none';layer('book');$('#book').scrollTop=0;$('#closebook').focus({preventScroll:true})}}
 $('#openbook').onclick=openBook; $('#closebook').onclick=()=>{if(picked){picked=null;pile()}else go('title')};
 $('#rid').onclick=()=>{if(!picked){picked=new Set();pile();return}$('#sure p').textContent=`영수증 ${picked.size}장과 그날의 기억이 함께 지워집니다. 되돌릴 수 없습니다.`;$('#sure').showModal();$('#sure-no').focus()};
 $('#sure-no').onclick=()=>$('#sure').close();
