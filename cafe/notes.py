@@ -11,9 +11,11 @@ from __future__ import annotations
 import json
 import re
 from datetime import date, datetime
+from pathlib import Path
 from threading import RLock
 
 import safety
+from config import DATA
 from embed import Embedder
 from memory import SURE, day_number, to_date
 from store import Store, quote
@@ -75,6 +77,38 @@ class Notes:
                 self._add("up", "", 0, day, text, [], {"event": "", "dish": dish})
                 have.add(text)
         return left
+
+    def seed_default(self, dishes: set[str], day: date, path: Path | None = None) -> int:
+        """비어 있는 새 저장소에 기본 쪽지를 한 번만 게시. 이미 쪽지가 있거나 한 번 채웠으면 생략."""
+        source = path or (DATA / "board_seed.txt")
+        stamp = self.store.folder / "board.seeded"
+        if not source.is_file() or stamp.is_file():
+            return 0
+        with self._lock:
+            if stamp.is_file() or self.all("up") or self.all("wait"):
+                return 0
+            added = 0
+            have: set[str] = set()
+            for raw in source.read_text(encoding="utf-8").splitlines():
+                line = raw.strip()
+                if not line or line.startswith("#"):
+                    continue
+                parts = [part.strip() for part in line.split("|")]
+                text = " ".join(parts[0].split())
+                dish = parts[1] if len(parts) > 1 else ""
+                context = parts[2] if len(parts) > 2 else ""
+                if not text or text in have or safety.look(text) or refuse(text):
+                    continue
+                if dish and dish not in dishes:
+                    continue
+                self._add("up", "", 0, day, text, [context] if context else [], {"event": context, "dish": dish})
+                have.add(text)
+                added += 1
+            try:
+                stamp.write_text(f"{day.isoformat()} {added}\n", encoding="utf-8")
+            except OSError:
+                pass
+            return added
 
     def all(self, state: str, but: str | None = None) -> list[dict]:
         """최근에 적거나 붙인 순서의 쪽지. but은 제외할 손님."""

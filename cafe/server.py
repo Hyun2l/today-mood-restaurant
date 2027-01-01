@@ -34,6 +34,7 @@ from keeper import Keeper, Visit
 from kitchen import Kitchen
 from llm import LLM
 from memory import Memory
+from metrics import Metrics
 from notes import Notes
 from store import Store
 from trace_log import TraceLogger
@@ -47,7 +48,7 @@ SEAT_SECONDS = 60 * 60          # 한 시간 동안 조용한 자리 정리
 
 
 class Restaurant:
-    def __init__(self, settings: config.Settings, embedder=None, llm=None, trace_log: bool | None = None) -> None:
+    def __init__(self, settings: config.Settings, embedder=None, llm=None, trace_log: bool | None = None, seed_board: bool = False) -> None:
         self.settings = settings
         self.menu = load_menu()
         embedder = embedder or Embedder(settings.store / "menu_vectors.npz")
@@ -56,6 +57,8 @@ class Restaurant:
         store = Store(settings.store)
         self.memory = Memory(store, embedder)
         self.notes = Notes(store, embedder)
+        if seed_board:
+            self.notes.seed_default({dish.name for dish in self.menu.values()}, datetime.now().date())
         self.kitchen = Kitchen(store, embedder, self.menu)
         if llm is None and settings.has_llm:
             llm = LLM(settings.base_url, settings.model, settings.api_key, settings.effort, settings.timeout, settings.spare)
@@ -63,6 +66,7 @@ class Restaurant:
         self.store = store
         enabled = (settings.trace_log or config.trace_log_enabled()) if trace_log is None else bool(trace_log)
         self.tracer = TraceLogger(settings.store, enabled=enabled)
+        self.metrics = Metrics(settings.store)
         self._seats: dict[str, Visit] = {}
         self._lock = Lock()
         self._demo_lock = Lock()
@@ -103,6 +107,7 @@ class Restaurant:
         if guest == demo.GUEST and not body.get("later"):
             self.set_demo()
         visit = self.seat(guest)
+        self.metrics.inc("visits")
         return {"visit": visit.id, **self.keeper.greet(visit, self.now(body))}
 
     def order(self, guest: str, body: dict) -> dict:
@@ -111,6 +116,11 @@ class Restaurant:
             raise ValueError("한 줄을 적어야 한다")
         visit = self.find_seat(guest, str(body.get("visit", "")))
         answer = self.keeper.order(visit, text, self.now(body))
+        self.metrics.inc("orders")
+        if answer.get("kind") == "care":
+            self.metrics.inc("crisis_blocks")
+        elif answer.get("kind") == "menu" and (answer.get("cut") or not self.keeper.llm):
+            self.metrics.inc("ai_fallbacks")
         self.tracer.record("order", visit, answer)
         return answer
 
@@ -128,9 +138,21 @@ class Restaurant:
     def keep(self, guest: str, body: dict) -> dict:
         with self._keep_lock:           # 두 번 눌려 동시에 와도 하루는 한 번만 저장
             visit = self.find_seat(guest, str(body.get("visit", "")))
+            already = bool(visit.kept)
             if not visit.dish and body.get("dish") in visit.offered:
                 self.keeper.choose(visit, body["dish"])
-            return self.keeper.keep(visit, str(body.get("diary", "")), self.now(body))
+            answer = self.keeper.keep(visit, str(body.get("diary", "")), self.now(body))
+            if answer.get("id") and not already:
+                self.metrics.record_keep(time.monotonic() - visit.started)
+            elif answer.get("kind") == "care":
+                self.metrics.inc("crisis_blocks")
+            self.tracer.record("keep", visit, answer)
+            return answer
+
+    def event(self, guest: str, body: dict) -> dict:
+        """익명 화면 이벤트 집계(모아 둔 영수증·게시판 열람). 손님 글은 받지 않음."""
+        ok = self.metrics.record_event(str(body.get("event", "")))
+        return {"ok": ok}
 
     def progress(self, guest: str, body: dict) -> dict:
         return {"trace": list(self.find_seat(guest, str(body.get("visit", ""))).steps)}
@@ -206,7 +228,7 @@ class Door(ThreadingHTTPServer):
 
 def make_handler(place: Restaurant, key: str = ""):
     actions = {"/api/enter": place.enter, "/api/order": place.order, "/api/remark": place.remark, "/api/keep": place.keep,
-               "/api/progress": place.progress, "/api/forget": place.forget, "/api/forget-taste": place.forget_taste, "/api/wall": place.wall, "/api/seen": place.seen, "/api/board": place.board, "/api/leave": place.leave, "/api/notes": place.notes_desk}
+               "/api/progress": place.progress, "/api/forget": place.forget, "/api/forget-taste": place.forget_taste, "/api/wall": place.wall, "/api/seen": place.seen, "/api/board": place.board, "/api/leave": place.leave, "/api/notes": place.notes_desk, "/api/event": place.event}
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, fmt: str, *args) -> None:
@@ -221,6 +243,12 @@ def make_handler(place: Restaurant, key: str = ""):
                 self.send_header("Content-Type", kind)
                 self.send_header("Content-Length", str(len(body)))
                 self.send_header("Cache-Control", cache)
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.send_header("X-Frame-Options", "DENY")
+                self.send_header("Referrer-Policy", "no-referrer")
+                self.send_header("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+                if kind.startswith("text/html"):
+                    self.send_header("Content-Security-Policy", "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; font-src 'self'; frame-ancestors 'none'; base-uri 'self'")
                 self.end_headers()
                 self.wfile.write(body)
             except (BrokenPipeError, ConnectionResetError):
@@ -276,10 +304,16 @@ def make_handler(place: Restaurant, key: str = ""):
                         self.send(304, b"", kind, "no-cache", made)
                     else:
                         self.send(200, file.read_bytes(), kind, "no-cache", made)
+                elif url.path == "/favicon.ico":
+                    self.send(204, b"", "image/x-icon", "max-age=86400")
                 elif url.path == "/api/meta":
                     self.reply({"ai": place.settings.model if place.keeper.llm else "", "where": place.settings.where, "dishes": [d.public() for d in place.menu.values()]})
+                elif url.path == "/api/metrics":
+                    self.reply(place.metrics.summary())
                 elif url.path == "/api/recipe":                                      # 영수증 뒷면
                     dish = place.menu.get(int(parse_qs(url.query).get("dish", ["0"])[0]))
+                    if dish:
+                        place.metrics.inc("recipe_views")
                     self.reply(dish.recipe if dish else {"error": "없는 요리"}, 200 if dish else 404)
                 elif url.path == "/api/receipts":
                     self.reply(place.receipts(self.guest_name(parse_qs(url.query).get("guest", [""])[0])))
@@ -361,7 +395,7 @@ def main() -> None:
         signal.signal(signal.SIGTERM, signal.default_int_handler)       # watch의 종료 요청 시 벡터DB를 닫고 종료
     settings = config.load()
     print("재료를 꺼내는 중입니다. 처음 한 번은 모델을 받느라 몇 분 걸립니다.", flush=True)
-    place = Restaurant(settings, trace_log=True if options.trace_log else None)
+    place = Restaurant(settings, trace_log=True if options.trace_log else None, seed_board=True)
     print(f"요리 {len(place.menu)}개, 주인장 AI: {settings.model if settings.has_llm else '없음 (.env에 키를 적거나 LM Studio에 모델을 올리면 켜집니다)'}", flush=True)
     if place.tracer.enabled:
         print(f"단계별 기록 저장 켜짐: {place.tracer.folder}", flush=True)
