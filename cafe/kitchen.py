@@ -13,6 +13,7 @@ NAME = "menu"
 FIELDS = [("dish", "int", 0), ("kind", "text", 8), ("text", "text", 300)]
 MEANING_WEIGHT = 0.7      # 손님 말과 닮은 말보다 뜻이 닮은 날에 더 큰 비중 (처음 보는 일은 낱말로 검색 불가, 실험.md 8번)
 TASTE_WEIGHT = 0.1        # 맛은 작은 비중만 반영 (0.4에서는 맛이 그날 일보다 우선되는 문제, 실험.md 1번)
+SECOND_WEIGHT = 0.15      # 한 문장만 우연히 겹친 요리를 누르기 위해 둘째로 가까운 문장 점수도 조금 반영
 
 
 def rows_of(menu: dict[int, Dish]) -> list[dict]:
@@ -50,14 +51,17 @@ class Kitchen:
         return True
 
     def _best(self, texts: list[str], kind: str) -> dict[int, dict]:
-        """요리마다 가장 가까운 줄 검색. 찾는 말이 여럿이면 말마다 찾은 점수의 평균 사용."""
+        """요리마다 가장 가까운 줄 검색. 찾는 말이 여럿이면 말마다 찾은 점수의 평균 사용. 같은 요리의 둘째로 가까운 문장도 조금 섞어 단일 낱말 우연 일치 완화."""
         found: dict[int, list[dict]] = {}
         for vector in self.embedder.many(texts):
-            closest: dict[int, dict] = {}
+            closest: dict[int, list[dict]] = {}
             for hit in self.store.search(NAME, vector, f'kind == "{kind}"', self.rows, ["dish", "text"]):
-                closest.setdefault(int(hit["dish"]), hit)
-            for dish, hit in closest.items():
-                found.setdefault(dish, []).append(hit)
+                hits = closest.setdefault(int(hit["dish"]), [])
+                if len(hits) < 2:
+                    hits.append(hit)
+            for dish, hits in closest.items():
+                score = hits[0]["score"] if len(hits) < 2 else (1 - SECOND_WEIGHT) * hits[0]["score"] + SECOND_WEIGHT * hits[1]["score"]
+                found.setdefault(dish, []).append({"text": hits[0]["text"], "score": score})
         return {dish: {"text": max(hits, key=lambda h: h["score"])["text"], "score": sum(h["score"] for h in hits) / len(texts)} for dish, hits in found.items()}
 
     def find(self, when: str | list[str], taste: str = "", avoid: set[str] | None = None, recent: set[int] | None = None, limit: int = 16, day: str | list[str] | None = None) -> list[dict]:

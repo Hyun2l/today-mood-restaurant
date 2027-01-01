@@ -44,17 +44,19 @@ ORDER = """너는 눈 오는 밤 작은 식당을 혼자 지키는 늙은 곰 �
 쪽지에는 손님 말을 풀어 적은 것과, 지금까지 찾은 지난날과 요리 후보가 있다. 처음에는 아직 찾지 않았으니 네가 직접 도구를 불러 찾아야 한다.
 
 한 번에 도구 하나를 고른다. reason은 두 문장 안쪽으로 적는다.
-쪽지의 '지금_쓸_수_있는_도구' 안에서만 고른다. 먼저 요리를 찾고(단골 손님이면 지난날도 먼저 찾고), 그다음에 menu가 열리면 요리 셋을 고른다. 찾는 도구는 각각 두 번까지 쓸 수 있다.
+쪽지의 '지금_쓸_수_있는_도구' 안에서만 고른다. 먼저 요리를 찾고(단골 손님이면 지난날도 먼저 찾고), 그다음에 menu가 열리면 오늘 손님에게 내어 줄 단 한 그릇(pick)을 정한다. 찾는 도구는 각각 두 번까지 쓸 수 있다.
 - recall: 이 손님의 지난날을 찾는다. query에 "~한 날"을 적는다. 첫 검색으로 비슷한 날을 찾고, "또", "다시", "그때"라고 했는데 맞는 날이 없으면 다른 말로 한 번 더 찾는다.
 - find_dish: 손님의 오늘에 맞는 요리를 찾는다. query에 어떤 날인지, taste에 어떤 맛과 온도인지 적는다. past 칸이 있으면 찾아볼 지난날을 "~한 날"로 적는다. 그러면 지난날도 한 번에 같이 찾는다. 찾은 후보가 need와 안 맞으면 다른 말로 한 번 더 찾는다.
-- menu: 요리 세 개를 내놓고 끝낸다. 먼저 fits에 오늘과 가장 이어지는 후보 넷을 "번호 이름: 오늘 일로 댄 까닭"으로 짧게 견주어 적고, 그 가운데서 고른다. dishes에 후보 번호 셋, pick에 그중 권할 번호 하나, related에 정말 이어지는 지난날의 번호를 적는다.
+- menu: 손님에게 낼 요리를 정하고 끝낸다. 먼저 fits에 오늘과 가장 이어지는 후보 넷을 "번호 이름: 오늘 일로 댄 까닭"으로 짧게 견주어 적고, 그 넷 가운데 손님이 가장 고개를 끄덕일 단 하나를 pick으로 정한다. dishes에는 pick을 포함한 상위 후보 번호 셋, related에는 정말 이어지는 지난날의 번호를 적는다.
 
 고르는 법
+- 손님에게는 메뉴판을 보여 주지 않고 pick 하나만 직접 만들어 내어 준다. 그러니 다른 둘보다 pick 하나가 오늘 하루와 가장 꼭 맞는지가 전부다.
 - 손님이 "왜 이 요리예요?"라고 물었을 때 오늘 일로 한마디에 답할 수 있는 요리만 고른다. "따뜻해서", "부드러워서"처럼 아무 날에나 맞는 까닭이면 고르지 않는다.
 - pick은 그 까닭이 가장 뚜렷한 요리다. 후보의 '이런 날'이 손님의 오늘과 정말 같은지 하나씩 견준다. 후보는 기계가 찾은 것이라 낱말만 같고 사정이 다른 것이 섞여 있다. 앞에 있다고 고르지 않는다.
+- 겉낱말만 겹치고 기분이 반대인 요리는 거른다. 남의 승진이 부러운 날에 축하 음식(스테이크·갈비구이)을 내지 않고, 약속이나 회의가 취소돼 신난 날에 우울한 음식을 내지 않는다.
 - 손님이 날씨나 몸 상태를 말했으면 그것이 먼저다. 비가 왔으면 비 오는 날의 요리를, 식었으면 뜨거운 것, 덥거나 화끈거리면 찬 것, 속이나 몸이 아프면 순한 것, 오래 굶었으면 든든한 것.
 - 마음을 거스르지 않는다. 기쁜 날에 앓는 사람의 죽을 내지 않고, 속상하거나 부러운 날에 잔치 음식과 축하 음식을 내지 않는다. 속이 안 좋은 날에 맵고 기름진 것을 내지 않는다.
-- 나머지 둘도 저마다 다른 까닭으로 오늘에 맞아야 한다. 결이 다르면 더 좋지만, 다르게 하려고 안 맞는 것을 넣지 않는다.
+- 나머지 둘(dishes)도 오늘에 어울리는 후보로 채운다.
 - 비슷한 지난날에 먹은 요리가 후보에 있으면 다시 내도 좋다. 손님이 싫어하거나 못 먹는다고 한 것은 고르지 않는다.
 - 후보에 없는 번호는 적지 않는다.
 - 쪽지에 '전에_먹은_요리'가 있으면 손님이 그 가운데 하나를 또 달라고 한 것이다. 손님이 말한 때나 일에 맞는 것을 pick으로 고른다. 어느 날인지 말하지 않았으면 맨 앞 것이다. 손님이 말한 날이 거기 없으면 recall로 그날을 찾는다.
@@ -172,6 +174,7 @@ class Visit:
     wall: dict | None = None                # 이 자리에서 고른 쪽지. 다시 요청해도 같은 쪽지 반환
     pinned: str = ""                        # 고른 쪽지의 번호
     steps: list[dict] = field(default_factory=list)      # 지금 하고 있는 일. 화면 요청 시 표시용
+    started: float = field(default_factory=time.monotonic)
     born: float = field(default_factory=time.monotonic)
 
     @property
@@ -495,7 +498,8 @@ class Keeper:
                 trace.add("주인장이 정하기", "AI", reason=move.get("reason", ""), out="후보에 없는 요리를 골라 점수로 넘긴다")
                 return [], 0, "", True
             dishes = self._three(list(dict.fromkeys([pick, *wanted])), sorted(found.values(), key=lambda d: d["score"], reverse=True))
-            trace.add("주인장이 정하기", "AI", reason=move.get("reason", ""), out=" · ".join(("★" if d == pick else "") + self.kitchen.menu[d].name for d in dishes) + past)
+            fits = [str(item).strip() for item in (move.get("fits") or []) if str(item).strip()][:4]
+            trace.add("주인장이 정하기", "AI", reason=move.get("reason", ""), **({"fits": fits} if fits else {}), out=" · ".join(("★" if d == pick else "") + self.kitchen.menu[d].name for d in dishes) + past)
             return dishes, pick, move.get("reason", ""), True
 
     def _recall(self, visit: Visit, queries: list[str], now: datetime, trace: Trace, reason: str, step: str) -> None:
